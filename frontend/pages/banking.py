@@ -7,8 +7,6 @@ def load_dashboard_context(api):
 
 
 def render_demo_scope_notice(st, feature="Banking"):
-    st.info(
-        f"{feature} uses authenticated synthetic demo dashboard APIs. "
-        "This data is separate from the authenticated assistant conversation context."
-    )
+    """Retired banner: the dashboard now shows a single subtle demo-data badge in the header."""
+    return None
 

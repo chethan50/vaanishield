@@ -97,7 +97,10 @@ class LegacyCustomerRouteSecurityTests(unittest.TestCase):
             "financial_advisory": {},
             "metadata": {"customer_id": 41, "customer_key": "demo-arjun"},
         }
-        with patch.object(main, "get_customer_context", return_value=context):
+        with (
+            patch.object(main, "get_customer_context", return_value=context),
+            patch.dict(os.environ, {"VAANISHIELD_ENABLE_DEMO_SESSION": "true"}),
+        ):
             login = self.client.post(
                 "/api/v1/auth/demo/session", json={"customer_key": "demo-arjun"}
             )
@@ -152,7 +155,10 @@ class LegacyCustomerRouteSecurityTests(unittest.TestCase):
             "financial_advisory": {},
             "metadata": {"customer_id": 41, "customer_key": "demo-arjun", "report_period": "2026-01"},
         }
-        with patch.object(main, "get_customer_context", return_value=context):
+        with (
+            patch.object(main, "get_customer_context", return_value=context),
+            patch.dict(os.environ, {"VAANISHIELD_ENABLE_DEMO_SESSION": "true"}),
+        ):
             response = self.client.get("/api/customers/demo-arjun/context")
         self.assertEqual(response.status_code, 200)
         body = response.json()

@@ -28,6 +28,25 @@ class SessionStateTests(unittest.TestCase):
         self.assertTrue(state["authenticated"])
         self.assertEqual(state["customer"]["customer_key"], "demo-priya")
 
+    def test_login_closes_panel_and_scopes_voice_without_reset_on_revalidation(self):
+        state = {}
+        initialize_session_state(state, api_factory=FakeAPI)
+        state.update(assistant_open=True, main_feature="Scam Detection")
+        customer = {"customer_key": "demo-priya"}
+        mark_session_valid(state, customer)
+        self.assertFalse(state["assistant_open"])
+        self.assertEqual(state["main_feature"], "Banking Information")
+        scope = state["voice_session_scope"]
+        state["assistant_open"] = True
+        mark_session_valid(state, customer)
+        self.assertEqual(state["voice_session_scope"], scope)
+        self.assertTrue(state["assistant_open"])
+        sign_out(state, api_factory=FakeAPI)
+        self.assertNotIn("voice_session_scope", state)
+        mark_session_valid(state, customer)
+        self.assertNotEqual(state["voice_session_scope"], scope)
+        self.assertFalse(state["assistant_open"])
+
     def test_signout_clears_customer_conversation_and_closes_cookie_session(self):
         state = {"api_client": FakeAPI(), "authenticated": True, "customer": {"customer_key": "demo-arjun"}}
         state.update({"conversation_id": "c1", "conversation_messages": [{"text": "private"}], "audio_cache": {"a": b"x"}})
@@ -46,6 +65,27 @@ class SessionStateTests(unittest.TestCase):
         self.assertEqual(state["conversation_messages"], [])
         self.assertEqual(state["audio_cache"], {})
         self.assertEqual(state["audio_playback_visible"], {})
+
+    def test_repeated_signout_resets_wake_preference_before_next_widget_render(self):
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                state = {}
+                initialize_session_state(state, api_factory=FakeAPI)
+                mark_session_valid(state, {"customer_key": "demo-arjun"})
+                state["wake_word_auto_enabled"] = enabled
+                state["wake_pref_epoch"] = 4
+                for _ in range(2):
+                    previous = state["api_client"]
+                    sign_out(state, api_factory=FakeAPI)
+                    self.assertTrue(previous.closed)
+                    self.assertFalse(state["authenticated"])
+                    # No widget-backed assignment is made during sign_out.
+                    self.assertEqual(state["wake_word_auto_enabled"], enabled)
+                initialize_session_state(state, api_factory=FakeAPI)
+                self.assertTrue(state["wake_word_auto_enabled"])
+                self.assertEqual(state["wake_pref_epoch"], 0)
+                mark_session_valid(state, {"customer_key": "demo-arjun"})
+                self.assertTrue(state["authenticated"])
 
     def test_assessment_reference_is_conversation_bound_and_reset_clears_it(self):
         state = {}

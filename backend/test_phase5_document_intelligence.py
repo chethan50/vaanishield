@@ -288,12 +288,14 @@ class TestAssistantAttachmentAPI(unittest.TestCase):
 
     def test_upload_attachment_route_logic(self):
         from backend.assistant_routes import post_assistant_attachment
+        from services import conversation_service
         docx_bytes = _create_sample_docx_bytes()
         p = _principal("demo-arjun")
+        conv = conversation_service.create_conversation(p)
         class MockFile:
             filename = "test_loan.docx"
             content = docx_bytes
-        res_data = post_assistant_attachment(file=MockFile(), conversation_id="conv-test-999", principal=p)
+        res_data = post_assistant_attachment(file=MockFile(), conversation_id=conv["conversation_id"], principal=p)
         self.assertEqual(res_data["file_name"], "test_loan.docx")
         self.assertEqual(res_data["file_type"], "docx")
         self.assertIn("Personal Loan Agreement", res_data["extracted_text"])

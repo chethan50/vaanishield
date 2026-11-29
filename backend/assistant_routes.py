@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
 from backend.api_models import (
     AssistantTurnRequest,
@@ -16,7 +16,8 @@ from services.assistant_service import (
     AssistantServiceError,
     process_assistant_turn,
 )
-from services.conversation_service import ConversationNotFoundError
+from services.conversation_service import ConversationNotFoundError, TurnConflictError
+from services.document_processing_service import AttachmentValidationError
 from services.pending_action_service import (
     PendingActionConfigurationError,
     PendingActionConflict,
@@ -24,6 +25,7 @@ from services.pending_action_service import (
     confirm_pending_action,
 )
 from services.principal import CustomerPrincipal
+from services.rate_limiter import enforce_rate_limit
 from services.investigation_service import (
     InvestigationConfirmationConflict,
     InvestigationConfirmationNotFound,
@@ -38,15 +40,36 @@ router = APIRouter(prefix="/api/v1/assistant", tags=["Assistant"])
 def post_assistant_turn(
     payload: AssistantTurnRequest,
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
+    request: Request = None,
 ):
+    enforce_rate_limit("assistant", request, subject=principal.customer_key)
     try:
         return process_assistant_turn(principal, payload)
     except ConversationNotFoundError:
         raise HTTPException(status_code=404, detail="Conversation not found.") from None
     except PermissionError:
         raise HTTPException(status_code=401, detail="Authentication required.") from None
+    except AttachmentValidationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+            headers={"X-Vaani-Error-Code": exc.code},
+        ) from None
+    except TurnConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+            headers={"X-Vaani-Error-Code": "TURN_CONFLICT"},
+        ) from None
     except AssistantServiceError as exc:
         status_by_code = {
+            "PROVIDER_REJECTED": 502,
+            "INVALID_TOOL_ARGUMENTS": 502,
+            "DATABASE_UNAVAILABLE": 503,
+            "TOOL_EXECUTION_FAILED": 503,
+            "SPEECH_TRANSCRIPTION_FAILED": 503,
+            "AUDIO_UPLOAD_UNAVAILABLE": 410,
+            "EMPTY_TRANSCRIPT": 422,
             "PROVIDER_REQUEST_TOO_LARGE": 502,
             "PROVIDER_RATE_LIMITED": 429,
             "PROVIDER_TIMEOUT": 504,
@@ -68,12 +91,47 @@ def post_assistant_attachment(
     file: UploadFile = File(...),
     conversation_id: str | None = Form(default=None),
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
+    request: Request = None,
 ):
-    from services.document_processing_service import process_uploaded_attachment
-    content = file.file.read() if hasattr(file, "file") else getattr(file, "content", b"")
+    from services import conversation_service
+    from services.document_processing_service import (
+        MAX_FILE_SIZE_BYTES,
+        process_uploaded_attachment,
+    )
+
+    enforce_rate_limit("voice_upload", request, subject=principal.customer_key)
+
+    if isinstance(conversation_id, str):
+        cleaned_conv_id = conversation_id.strip()
+        if cleaned_conv_id:
+            try:
+                UUID(cleaned_conv_id)
+                conversation_service.get_conversation(principal, cleaned_conv_id)
+            except (ValueError, ConversationNotFoundError):
+                raise HTTPException(
+                    status_code=404, detail="Conversation not found."
+                ) from None
+            conversation_id = cleaned_conv_id
+        else:
+            conversation_id = None
+    else:
+        conversation_id = None
+
+    if hasattr(file, "file") and file.file is not None:
+        content = file.file.read(MAX_FILE_SIZE_BYTES + 1)
+    else:
+        raw_content = getattr(file, "content", b"")
+        content = raw_content[: MAX_FILE_SIZE_BYTES + 1] if isinstance(raw_content, (bytes, bytearray)) else b""
+
+    if len(content) > MAX_FILE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="File size exceeds the 10 MB limit.",
+        )
+
     result = process_uploaded_attachment(
         file_name=file.filename or "uploaded_document",
-        file_bytes=content,
+        file_bytes=bytes(content),
         customer_key=principal.customer_key,
         conversation_id=conversation_id,
     )

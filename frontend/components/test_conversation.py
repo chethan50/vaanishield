@@ -29,7 +29,7 @@ class FakeStreamlit:
     def container(self, **kwargs):
         return nullcontext()
 
-    def markdown(self, value):
+    def markdown(self, value, unsafe_allow_html=False):
         self.rendered.append(("markdown", value))
 
     def caption(self, value):
@@ -160,7 +160,8 @@ class ConversationTests(unittest.TestCase):
         render_messages(ui, [{
             "id": "assistant-plain", "role": "assistant", "text": "Hello.",
         }], {"audio_cache": {}, "audio_playback_visible": {}})
-        self.assertIn(("markdown", "Hello."), ui.rendered)
+        markdown_outputs = [val for kind, val in ui.rendered if kind == "markdown"]
+        self.assertTrue(any("Hello." in str(out) and "vs-insight-card" in str(out) for out in markdown_outputs))
         self.assertNotIn("Security assessment", repr(ui.rendered))
 
     def test_server_created_conversation_and_selection_reset(self):
@@ -179,7 +180,8 @@ class ConversationTests(unittest.TestCase):
             "speech_audio_id": "/api/v1/voice/responses/a1", "speech_media_type": "audio/wav",
         }
         render_messages(ui, [message], {"audio_cache": {"assistant-1": b"wav"}, "audio_playback_visible": {}})
-        self.assertIn(("markdown", "Hello"), ui.rendered)
+        markdown_outputs = [val for kind, val in ui.rendered if kind == "markdown"]
+        self.assertTrue(any("Hello" in str(out) and "vs-insight-card" in str(out) for out in markdown_outputs))
         self.assertIn(("audio", b"wav"), ui.rendered)
         for status in (404, 413, 415, 503):
             _api_error(ui, {}, APIError(status, "internal provider secret detail"))
@@ -199,6 +201,69 @@ class ConversationTests(unittest.TestCase):
         self.assertIn("did not respond", output)
         self.assertIn("could not be reached", output)
         self.assertNotIn("safe-category", output)
+
+
+class VaaniAIRenderingRegressionTests(unittest.TestCase):
+    def test_balance_response_renders_without_blank_lines_or_invalid_span_div_nesting(self):
+        from frontend.components.fintech_ui import render_vaani_insight_card_html
+
+        sample = (
+            "Your primary savings account has a healthy balance.\n"
+            "- Current balance: ₹278,354.00."
+        )
+        rendered = render_vaani_insight_card_html(sample, timestamp="10:42", verified=True)
+        self.assertNotIn("\n\n", rendered)
+        self.assertNotIn("<span><div", rendered)
+        self.assertNotIn("</div></span>", rendered)
+        self.assertIn("₹278,354.00.", rendered)
+        self.assertIn("vs-insight-takeaways", rendered)
+        self.assertEqual(rendered.count("<div"), rendered.count("</div>"))
+        self.assertEqual(rendered.count("<span"), rendered.count("</span>"))
+
+    def test_text_only_response_renders_clean_card_without_metric_grid(self):
+        from frontend.components.fintech_ui import render_vaani_insight_card_html
+
+        rendered = render_vaani_insight_card_html("Sure, I can help you review your recent card activity.", timestamp="10:45")
+        self.assertIn("Sure, I can help you review your recent card activity.", rendered)
+        self.assertNotIn("vs-insight-metric-grid", rendered)
+        self.assertNotIn("vs-insight-takeaways", rendered)
+        self.assertNotIn("\n\n", rendered)
+
+    def test_single_metric_is_not_dropped_and_multi_metrics_render_grid(self):
+        from frontend.components.fintech_ui import render_vaani_insight_card_html
+
+        single = "Summary:\nAvailable Balance: ₹278,354.00"
+        rendered_single = render_vaani_insight_card_html(single)
+        self.assertIn("Available Balance: ₹278,354.00", rendered_single)
+        self.assertNotIn("vs-insight-metric-grid", rendered_single)
+
+        multi = "Account snapshot:\nAvailable Balance: ₹278,354.00\nMonthly Spend: ₹42,150.00"
+        rendered_multi = render_vaani_insight_card_html(multi)
+        self.assertIn("vs-insight-metric-grid", rendered_multi)
+        self.assertIn("₹278,354.00", rendered_multi)
+        self.assertIn("₹42,150.00", rendered_multi)
+
+    def test_dropdown_labels_and_voice_bar_and_msg_opts_css_and_no_duplicate_listening(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        styles = (root / "frontend" / "assets" / "styles.css").read_text(encoding="utf-8")
+        floating = (root / "frontend" / "components" / "floating_assistant.py").read_text(encoding="utf-8")
+
+        # D: Language & Response Mode label selectors must not be darkened by stMarkdownContainer
+        self.assertNotIn(
+            '.st-key-floating-assistant-dock [data-testid="stSelectbox"] [data-testid="stMarkdownContainer"],',
+            styles,
+        )
+        self.assertIn('[data-testid="stSelectbox"] [data-testid="stWidgetLabel"]', styles)
+        self.assertIn("color:#EDE9FE !important;", styles)
+
+        # E: No duplicate static vs-listening-bar inside hands-free-control
+        self.assertIn('key="hands-free-control"', floating)
+        self.assertNotIn("vs-listening-bar", floating)
+
+        # F: Message options spacing below card
+        self.assertIn("margin-top: 0.45rem !important;", styles)
 
 
 if __name__ == "__main__":

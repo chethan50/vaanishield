@@ -239,7 +239,7 @@ class TransactionRiskAssistantTests(unittest.TestCase):
         )
         self.assertIn("लेनदेन पैटर्न जाँच का परिणाम", response.assistant_text)
         self.assertIn("इंजन की व्याख्या और सुझाव अंग्रेज़ी में हैं", response.assistant_text)
-        self.assertEqual(response.response_language, "en-IN")
+        self.assertEqual(response.response_language, "hi-IN")
 
 
 if __name__ == "__main__":

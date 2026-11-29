@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 from backend.test_account_opening import AccountOpeningTests, make_turn_request, VALID_PDF, VALID_PNG
+from backend.kyc_test_fixtures import document_bytes
 from services import account_application_service as apps
 from services.account_application_assistant import run_account_application_turn
 from services.agent_tools import execute_tool
@@ -88,7 +89,7 @@ class AccountCorrectionTests(unittest.TestCase):
         agent = self.agent()
         first = self.turn(agent, "Open a salary account")
         ref = apps.get_current_application(self.arjun)["application_ref"]
-        apps.store_document(self.arjun, ref, "AADHAAR_DEMO", VALID_PDF, "application/pdf")
+        apps.store_document(self.arjun, ref, "AADHAAR_DEMO", document_bytes(self.arjun, ref, "AADHAAR_DEMO"), "application/pdf")
         for statement in ("I uploaded the documents.", "I have uploaded my PAN.", "I have my documents.", "मैंने दस्तावेज़ अपलोड कर दिए", "ನಾನು ದಾಖಲೆ ಅಪ್ಲೋಡ್ ಮಾಡಿದೆ"):
             with self.subTest(statement=statement):
                 result = self.turn(agent, statement, first.conversation_id)
@@ -96,7 +97,7 @@ class AccountCorrectionTests(unittest.TestCase):
                 self.assertIn("not verified", result.assistant_text)
                 self.assertIn("missing", result.assistant_text)
                 self.assertNotIn("submitted successfully", result.assistant_text)
-        apps.store_document(self.arjun, ref, "PAN_DEMO", VALID_PNG, "image/png")
+        apps.store_document(self.arjun, ref, "PAN_DEMO", document_bytes(self.arjun, ref, "PAN_DEMO", "image/png"), "image/png")
         result = self.turn(agent, "I uploaded the documents", first.conversation_id)
         self.assertNotIn("missing", result.assistant_text)
         self.assertIn("not verified", result.assistant_text)

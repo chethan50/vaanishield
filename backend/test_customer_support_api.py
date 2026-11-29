@@ -87,6 +87,7 @@ class CustomerSupportApiTests(unittest.TestCase):
             {
                 "VAANISHIELD_DEMO_SESSION_SECRET": "support-api-test-secret-32-bytes-minimum",
                 "VAANISHIELD_DEMO_COOKIE_SECURE": "false",
+                "VAANISHIELD_ENABLE_DEMO_SESSION": "true",
             },
         ):
             login = self.client.post(

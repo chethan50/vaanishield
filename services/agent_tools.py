@@ -12,6 +12,7 @@ provided by a server-created principal, never by tool arguments.
 from datetime import datetime, timezone
 
 from services.banking_service import (
+    AccountNotFoundError,
     get_customer_profile,
     get_customer_profile_by_key,
     get_account_balance,
@@ -41,7 +42,10 @@ from services.financial_advisor import (
     generate_financial_advisory_report,
 )
 
-from services.customer_context import get_customer_context
+from services.customer_context import (
+    get_customer_context,
+    get_latest_transaction_period,
+)
 from services.scam_assessment_service import create_assessment, get_assessment
 from services.customer_support_service import (
     CUSTOMER_CLOSE_ELIGIBLE,
@@ -49,7 +53,7 @@ from services.customer_support_service import (
     get_support_case_events,
     list_support_cases,
 )
-from services.pending_action_service import create_pending_action
+from services.pending_action_service import create_pending_action, create_card_pending_action
 from services.transaction_risk_persistence import (
     create_transaction_assessment,
     ensure_transaction_public_refs,
@@ -60,15 +64,19 @@ from services.investigation_service import (
     create_pending_investigation_action, get_investigation, list_investigations,
 )
 from services import account_application_service as account_applications
+from services import onboarding_policy
 
 
 # Account-opening tools. All are owner-scoped and return personal-data-free
-# projections; none exposes document contents, and none can submit.
+# projections; none exposes document contents, and none can submit or cancel directly.
 ACCOUNT_APPLICATION_TOOL_NAMES = frozenset({
     "start_account_application", "get_account_application",
     "update_account_application", "validate_account_application",
     "get_required_application_documents", "get_application_document_status",
     "prepare_account_application_submission", "get_account_application_status",
+    "get_account_application_timeline",
+    "get_account_onboarding_requirements",
+    "prepare_cancel_account_application",
 })
 
 _ACCOUNT_APPLICATION_ARGUMENTS = {
@@ -80,6 +88,9 @@ _ACCOUNT_APPLICATION_ARGUMENTS = {
     "get_application_document_status": ["application_ref"],
     "prepare_account_application_submission": ["application_ref"],
     "get_account_application_status": ["application_ref", "account_type"],
+    "get_account_application_timeline": ["application_ref"],
+    "get_account_onboarding_requirements": ["application_ref", "account_type"],
+    "prepare_cancel_account_application": ["application_ref"],
 }
 
 
@@ -121,6 +132,71 @@ def _execute_account_application_tool(tool_name, principal, arguments):
         )
         # The review digest is a client-only confirmation binding.
         return {key: value for key, value in prepared.items() if key != "review_digest"}
+    if tool_name == "get_account_application_timeline":
+        ref = arguments.get("application_ref")
+        if not ref:
+            status = account_applications.get_application_status(principal)
+            if not status.get("found"):
+                return {
+                    "found": False,
+                    "events": [],
+                    "event_count": 0,
+                    "has_events": False,
+                    "is_synthetic_demo": True,
+                }
+            ref = status["application_ref"]
+        return account_applications.get_application_timeline(principal, ref)
+    if tool_name == "get_account_onboarding_requirements":
+        ref = arguments.get("application_ref")
+        account_type = arguments.get("account_type")
+        if ref:
+            return account_applications.get_application_requirements(principal, ref)
+        catalog = onboarding_policy.get_policy_catalog()
+        if not account_type:
+            try:
+                current = account_applications.get_current_application(principal, include_personal=False)
+                if current.get("application_ref"):
+                    req = account_applications.get_application_requirements(principal, current["application_ref"])
+                    return {**req, "policy_catalog": catalog}
+            except account_applications.ApplicationNotFound:
+                pass
+        chosen_type = account_type or "SAVINGS"
+        if chosen_type not in account_applications.ACCOUNT_TYPES:
+            raise ValueError("Choose SAVINGS, SALARY, or CURRENT.")
+        req = onboarding_policy.build_onboarding_requirements(
+            account_type=chosen_type,
+            fields={},
+            uploaded_docs={},
+            onboarding_state={},
+        )
+        return {
+            "application_ref": None,
+            "account_type": account_type,
+            "evaluated_account_type": chosen_type,
+            **req,
+            "policy_catalog": catalog,
+        }
+    if tool_name == "prepare_cancel_account_application":
+        ref = arguments.get("application_ref")
+        if not ref:
+            status = account_applications.get_application_status(principal)
+            if not status.get("found"):
+                return {"found": False, "can_cancel": False, "is_synthetic_demo": True}
+            ref = status["application_ref"]
+        try:
+            prepared = account_applications.prepare_cancellation(principal, ref)
+        except account_applications.ApplicationConflict as exc:
+            return {
+                "found": True,
+                "application_ref": ref,
+                "status": "PROVISIONED",
+                "can_cancel": False,
+                "requires_account_closure": True,
+                "warning_message": str(exc),
+                "is_synthetic_demo": True,
+            }
+        # Never expose the server-bound cancellation digest to LLM context.
+        return {key: value for key, value in prepared.items() if key != "cancellation_digest"}
     return account_applications.get_application_status(
         principal, arguments.get("application_ref"), arguments.get("account_type"),
     )
@@ -131,6 +207,12 @@ def _execute_account_application_tool(tool_name, principal, arguments):
 # --------------------------------------------------
 
 TOOL_DEFINITIONS = [
+    {"name":"transaction_intelligence","description":"Read-only Decimal recorded transaction search and movement, never payment execution.","parameters":{"filters":"validated deterministic transaction filters"}},
+    {"name":"investigate_payment_transaction","description":"Read-only deterministic multichannel fraud investigation and timeline for one opaque transaction reference.","parameters":{"transaction_ref":"owned TR- opaque reference"}},
+    {"name":"investigate_payment_activity","description":"Read-only deterministic multichannel fraud investigation across payment rails, duplicates, velocity, and beneficiaries.","parameters":{"payment_method":"optional UPI/IMPS/NEFT/CARD/NETBANKING/UNKNOWN","beneficiary":"optional beneficiary filter","focus":"VELOCITY/DUPLICATES/BENEFICIARY/SUSPICIOUS","start_date":"optional ISO date","end_date":"optional ISO date"}},
+    {"name":"get_loan_advice","description":"Read-only evidence-backed portfolio loan advice, no execution.","parameters":{"monthly_income":"explicit stated input only","loan_ref":"optional owned reference for simulation","scenarios":"optional customer-requested hypothetical strategies"}},
+    {"name":"assess_loan_eligibility","description":"Read-only preliminary affordability; no approval or lender rules.","parameters":{"monthly_income":"optional explicitly user-provided income","loan_ref":"optional owned focus reference; whole portfolio assessed"}},
+    {"name":"simulate_loan","description":"Read-only hypothetical repayment comparison. Never pays or changes a loan.","parameters":{"loan_ref":"owned opaque loan reference","scenarios":"list of hypothetical strategies"}},
     {
         "name": "assess_current_scam_message",
         "description": "Run the deterministic scam assessment on the current authenticated user's message or transcript. Takes no arguments.",
@@ -162,18 +244,37 @@ TOOL_DEFINITIONS = [
     },
     {
         "name": "get_account_balance",
-        "description": "Retrieve balances of the customer's accounts."
+        "description": "Retrieve accounts, account count, and balances of the authenticated customer, optionally filtered by account_type or status.",
+        "parameters": {
+            "account_type": "SAVINGS, SALARY, or CURRENT, optional",
+            "status": "ACTIVE, FROZEN, or CLOSED, optional",
+        },
+    },
+    {
+        "name": "get_ipo_market_data",
+        "description": "Retrieve live public Indian IPO listings (listed today, opening today, closing today, open, upcoming, recently listed) with Mainboard/SME and exchange filters. Independent of personal banking records.",
+        "parameters": {
+            "query_type": "listed_today, opening_today, closing_today, open, upcoming, recently_listed, or all",
+            "segment": "MAINBOARD or SME, optional",
+            "exchange": "NSE or BSE, optional",
+            "company_query": "company name or symbol substring, optional",
+            "target_date": "ISO date YYYY-MM-DD (IST), optional",
+            "force_refresh": "boolean, optional",
+        },
     },
     {
         "name": "get_recent_transactions",
-        "description": "Retrieve recent account transactions.",
+        "description": "Retrieve recent account transactions, optionally filtered to a specific account_ref, account_type, or payment_method (such as UPI).",
         "parameters": {
-            "limit": "integer, optional"
+            "limit": "integer, optional",
+            "account_ref": "VSA-... public account reference, optional",
+            "account_type": "SAVINGS, SALARY, or CURRENT, optional",
+            "payment_method": "UPI, IMPS, NEFT, CARD, or NETBANKING, optional",
         }
     },
     {
         "name": "search_transactions",
-        "description": "Search the authenticated customer's transactions by merchant, category, type, amount, or date range. Results use opaque transaction references.",
+        "description": "Search the authenticated customer's transactions by merchant, category, type, amount, date range, or account. Results use opaque transaction references.",
         "parameters": {
             "merchant": "string, optional",
             "category": "string, optional",
@@ -182,6 +283,8 @@ TOOL_DEFINITIONS = [
             "max_amount": "number, optional",
             "start_date": "YYYY-MM-DD, optional",
             "end_date": "YYYY-MM-DD, optional",
+            "account_ref": "VSA-... public account reference, optional",
+            "account_type": "SAVINGS, SALARY, or CURRENT, optional",
         }
     },
     {
@@ -194,8 +297,64 @@ TOOL_DEFINITIONS = [
         "description": "Retrieve the customer's card details."
     },
     {
+        "name": "propose_card_operation",
+        "description": "Prepare an owner-scoped card action for explicit confirmation. Never executes a card change.",
+        "parameters": {"card_ref": "opaque card reference from the authenticated card list",
+                       "operation": "freeze_card, unfreeze_card or block_card"},
+    },
+    {"name":"propose_card_incident","description":"Prepare an owner-scoped incident for explicit confirmation; never directly blocks a card.",
+     "parameters":{"card_ref":"opaque card reference","category":"LOST, STOLEN, DAMAGED or EXPIRED"}},
+    {"name":"create_card_replacement_draft","description":"Save an eligible replacement draft without submitting or activating a card.",
+     "parameters":{"card_ref":"opaque card reference","reason":"LOST, STOLEN, DAMAGED or EXPIRED","idempotency_key":"UUID"}},
+    {"name":"get_card_replacement","description":"Read an owned replacement without its private delivery address.","parameters":{"replacement_ref":"opaque reference"}},
+    {"name":"list_card_replacements","description":"List owned replacement statuses without private delivery addresses.","parameters":{"card_ref":"optional opaque card reference"}},
+    {"name":"propose_card_replacement","description":"Prepare a replacement review or lifecycle proposal; never executes the action.",
+     "parameters":{"replacement_ref":"opaque reference","operation":"replacement operation"}},
+    {
         "name": "get_loan_details",
         "description": "Retrieve the customer's loan details, including active/closed loans, monthly EMI, next EMI due date, remaining tenure, and outstanding amount."
+    },
+    {
+        "name": "get_loan_repayment_schedule",
+        "description": "Retrieve the customer's persisted loan repayment schedule, upcoming EMIs, monthly principal vs interest breakdown, and remaining principal projection. Read-only; distinguishes projected schedules from confirmed repayments.",
+        "parameters": {
+            "loan_ref": "optional opaque loan reference",
+            "upcoming_count": "optional integer"
+        }
+    },
+    {
+        "name": "get_loan_payment_history",
+        "description": "Retrieve confirmed EMI payment history for the authenticated customer's loans.",
+        "parameters": {
+            "loan_ref": "optional opaque loan reference",
+            "limit": "optional integer between 1 and 50",
+        },
+    },
+    {
+        "name": "propose_pay_loan_emi",
+        "description": "Prepare a pending loan EMI payment proposal that requires explicit customer confirmation before execution.",
+        "parameters": {
+            "loan_ref": "optional opaque loan reference",
+            "loan_type": "optional loan type filter",
+            "repayment_ref": "optional opaque repayment installment reference",
+            "account_ref": "optional opaque source account reference",
+        },
+    },
+    {
+        "name": "get_loan_health",
+        "description": "Retrieve read-only Loan Health Analysis: overall and per-loan classification, principal repaid vs outstanding, interest paid vs remaining projected interest, 30/90-day upcoming EMI obligations, overdue status, and EMI-to-income affordability indicator.",
+        "parameters": {
+            "loan_ref": "optional opaque loan reference",
+            "loan_type": "optional loan type filter"
+        }
+    },
+    {
+        "name": "get_repayment_intelligence",
+        "description": "Retrieve read-only Repayment Intelligence: monthly EMI burden, 30/60/90-day upcoming obligations, repayment concentration and EMI clusters, overdue summary, verified on-time repayment rate, historical consistency, financial pressure level, explicit-income ratios (if provided), data-quality warnings, and evidence-based recommendations.",
+        "parameters": {
+            "loan_ref": "optional opaque loan reference",
+            "monthly_income": "optional explicit monthly income amount"
+        }
     },
     {
         "name": "calculate_emi",
@@ -208,7 +367,11 @@ TOOL_DEFINITIONS = [
     },
     {
         "name": "get_spending_summary",
-        "description": "Retrieve all-time totals over recorded successful credits and debits only; these are synthetic demo records, not live bank data."
+        "description": "Retrieve totals over recorded successful credits and debits (optionally filtered to a specific year and month); these are synthetic demo records, not live bank data.",
+        "parameters": {
+            "year": "integer, optional",
+            "month": "integer, optional",
+        },
     },
     {
         "name": "get_monthly_transaction_summary",
@@ -217,13 +380,19 @@ TOOL_DEFINITIONS = [
     },
     {
         "name": "get_category_breakdown",
-        "description": "Retrieve successful debit spending grouped by category, sorted from highest spending category to lowest."
+        "description": "Retrieve successful debit spending grouped by category (optionally filtered to a specific year and month), sorted from highest spending category to lowest.",
+        "parameters": {
+            "year": "integer, optional",
+            "month": "integer, optional",
+        },
     },
     {
         "name": "get_top_merchants",
-        "description": "Retrieve all-time successful debit spending aggregated by merchant.",
+        "description": "Retrieve successful debit spending aggregated by merchant (optionally filtered to a specific year and month).",
         "parameters": {
-            "limit": "integer, optional"
+            "limit": "integer, optional",
+            "year": "integer, optional",
+            "month": "integer, optional",
         }
     },
     {
@@ -363,6 +532,21 @@ TOOL_DEFINITIONS = [
         "name": "get_account_application_status",
         "description": "Retrieve the status of the customer's own account application by optional public reference or account type.",
         "parameters": {"application_ref": "VSA-prefixed public reference, optional", "account_type": "SAVINGS, SALARY or CURRENT, optional"},
+    },
+    {
+        "name": "get_account_application_timeline",
+        "description": "Retrieve the chronological, PII-free audit timeline for the customer's own account application.",
+        "parameters": {"application_ref": "VSA-prefixed public reference, optional"},
+    },
+    {
+        "name": "get_account_onboarding_requirements",
+        "description": "Retrieve configurable onboarding policy requirements (OVD options, PAN vs Form 60, address proof rules, mobile OTP, photograph, employer/business rules, initial deposit thresholds) for an application or account type.",
+        "parameters": {"application_ref": "VSA-prefixed public reference, optional", "account_type": "SAVINGS, SALARY or CURRENT, optional"},
+    },
+    {
+        "name": "prepare_cancel_account_application",
+        "description": "Prepare a safe cancellation or draft-discard confirmation prompt for the customer's own account application. Never executes cancellation or account closure directly.",
+        "parameters": {"application_ref": "VSA-prefixed public reference, optional"},
     },
 ]
 
@@ -582,6 +766,36 @@ def execute_tool(
             "customer_close_eligible": True,
         }
 
+    elif tool_name == "propose_card_operation":
+        validate_arguments(arguments, ["card_ref", "operation"], required=["card_ref", "operation"])
+        if conversation_id is None or original_turn_id is None:
+            raise ValueError("The card proposal context is unavailable.")
+        pending = create_card_pending_action(principal, arguments["card_ref"], arguments["operation"],
+            conversation_id=conversation_id, original_turn_id=original_turn_id)
+        return pending.model_dump(mode="json")
+    elif tool_name in {"propose_card_incident","create_card_replacement_draft","get_card_replacement",
+                       "list_card_replacements","propose_card_replacement"}:
+        from services import card_workflows
+        if tool_name == "get_card_replacement":
+            validate_arguments(arguments,["replacement_ref"],required=["replacement_ref"])
+            return card_workflows.get_replacement(principal,arguments["replacement_ref"],include_address=False)
+        if tool_name == "list_card_replacements":
+            validate_arguments(arguments,["card_ref"])
+            return card_workflows.list_replacements(principal,card_ref=arguments.get("card_ref"),include_address=False)
+        if conversation_id is None or original_turn_id is None:
+            raise ValueError("The card workflow context is unavailable.")
+        if tool_name == "propose_card_incident":
+            validate_arguments(arguments,["card_ref","category"],required=["card_ref","category"])
+            return card_workflows.propose_incident(principal,arguments["card_ref"],arguments["category"],
+                conversation_id=conversation_id,original_turn_id=original_turn_id).model_dump(mode="json")
+        if tool_name == "create_card_replacement_draft":
+            validate_arguments(arguments,["card_ref","reason","idempotency_key"],required=["card_ref","reason","idempotency_key"])
+            return card_workflows.create_replacement(principal,arguments["card_ref"],arguments["reason"],arguments["idempotency_key"],include_address=False)
+        validate_arguments(arguments,["replacement_ref","operation"],required=["replacement_ref","operation"])
+        row=card_workflows.get_replacement(principal,arguments["replacement_ref"],include_address=False)
+        return create_card_pending_action(principal,row["card_ref"],arguments["operation"],
+            replacement_ref=row["replacement_ref"],conversation_id=conversation_id,original_turn_id=original_turn_id).model_dump(mode="json")
+
     # Scam tool context is injected by the trusted orchestration layer. The
     # model schemas intentionally expose no text, customer or assessment IDs.
     if tool_name == "assess_current_scam_message":
@@ -631,28 +845,68 @@ def execute_tool(
         validate_arguments(arguments, [])
         return _without_customer_identity(get_customer_profile(customer_id))
 
-    # Account balance
+    # Account balance / account listing
     elif tool_name == "get_account_balance":
-        validate_arguments(arguments, [])
-        return get_account_balance(customer_id)
+        validate_arguments(arguments, ["account_type", "status"])
+        account_type = arguments.get("account_type")
+        status = arguments.get("status")
+        if account_type is not None:
+            if not isinstance(account_type, str) or account_type.strip().upper() not in {"SAVINGS", "SALARY", "CURRENT"}:
+                raise ValueError("Account type must be SAVINGS, SALARY, or CURRENT.")
+            account_type = account_type.strip().upper()
+        if status is not None:
+            if not isinstance(status, str) or status.strip().upper() not in {"ACTIVE", "FROZEN", "CLOSED"}:
+                raise ValueError("Account status must be ACTIVE, FROZEN, or CLOSED.")
+            status = status.strip().upper()
+        return get_account_balance(customer_id, account_type=account_type, status=status)
+
+    # Live Indian IPO public market data (independent of private banking DB)
+    elif tool_name == "get_ipo_market_data":
+        validate_arguments(
+            arguments,
+            ["query_type", "segment", "exchange", "company_query", "target_date", "force_refresh"],
+        )
+        from services.market_data.market_data_service import get_ipo_market_data
+        return get_ipo_market_data(arguments)
 
     # Recent transactions
     elif tool_name == "get_recent_transactions":
-        validate_arguments(arguments, ["limit"])
+        validate_arguments(arguments, ["limit", "account_ref", "account_type", "payment_method"])
         limit = arguments.get("limit", 10)
+        account_ref = arguments.get("account_ref")
+        account_type = arguments.get("account_type")
+        payment_method = arguments.get("payment_method")
 
-        if not isinstance(limit, int) or not 1 <= limit <= 100:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("Limit must be between 1 and 100.")
+        if account_ref is not None and not isinstance(account_ref, str):
+            raise ValueError("Invalid account reference.")
+        if account_type is not None:
+            if not isinstance(account_type, str) or account_type.strip().upper() not in {"SAVINGS", "SALARY", "CURRENT"}:
+                raise ValueError("Account type must be SAVINGS, SALARY, or CURRENT.")
+            account_type = account_type.strip().upper()
+        if payment_method is not None:
+            if not isinstance(payment_method, str) or payment_method.strip().upper() not in {"UPI", "IMPS", "NEFT", "RTGS", "CARD", "NETBANKING"}:
+                raise ValueError("Payment method must be UPI, IMPS, NEFT, RTGS, CARD, or NETBANKING.")
+            payment_method = payment_method.strip().upper()
 
-        return _agent_transaction_rows(
-            principal, get_recent_transactions(customer_id, limit)
-        )
+        try:
+            rows = get_recent_transactions(
+                customer_id,
+                limit,
+                account_ref=account_ref,
+                account_type=account_type,
+                payment_method=payment_method,
+            )
+        except AccountNotFoundError:
+            raise ValueError("Account not found.") from None
+        return _agent_transaction_rows(principal, rows)
 
     # Transaction search
     elif tool_name == "search_transactions":
         validate_arguments(
             arguments,
-            ["merchant", "category", "transaction_type", "min_amount", "max_amount", "start_date", "end_date"]
+            ["merchant", "category", "transaction_type", "min_amount", "max_amount", "start_date", "end_date", "account_ref", "account_type", "payment_method"]
         )
 
         merchant = arguments.get("merchant")
@@ -662,6 +916,20 @@ def execute_tool(
         max_amount = arguments.get("max_amount")
         start_date = arguments.get("start_date")
         end_date = arguments.get("end_date")
+        account_ref = arguments.get("account_ref")
+        account_type = arguments.get("account_type")
+        payment_method = arguments.get("payment_method")
+
+        if account_ref is not None and not isinstance(account_ref, str):
+            raise ValueError("Invalid account reference.")
+        if account_type is not None:
+            if not isinstance(account_type, str) or account_type.strip().upper() not in {"SAVINGS", "SALARY", "CURRENT"}:
+                raise ValueError("Account type must be SAVINGS, SALARY, or CURRENT.")
+            account_type = account_type.strip().upper()
+        if payment_method is not None:
+            if not isinstance(payment_method, str) or payment_method.strip().upper() not in {"UPI", "IMPS", "NEFT", "RTGS", "CARD", "NETBANKING"}:
+                raise ValueError("Payment method must be UPI, IMPS, NEFT, RTGS, CARD, or NETBANKING.")
+            payment_method = payment_method.strip().upper()
 
         if merchant is not None and (not isinstance(merchant, str) or len(merchant) > 160):
             raise ValueError("Merchant filter is invalid.")
@@ -697,9 +965,8 @@ def execute_tool(
             if start_date > end_date:
                 raise ValueError("Date range is invalid.")
 
-        return _agent_transaction_rows(
-            principal,
-            search_transactions(
+        try:
+            rows = search_transactions(
                 customer_id,
                 merchant=merchant,
                 category=category,
@@ -708,8 +975,13 @@ def execute_tool(
                 max_amount=max_amount,
                 start_date=start_date,
                 end_date=end_date,
-            ),
-        )
+                account_ref=account_ref,
+                account_type=account_type,
+                payment_method=payment_method,
+            )
+        except AccountNotFoundError:
+            raise ValueError("Account not found.") from None
+        return _agent_transaction_rows(principal, rows)
 
     elif tool_name == "get_transaction_details":
         validate_arguments(arguments, ["transaction_ref"], required=["transaction_ref"])
@@ -724,12 +996,272 @@ def execute_tool(
     # Cards
     elif tool_name == "get_card_details":
         validate_arguments(arguments, [])
-        return get_card_details(customer_id)
+        # The assistant needs selection/status facts, never cardholder data,
+        # payment details, account balances or internal numeric identifiers.
+        return [{key: row[key] for key in ("card_ref", "card_type", "last_four", "status", "card_network")
+                 if key in row} for row in get_card_details(customer_id)]
 
     # Loans
     elif tool_name == "get_loan_details":
         validate_arguments(arguments, [])
-        return get_loan_details(customer_id)
+        # Never expose internal numeric loan_id/account_id to the reasoning model.
+        return [
+            {key: value for key, value in row.items() if key not in {"loan_id", "account_id"}}
+            for row in get_loan_details(customer_id)
+        ]
+
+    elif tool_name == "get_loan_repayment_schedule":
+        validate_arguments(arguments, ["loan_ref", "upcoming_count"])
+        from services.loan_schedule_service import (
+            LoanScheduleNotFoundError,
+            get_loan_repayment_schedule,
+        )
+
+        upcoming_count = arguments.get("upcoming_count", 5)
+        if isinstance(upcoming_count, bool) or not isinstance(upcoming_count, int) or upcoming_count < 1:
+            upcoming_count = 5
+        upcoming_count = min(upcoming_count, 24)
+
+        requested_ref = arguments.get("loan_ref")
+        if requested_ref is not None:
+            try:
+                state = get_loan_repayment_schedule(customer_id, str(requested_ref))
+            except LoanScheduleNotFoundError:
+                return {"loans": [], "error": "Loan not found."}
+            target_loans = [{"loan_ref": state["loan_ref"], "loan_type": (state.get("schedule") or {}).get("loan_type"), "state": state}]
+        else:
+            loans = get_loan_details(customer_id)
+            target_loans = []
+            for loan in loans:
+                if str(loan.get("status") or "").upper() != "ACTIVE":
+                    continue
+                lref = loan.get("loan_ref")
+                if not lref:
+                    continue
+                state = get_loan_repayment_schedule(customer_id, lref)
+                target_loans.append({"loan_ref": lref, "loan_type": loan.get("loan_type"), "state": state})
+
+        summarized = []
+        for entry in target_loans:
+            state = entry["state"]
+            sched = state.get("schedule")
+            if not state.get("has_schedule") or not sched:
+                summarized.append({
+                    "loan_ref": entry["loan_ref"],
+                    "loan_type": entry.get("loan_type") or "LOAN",
+                    "has_schedule": False,
+                    "can_generate": bool(state.get("can_generate")),
+                    "unavailable_reason": state.get("unavailable_reason") or "Repayment schedule has not been generated yet.",
+                })
+                continue
+            installments = sched.get("installments") or []
+            unpaid = [inst for inst in installments if inst.get("status") != "PAID"]
+            next_inst = unpaid[0] if unpaid else None
+            after_5 = unpaid[4]["closing_principal"] if len(unpaid) >= 5 else (unpaid[-1]["closing_principal"] if unpaid else "0.00")
+            summarized.append({
+                "loan_ref": sched["loan_ref"],
+                "loan_type": sched["loan_type"],
+                "has_schedule": True,
+                "is_projection": True,
+                "schedule_ref": sched["schedule_ref"],
+                "schedule_version": sched["schedule_version"],
+                "is_stale": sched["is_stale"],
+                "remaining_installments": len(unpaid),
+                "paid_installments": sched["summary"]["paid_installments"],
+                "next_due_date": next_inst["due_date"] if next_inst else None,
+                "next_emi_amount": next_inst["emi_amount"] if next_inst else None,
+                "next_principal_component": next_inst["principal_component"] if next_inst else None,
+                "next_interest_component": next_inst["interest_component"] if next_inst else None,
+                "total_interest_payable": sched["total_interest_payable"],
+                "total_amount_payable": sched["total_amount_payable"],
+                "remaining_principal_after_5_installments": after_5,
+                "upcoming_installments": unpaid[:upcoming_count],
+            })
+        return {"loans": summarized}
+
+    elif tool_name == "get_loan_payment_history":
+        validate_arguments(arguments, ["loan_ref", "limit"])
+        from services.loan_payment_service import (
+            LoanPaymentNotFoundError,
+            get_loan_payment_history,
+        )
+
+        limit = arguments.get("limit", 10)
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            limit = 10
+        limit = min(limit, 50)
+
+        requested_ref = arguments.get("loan_ref")
+        if requested_ref is not None:
+            try:
+                history = get_loan_payment_history(principal, str(requested_ref), limit=limit)
+                return {"loans": [{"loan_ref": history["loan_ref"], "total_items": history["total_items"], "payments": history["items"]}]}
+            except LoanPaymentNotFoundError:
+                return {"loans": [], "error": "Loan not found."}
+
+        loans = get_loan_details(customer_id)
+        entries = []
+        for loan in loans:
+            lref = loan.get("loan_ref")
+            if not lref:
+                continue
+            history = get_loan_payment_history(principal, lref, limit=limit)
+            entries.append({
+                "loan_ref": lref,
+                "loan_type": loan.get("loan_type") or "LOAN",
+                "total_items": history["total_items"],
+                "payments": history["items"],
+            })
+        return {"loans": entries}
+
+    elif tool_name == "get_loan_health":
+        validate_arguments(arguments, ["loan_ref", "loan_type"])
+        from services.loan_health_service import (
+            LoanHealthNotFoundError,
+            get_loan_health,
+            get_portfolio_loan_health,
+        )
+
+        requested_ref = arguments.get("loan_ref")
+        requested_type = str(arguments.get("loan_type") or "").strip().lower()
+        if requested_ref is not None:
+            try:
+                single = get_loan_health(customer_id, str(requested_ref))
+                return {"as_of_date": single["as_of_date"], "loans": [single["loan"]]}
+            except LoanHealthNotFoundError:
+                return {"loans": [], "error": "Loan not found."}
+
+        portfolio = get_portfolio_loan_health(customer_id)
+        if requested_type:
+            filtered = [
+                item for item in portfolio["loans"]
+                if requested_type in str(item.get("loan_type") or "").lower()
+            ]
+            if filtered:
+                portfolio["loans"] = filtered
+        return portfolio
+
+    elif tool_name == "transaction_intelligence":
+        from services.transaction_intelligence_service import transaction_report
+        return transaction_report(principal,arguments)
+
+    elif tool_name == "investigate_payment_transaction":
+        validate_arguments(arguments, ["transaction_ref"], required=["transaction_ref"])
+        from services.payment_investigation_service import investigate_payment_transaction
+        return investigate_payment_transaction(principal, arguments["transaction_ref"])
+
+    elif tool_name == "investigate_payment_activity":
+        validate_arguments(arguments, ["payment_method", "beneficiary", "focus", "start_date", "end_date"])
+        from datetime import date as _date
+        from services.payment_investigation_service import investigate_portfolio_activity
+        start_d = _date.fromisoformat(arguments["start_date"]) if arguments.get("start_date") else None
+        end_d = _date.fromisoformat(arguments["end_date"]) if arguments.get("end_date") else None
+        return investigate_portfolio_activity(
+            principal,
+            payment_method=arguments.get("payment_method"),
+            beneficiary=arguments.get("beneficiary"),
+            focus=arguments.get("focus"),
+            start_date=start_d,
+            end_date=end_d,
+        )
+
+    elif tool_name == "get_loan_advice":
+        validate_arguments(arguments,["monthly_income","loan_ref","scenarios"])
+        from services.loan_advisor_service import get_loan_advice
+        return get_loan_advice(principal,arguments)
+
+    elif tool_name == "assess_loan_eligibility":
+        validate_arguments(arguments,["monthly_income","loan_ref"])
+        from services.loan_eligibility_service import assess_eligibility
+        return assess_eligibility(principal,{"monthly_income":arguments.get("monthly_income")},loan_ref=arguments.get("loan_ref"))
+
+    elif tool_name == "simulate_loan":
+        validate_arguments(arguments,["loan_ref","scenarios"],required=["loan_ref"])
+        from services.loan_simulation_service import simulate
+        return simulate(customer_id,arguments["loan_ref"],{"scenarios":arguments.get("scenarios",[])})
+
+    elif tool_name == "get_repayment_intelligence":
+        validate_arguments(arguments, ["loan_ref", "monthly_income"])
+        from services.repayment_intelligence_service import (
+            RepaymentIntelligenceNotFoundError,
+            get_loan_repayment_intelligence,
+            get_portfolio_repayment_intelligence,
+        )
+
+        requested_ref = arguments.get("loan_ref")
+        monthly_income = arguments.get("monthly_income")
+        if requested_ref is not None and str(requested_ref).strip():
+            try:
+                return get_loan_repayment_intelligence(
+                    customer_id,
+                    str(requested_ref).strip(),
+                    monthly_income=monthly_income,
+                )
+            except RepaymentIntelligenceNotFoundError:
+                return {"error": "Loan not found."}
+
+        return get_portfolio_repayment_intelligence(
+            customer_id,
+            monthly_income=monthly_income,
+        )
+
+    elif tool_name == "propose_pay_loan_emi":
+        validate_arguments(arguments, ["loan_ref", "loan_type", "repayment_ref", "account_ref"])
+        if conversation_id is None or original_turn_id is None:
+            raise ValueError("The EMI payment proposal context is unavailable.")
+        from backend.api_models import LoanEmiPaymentAction, PendingAction
+        from services.loan_payment_service import (
+            LoanPaymentConflictError,
+            LoanPaymentNotFoundError,
+            LoanPaymentValidationError,
+            create_emi_payment_challenge,
+        )
+        from services.loan_schedule_service import generate_loan_repayment_schedule, get_loan_repayment_schedule
+
+        requested_ref = arguments.get("loan_ref")
+        requested_type = str(arguments.get("loan_type") or "").strip().upper()
+        if requested_type.endswith(" LOAN"):
+            requested_type = requested_type[:-5].strip()
+        if not requested_ref:
+            loans = [row for row in get_loan_details(customer_id) if str(row.get("status") or "").upper() == "ACTIVE"]
+            if requested_type:
+                matched = [row for row in loans if str(row.get("loan_type") or "").upper() == requested_type]
+                if not matched:
+                    return {"error": f"No eligible active {requested_type.title()} loan was found."}
+                loans = matched
+            if not loans:
+                return {"error": "No eligible active loan was found."}
+            requested_ref = loans[0]["loan_ref"]
+
+        # Ensure an active schedule exists if the customer has not generated it yet.
+        try:
+            sched_state = get_loan_repayment_schedule(customer_id, str(requested_ref))
+            if not sched_state.get("has_schedule") and sched_state.get("can_generate"):
+                generate_loan_repayment_schedule(customer_id, str(requested_ref))
+        except Exception:
+            pass
+
+        try:
+            challenge = create_emi_payment_challenge(
+                principal,
+                str(requested_ref),
+                repayment_ref=arguments.get("repayment_ref"),
+                account_ref=arguments.get("account_ref"),
+                conversation_id=conversation_id,
+                original_turn_id=original_turn_id,
+            )
+        except (LoanPaymentNotFoundError, LoanPaymentValidationError, LoanPaymentConflictError) as exc:
+            return {"error": str(exc)}
+
+        pending = PendingAction(
+            confirmation_id=challenge["confirmation_id"],
+            conversation_id=conversation_id,
+            original_turn_id=original_turn_id,
+            summary=challenge["message"],
+            action=LoanEmiPaymentAction.model_validate(challenge["action"]),
+            expires_at=challenge["expires_at"],
+        )
+        return pending.model_dump(mode="json")
 
     # EMI calculation
     elif tool_name == "calculate_emi":
@@ -755,8 +1287,24 @@ def execute_tool(
 
     # Spending summary
     elif tool_name == "get_spending_summary":
-        validate_arguments(arguments, [])
-        return get_spending_summary(customer_id)
+        validate_arguments(arguments, ["year", "month", "period_key", "start_date", "end_date"])
+        year = arguments.get("year")
+        month = arguments.get("month")
+        period_key = arguments.get("period_key")
+        start_date = arguments.get("start_date")
+        end_date = arguments.get("end_date")
+        if period_key is not None or start_date is not None or end_date is not None:
+            return get_spending_summary(
+                customer_id,
+                period_key=period_key,
+                start_date=start_date,
+                end_date=end_date,
+            )
+        if (year is None) != (month is None):
+            raise ValueError("Provide both year and month, or neither.")
+        if year is not None:
+            validate_month(year, month)
+        return get_spending_summary(customer_id, year=year, month=month)
 
     elif tool_name == "get_monthly_transaction_summary":
         validate_arguments(arguments, ["year", "month"], required=["year", "month"])
@@ -765,18 +1313,51 @@ def execute_tool(
 
     # Category breakdown
     elif tool_name == "get_category_breakdown":
-        validate_arguments(arguments, [])
-        return get_category_breakdown(customer_id)
+        validate_arguments(arguments, ["year", "month", "period_key", "start_date", "end_date"])
+        year = arguments.get("year")
+        month = arguments.get("month")
+        period_key = arguments.get("period_key")
+        start_date = arguments.get("start_date")
+        end_date = arguments.get("end_date")
+        if period_key is not None or start_date is not None or end_date is not None:
+            return get_category_breakdown(
+                customer_id,
+                period_key=period_key,
+                start_date=start_date,
+                end_date=end_date,
+            )
+        if (year is None) != (month is None):
+            raise ValueError("Provide both year and month, or neither.")
+        if year is not None:
+            validate_month(year, month)
+        return get_category_breakdown(customer_id, year=year, month=month)
 
     # Top merchants
     elif tool_name == "get_top_merchants":
-        validate_arguments(arguments, ["limit"])
+        validate_arguments(arguments, ["limit", "year", "month", "period_key", "start_date", "end_date"])
         limit = arguments.get("limit", 5)
+        year = arguments.get("year")
+        month = arguments.get("month")
+        period_key = arguments.get("period_key")
+        start_date = arguments.get("start_date")
+        end_date = arguments.get("end_date")
 
-        if not isinstance(limit, int) or not 1 <= limit <= 50:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
             raise ValueError("Limit must be between 1 and 50.")
+        if period_key is not None or start_date is not None or end_date is not None:
+            return get_top_merchants(
+                customer_id,
+                limit,
+                period_key=period_key,
+                start_date=start_date,
+                end_date=end_date,
+            )
+        if (year is None) != (month is None):
+            raise ValueError("Provide both year and month, or neither.")
+        if year is not None:
+            validate_month(year, month)
 
-        return get_top_merchants(customer_id, limit)
+        return get_top_merchants(customer_id, limit, year=year, month=month)
 
     # Large transactions
     elif tool_name == "find_large_transactions":
@@ -799,85 +1380,52 @@ def execute_tool(
             principal, find_large_transactions(customer_id, threshold, limit=limit)
         )
 
-    # Monthly spending comparison
-    elif tool_name == "compare_monthly_spending":
-        validate_arguments(
-            arguments,
-            ["year", "month"],
-            ["year", "month"]
-        )
+    # Monthly / period spending comparison and advisory
+    elif tool_name in {
+        "compare_monthly_spending",
+        "calculate_savings_rate",
+        "detect_unusual_spending",
+        "generate_budget_recommendations",
+        "generate_financial_advisory_report",
+    }:
+        period_tools = {"detect_unusual_spending", "generate_budget_recommendations"}
+        allowed_args = ["year", "month", "period_key", "start_date", "end_date"] if tool_name in period_tools else ["year", "month"]
+        validate_arguments(arguments, allowed_args)
+        period_key = arguments.get("period_key") if tool_name in period_tools else None
+        start_date = arguments.get("start_date") if tool_name in period_tools else None
+        end_date = arguments.get("end_date") if tool_name in period_tools else None
+        if period_key is not None or start_date is not None or end_date is not None:
+            if tool_name == "detect_unusual_spending":
+                return detect_unusual_spending(
+                    customer_id,
+                    period_key=period_key,
+                    start_date=start_date,
+                    end_date=end_date,
+                )
+            return generate_budget_recommendations(
+                customer_id,
+                period_key=period_key,
+                start_date=start_date,
+                end_date=end_date,
+            )
 
-        validate_month(arguments["year"], arguments["month"])
+        year = arguments.get("year")
+        month = arguments.get("month")
+        if (year is None) != (month is None):
+            raise ValueError("Provide both year and month, or neither.")
+        if year is None:
+            year, month = get_latest_transaction_period(customer_id)
+        else:
+            validate_month(year, month)
 
-        return compare_monthly_spending(
-            customer_id,
-            arguments["year"],
-            arguments["month"]
-        )
-
-    # Savings analysis
-    elif tool_name == "calculate_savings_rate":
-        validate_arguments(
-            arguments,
-            ["year", "month"],
-            ["year", "month"]
-        )
-
-        validate_month(arguments["year"], arguments["month"])
-
-        return calculate_savings_rate(
-            customer_id,
-            arguments["year"],
-            arguments["month"]
-        )
-
-    # Unusual spending
-    elif tool_name == "detect_unusual_spending":
-        validate_arguments(
-            arguments,
-            ["year", "month"],
-            ["year", "month"]
-        )
-
-        validate_month(arguments["year"], arguments["month"])
-
-        return detect_unusual_spending(
-            customer_id,
-            arguments["year"],
-            arguments["month"]
-        )
-
-    # Budget recommendations
-    elif tool_name == "generate_budget_recommendations":
-        validate_arguments(
-            arguments,
-            ["year", "month"],
-            ["year", "month"]
-        )
-
-        validate_month(arguments["year"], arguments["month"])
-
-        return generate_budget_recommendations(
-            customer_id,
-            arguments["year"],
-            arguments["month"]
-        )
-
-    # Complete advisory report
-    elif tool_name == "generate_financial_advisory_report":
-        validate_arguments(
-            arguments,
-            ["year", "month"],
-            ["year", "month"]
-        )
-
-        validate_month(arguments["year"], arguments["month"])
-
-        return generate_financial_advisory_report(
-            customer_id,
-            arguments["year"],
-            arguments["month"]
-        )
+        dispatch = {
+            "compare_monthly_spending": compare_monthly_spending,
+            "calculate_savings_rate": calculate_savings_rate,
+            "detect_unusual_spending": detect_unusual_spending,
+            "generate_budget_recommendations": generate_budget_recommendations,
+            "generate_financial_advisory_report": generate_financial_advisory_report,
+        }
+        return dispatch[tool_name](customer_id, year, month)
 
     # Complete customer context
     elif tool_name == "get_customer_context":
@@ -908,3 +1456,514 @@ def get_available_tools():
     """Return the approved tool definitions."""
 
     return TOOL_DEFINITIONS.copy()
+
+
+# --------------------------------------------------
+# AUTHORITATIVE TOOL METADATA & GOVERNANCE REGISTRY
+# --------------------------------------------------
+
+VALID_EXPOSURE_POLICIES = frozenset({"MODEL_EXPOSED", "BLOCKED"})
+VALID_EFFECT_CLASSES = frozenset({
+    "READ_ONLY",
+    "REFERENCE_INIT_READ",
+    "ASSESSMENT_READ",
+    "DRAFT_MUTATION",
+    "PROPOSAL",
+    "BLOCKED",
+})
+VALID_AUTH_REQUIREMENTS = frozenset({
+    "AUTHENTICATED_CUSTOMER_PRINCIPAL",
+})
+VALID_OWNERSHIP_SCOPES = frozenset({
+    "OWNER_SCOPED",
+    "STATELESS_CALCULATOR",
+})
+
+_TOOL_GOVERNANCE_SPECS: dict[str, dict[str, object]] = {
+    "transaction_intelligence": {
+        "handler_name": "services.transaction_intelligence_service.transaction_report",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": (
+            "start_date", "end_date", "compare_start_date", "compare_end_date",
+            "merchant", "category", "payment_method", "transaction_type", "status",
+            "min_amount", "max_amount", "sort_by", "sort_order", "limit",
+        ),
+    },
+    "investigate_payment_transaction": {
+        "handler_name": "services.payment_investigation_service.investigate_payment_transaction",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("transaction_ref",),
+    },
+    "investigate_payment_activity": {
+        "handler_name": "services.payment_investigation_service.investigate_portfolio_activity",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("payment_method", "beneficiary", "focus", "start_date", "end_date"),
+    },
+    "get_loan_advice": {
+        "handler_name": "services.loan_advisor_service.get_loan_advice",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("monthly_income", "loan_ref", "scenarios"),
+    },
+    "assess_loan_eligibility": {
+        "handler_name": "services.loan_eligibility_service.assess_eligibility",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("monthly_income", "loan_ref"),
+    },
+    "simulate_loan": {
+        "handler_name": "services.loan_simulation_service.simulate_loan_repayment",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("loan_ref", "scenarios"),
+    },
+    "assess_current_scam_message": {
+        "handler_name": "services.scam_assessment_service.create_assessment",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "ASSESSMENT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": (),
+    },
+    "get_scam_assessment": {
+        "handler_name": "services.scam_assessment_service.get_assessment",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": (),
+    },
+    "assess_transaction_risk": {
+        "handler_name": "services.transaction_risk_persistence.create_transaction_assessment",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "ASSESSMENT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("transaction_ref",),
+    },
+    "list_transaction_risk_assessments": {
+        "handler_name": "services.transaction_risk_persistence.list_transaction_assessments",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("limit", "cursor"),
+    },
+    "get_transaction_risk_assessment": {
+        "handler_name": "services.transaction_risk_persistence.get_transaction_assessment",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("assessment_id",),
+    },
+    "get_customer_profile": {
+        "handler_name": "services.banking_service.get_customer_profile",
+        "exposure_policy": "BLOCKED",
+        "effect_class": "BLOCKED",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": (),
+        "exclusion_reason": "Returns raw customer profile PII (name, email, phone, account numbers); blocked from LLM exposure and provider egress.",
+    },
+    "get_account_balance": {
+        "handler_name": "services.banking_service.get_account_balance",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("account_type", "status"),
+    },
+    "get_ipo_market_data": {
+        "handler_name": "services.market_data.market_data_service.get_ipo_market_data",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "PUBLIC_MARKET_DATA",
+        "input_parameters": ("query_type", "segment", "exchange", "company_query", "target_date", "force_refresh"),
+    },
+    "get_recent_transactions": {
+        "handler_name": "services.banking_service.get_recent_transactions",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("limit", "account_ref", "account_type", "payment_method"),
+    },
+    "search_transactions": {
+        "handler_name": "services.banking_service.search_transactions",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": (
+            "merchant", "category", "transaction_type", "min_amount",
+            "max_amount", "start_date", "end_date", "account_ref", "account_type", "payment_method",
+        ),
+    },
+    "get_transaction_details": {
+        "handler_name": "services.banking_service.get_transaction_by_public_reference",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("transaction_ref",),
+    },
+    "get_card_details": {
+        "handler_name": "services.banking_service.get_card_details",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": (),
+    },
+    "propose_card_operation": {
+        "handler_name": "services.pending_action_service.create_card_pending_action",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("card_ref", "operation"),
+    },
+    "propose_card_incident": {
+        "handler_name": "services.card_workflows.propose_incident",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("card_ref", "category"),
+    },
+    "create_card_replacement_draft": {
+        "handler_name": "services.card_workflows.create_replacement",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "DRAFT_MUTATION",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("card_ref", "reason", "idempotency_key"),
+    },
+    "get_card_replacement": {
+        "handler_name": "services.card_workflows.get_replacement",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("replacement_ref",),
+    },
+    "list_card_replacements": {
+        "handler_name": "services.card_workflows.list_replacements",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("card_ref",),
+    },
+    "propose_card_replacement": {
+        "handler_name": "services.pending_action_service.create_card_pending_action",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("replacement_ref", "operation"),
+    },
+    "get_loan_details": {
+        "handler_name": "services.banking_service.get_loan_details",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": (),
+    },
+    "get_loan_repayment_schedule": {
+        "handler_name": "services.loan_schedule_service.get_customer_loan_repayment_schedule",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("loan_ref", "upcoming_count"),
+    },
+    "get_loan_payment_history": {
+        "handler_name": "services.loan_payment_service.get_loan_payment_history",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("loan_ref", "limit"),
+    },
+    "propose_pay_loan_emi": {
+        "handler_name": "services.loan_payment_service.create_emi_payment_challenge",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("loan_ref", "loan_type", "repayment_ref", "account_ref"),
+    },
+    "get_loan_health": {
+        "handler_name": "services.loan_health_service.get_customer_loan_health",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("loan_ref", "loan_type"),
+    },
+    "get_repayment_intelligence": {
+        "handler_name": "services.loan_repayment_intelligence_service.get_customer_repayment_intelligence",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("loan_ref", "monthly_income"),
+    },
+    "calculate_emi": {
+        "handler_name": "services.banking_service.calculate_emi",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "STATELESS_CALCULATOR",
+        "input_parameters": ("principal", "annual_interest_rate", "tenure_months"),
+    },
+    "get_spending_summary": {
+        "handler_name": "services.financial_intelligence.get_spending_summary",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+    },
+    "get_monthly_transaction_summary": {
+        "handler_name": "services.financial_intelligence.get_monthly_transaction_summary",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+    },
+    "get_category_breakdown": {
+        "handler_name": "services.financial_intelligence.get_category_breakdown",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+    },
+    "get_top_merchants": {
+        "handler_name": "services.financial_intelligence.get_top_merchants",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("limit", "year", "month"),
+    },
+    "find_large_transactions": {
+        "handler_name": "services.financial_intelligence.find_large_transactions",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "REFERENCE_INIT_READ",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("threshold", "limit"),
+    },
+    "compare_monthly_spending": {
+        "handler_name": "services.financial_advisor.compare_monthly_spending",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+    },
+    "calculate_savings_rate": {
+        "handler_name": "services.financial_advisor.calculate_savings_rate",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+    },
+    "detect_unusual_spending": {
+        "handler_name": "services.financial_advisor.detect_unusual_spending",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+    },
+    "generate_budget_recommendations": {
+        "handler_name": "services.financial_advisor.generate_budget_recommendations",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+    },
+    "generate_financial_advisory_report": {
+        "handler_name": "services.financial_advisor.generate_financial_advisory_report",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+    },
+    "get_customer_context": {
+        "handler_name": "services.customer_context.get_customer_context",
+        "exposure_policy": "BLOCKED",
+        "effect_class": "BLOCKED",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("year", "month"),
+        "exclusion_reason": "Aggregates full customer profile and raw account numbers; blocked from LLM exposure and provider egress.",
+    },
+    "list_support_tickets": {
+        "handler_name": "services.customer_support_service.list_support_cases",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("limit", "status", "category", "priority"),
+    },
+    "get_support_ticket": {
+        "handler_name": "services.customer_support_service.get_support_case",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("ticket_ref",),
+    },
+    "get_support_ticket_events": {
+        "handler_name": "services.customer_support_service.get_support_case_events",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("ticket_ref",),
+    },
+    "propose_support_ticket": {
+        "handler_name": "services.pending_action_service.create_pending_action",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("category", "priority", "subject", "description", "language", "amount"),
+    },
+    "prepare_support_ticket_close": {
+        "handler_name": "services.customer_support_service.get_support_case",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("ticket_ref",),
+    },
+    "list_investigations": {
+        "handler_name": "services.investigation_service.list_investigations",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("limit", "cursor", "status", "category"),
+    },
+    "get_investigation": {
+        "handler_name": "services.investigation_service.get_investigation",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("investigation_ref",),
+    },
+    "propose_create_investigation": {
+        "handler_name": "services.investigation_service.create_pending_investigation_action",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("title", "category", "summary", "evidence"),
+    },
+    "propose_link_investigation_evidence": {
+        "handler_name": "services.investigation_service.create_pending_investigation_action",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("investigation_ref", "evidence_type", "assessment_id"),
+    },
+    "propose_investigation_note": {
+        "handler_name": "services.investigation_service.create_pending_investigation_action",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("investigation_ref", "note"),
+    },
+    "propose_investigation_status": {
+        "handler_name": "services.investigation_service.create_pending_investigation_action",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("investigation_ref", "status"),
+    },
+    "propose_close_investigation": {
+        "handler_name": "services.investigation_service.create_pending_investigation_action",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("investigation_ref",),
+    },
+    "start_account_application": {
+        "handler_name": "services.account_application_service.start_application",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "DRAFT_MUTATION",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("account_type",),
+    },
+    "get_account_application": {
+        "handler_name": "services.account_application_service.get_application",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref",),
+    },
+    "update_account_application": {
+        "handler_name": "services.account_application_service.update_application",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "DRAFT_MUTATION",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref", "account_type", "employment_category"),
+    },
+    "validate_account_application": {
+        "handler_name": "services.account_application_service.validate_application",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref",),
+    },
+    "get_required_application_documents": {
+        "handler_name": "services.account_application_service.get_required_documents",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("account_type",),
+    },
+    "get_application_document_status": {
+        "handler_name": "services.account_application_service.get_document_status",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref",),
+    },
+    "prepare_account_application_submission": {
+        "handler_name": "services.account_application_service.prepare_submission",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref",),
+    },
+    "get_account_application_status": {
+        "handler_name": "services.account_application_service.get_application_status",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref", "account_type"),
+    },
+    "get_account_application_timeline": {
+        "handler_name": "services.account_application_service.get_application_timeline",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref",),
+    },
+    "get_account_onboarding_requirements": {
+        "handler_name": "services.account_application_service.get_application_requirements",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "READ_ONLY",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref", "account_type"),
+    },
+    "prepare_cancel_account_application": {
+        "handler_name": "services.account_application_service.prepare_cancellation",
+        "exposure_policy": "MODEL_EXPOSED",
+        "effect_class": "PROPOSAL",
+        "ownership_scope": "OWNER_SCOPED",
+        "input_parameters": ("application_ref",),
+    },
+}
+
+
+def get_tool_metadata_registry() -> dict[str, dict[str, object]]:
+    """Return the authoritative, reconciled tool governance registry."""
+    registry: dict[str, dict[str, object]] = {}
+    for definition in TOOL_DEFINITIONS:
+        name = str(definition["name"])
+        spec = _TOOL_GOVERNANCE_SPECS.get(name, {})
+        exposure = str(spec.get("exposure_policy", ""))
+        registry[name] = {
+            "name": name,
+            "description": str(definition.get("description") or ""),
+            "input_parameters": tuple(spec.get("input_parameters", ())),
+            "handler_name": str(spec.get("handler_name") or ""),
+            "exposure_policy": exposure,
+            "effect_class": str(spec.get("effect_class") or ""),
+            "auth_requirement": "AUTHENTICATED_CUSTOMER_PRINCIPAL",
+            "ownership_scope": str(spec.get("ownership_scope") or "OWNER_SCOPED"),
+            "egress_contract_key": "BLOCKED" if exposure == "BLOCKED" else name,
+            "exclusion_reason": spec.get("exclusion_reason"),
+        }
+    return registry

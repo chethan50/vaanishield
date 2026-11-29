@@ -5,12 +5,13 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 import time
 from datetime import datetime, timezone, timedelta
 from uuid import UUID, uuid4
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from backend.api_models import (
     DemoLoginRequest,
@@ -20,8 +21,15 @@ from backend.api_models import (
     SigninAuditLogEntry,
 )
 from services.banking_service import get_customer_profile_by_key
-from services.database import DEMO_CUSTOMER_KEYS, get_connection
+from services.database import (
+    DEMO_CUSTOMER_KEYS,
+    get_connection,
+    hash_password,
+    is_valid_password_hash,
+    verify_password,
+)
 from services.principal import CustomerPrincipal
+from services.rate_limiter import enforce_rate_limit
 
 
 load_dotenv()
@@ -147,12 +155,138 @@ def _decode_session_token(token: str) -> CustomerPrincipal:
     if get_customer_profile_by_key(customer_key) is None:
         raise ValueError("Invalid session.")
 
+    if _is_session_revoked(str(session_id)):
+        raise ValueError("Invalid session.")
+
     return CustomerPrincipal(
         customer_key=customer_key,
         session_id=session_id,
         issued_at=datetime.fromtimestamp(issued_at, timezone.utc),
         expires_at=datetime.fromtimestamp(expires_at, timezone.utc),
     )
+
+
+def _environment_name() -> str:
+    for env_var in ("VAANISHIELD_ENV", "ENVIRONMENT", "APP_ENV"):
+        value = os.getenv(env_var, "").strip().lower()
+        if value:
+            return value
+    return "development"
+
+
+def is_demo_session_enabled() -> bool:
+    """Passwordless demo session endpoint requires explicit dev-only opt-in and non-prod env."""
+    if _environment_name() in {"production", "prod"}:
+        return False
+    return os.getenv("VAANISHIELD_ENABLE_DEMO_SESSION", "false").strip().lower() == "true"
+
+
+def _ensure_revocation_tables(conn) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+            session_id TEXT PRIMARY KEY,
+            customer_key TEXT NOT NULL,
+            auth_method TEXT NOT NULL,
+            issued_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            revoked_at TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS revoked_sessions (
+            session_id TEXT PRIMARY KEY,
+            customer_key TEXT NOT NULL,
+            revoked_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL
+        )
+    """)
+
+
+def _record_issued_session(
+    session_id: UUID,
+    customer_key: str,
+    auth_method: str,
+    issued_at: int,
+    expires_at: int,
+) -> None:
+    issued_iso = datetime.fromtimestamp(issued_at, timezone.utc).isoformat()
+    expires_iso = datetime.fromtimestamp(expires_at, timezone.utc).isoformat()
+    conn = get_connection()
+    try:
+        _ensure_revocation_tables(conn)
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO auth_sessions (
+                session_id, customer_key, auth_method, issued_at, expires_at, revoked_at
+            )
+            VALUES (?, ?, ?, ?, ?, NULL)
+            """,
+            (str(session_id), customer_key, auth_method, issued_iso, expires_iso),
+        )
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass
+    finally:
+        conn.close()
+
+
+def _revoke_session(session_id: UUID, customer_key: str, expires_at: datetime) -> None:
+    now_iso = datetime.now(timezone.utc).isoformat()
+    expires_iso = expires_at.astimezone(timezone.utc).isoformat()
+    conn = get_connection()
+    try:
+        _ensure_revocation_tables(conn)
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO revoked_sessions (
+                session_id, customer_key, revoked_at, expires_at
+            )
+            VALUES (?, ?, ?, ?)
+            """,
+            (str(session_id), customer_key, now_iso, expires_iso),
+        )
+        conn.execute(
+            """
+            UPDATE auth_sessions
+            SET revoked_at = COALESCE(revoked_at, ?)
+            WHERE session_id = ?
+            """,
+            (now_iso, str(session_id)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+class SessionRevocationUnavailableError(RuntimeError):
+    """Raised when the revocation store cannot be checked; fails closed."""
+
+
+def _is_session_revoked(session_id: str) -> bool:
+    try:
+        conn = get_connection()
+    except sqlite3.Error as exc:
+        raise SessionRevocationUnavailableError(
+            "Session verification is temporarily unavailable."
+        ) from exc
+    try:
+        revoked_row = conn.execute(
+            "SELECT 1 FROM revoked_sessions WHERE session_id = ? LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        if revoked_row is not None:
+            return True
+        session_row = conn.execute(
+            "SELECT revoked_at FROM auth_sessions WHERE session_id = ? LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        return session_row is not None and session_row["revoked_at"] is not None
+    except sqlite3.Error as exc:
+        raise SessionRevocationUnavailableError(
+            "Session verification is temporarily unavailable."
+        ) from exc
+    finally:
+        conn.close()
 
 
 def get_authenticated_principal(request: Request) -> CustomerPrincipal:
@@ -166,6 +300,11 @@ def get_authenticated_principal(request: Request) -> CustomerPrincipal:
 
     try:
         return _decode_session_token(token)
+    except SessionRevocationUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session verification is temporarily unavailable.",
+        ) from exc
     except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -205,8 +344,19 @@ def _set_session_cookie(response: Response, token: str) -> None:
 
 
 @router.post("/session", response_model=DemoSessionResponse)
-def create_demo_session(payload: DemoSessionRequest, response: Response):
-    """Start a session for one of the fixed synthetic demo customers."""
+def create_demo_session(
+    payload: DemoSessionRequest,
+    response: Response,
+    request: Request = None,
+):
+    """Start a session for one of the fixed synthetic demo customers (dev opt-in only)."""
+    enforce_rate_limit("auth", request, subject=payload.customer_key)
+    if not is_demo_session_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Passwordless demo session endpoint is disabled.",
+        )
+
     customer_key = payload.customer_key
     if customer_key not in DEMO_CUSTOMER_KEY_ALLOWLIST:
         raise HTTPException(status_code=404, detail="Demo profile not found.")
@@ -217,14 +367,18 @@ def create_demo_session(payload: DemoSessionRequest, response: Response):
 
     issued_at = int(time.time())
     expires_at = issued_at + SESSION_TTL_SECONDS
+    session_id = uuid4()
     try:
-        token = _encode_session_token(customer_key, issued_at, expires_at)
+        token = _encode_session_token(
+            customer_key, issued_at, expires_at, session_id=session_id
+        )
     except RuntimeError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Demo session authentication is not configured.",
         ) from exc
 
+    _record_issued_session(session_id, customer_key, "demo_session", issued_at, expires_at)
     _set_session_cookie(response, token)
     return DemoSessionResponse(
         customer_key=customer_key,
@@ -251,7 +405,20 @@ def read_demo_session(
 
 
 @router.delete("/session", response_model=DemoLogoutResponse)
-def delete_demo_session(response: Response):
+def delete_demo_session(response: Response, request: Request = None):
+    if request is not None:
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if token:
+            try:
+                principal = _decode_session_token(token)
+                _revoke_session(
+                    principal.session_id,
+                    principal.customer_key,
+                    principal.expires_at,
+                )
+            except (RuntimeError, ValueError, UnicodeError, json.JSONDecodeError, base64.binascii.Error):
+                pass
+
     response.delete_cookie(
         key=SESSION_COOKIE_NAME,
         path=SESSION_COOKIE_PATH,
@@ -268,31 +435,6 @@ def delete_demo_session(response: Response):
     )
     response.headers["Cache-Control"] = "no-store"
     return DemoLogoutResponse()
-
-
-def hash_password(password: str, salt: bytes | None = None) -> str:
-    """Hash password using PBKDF2-SHA256 with 100,000 iterations."""
-    if salt is None:
-        salt = os.urandom(16)
-    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 100_000)
-    return f"pbkdf2_sha256$100000${salt.hex()}${key.hex()}"
-
-
-def verify_password(password: str, password_hash: str | None) -> bool:
-    """Verify plain password against PBKDF2-SHA256 hash using constant-time comparison."""
-    if not password or not password_hash:
-        return False
-    try:
-        parts = password_hash.split("$")
-        if len(parts) != 4 or parts[0] != "pbkdf2_sha256":
-            return False
-        iterations = int(parts[1])
-        salt = bytes.fromhex(parts[2])
-        expected_key = bytes.fromhex(parts[3])
-        key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
-        return hmac.compare_digest(key, expected_key)
-    except Exception:
-        return False
 
 
 def _parse_device_platform(user_agent: str) -> str:
@@ -382,6 +524,7 @@ def get_signin_audit_logs(customer_id: int, limit: int = 15) -> list[dict]:
 def demo_login(payload: DemoLoginRequest, request: Request, response: Response):
     """Authenticate demo customer using email and password, logging the attempt."""
     email = payload.email.strip().lower()
+    enforce_rate_limit("auth", request, subject=email)
     raw_ua = request.headers.get("user-agent", "Unknown")
     platform = _parse_device_platform(raw_ua)
     client_ip = request.client.host if request.client else "127.0.0.1"
@@ -405,7 +548,7 @@ def demo_login(payload: DemoLoginRequest, request: Request, response: Response):
 
         customer = dict(row)
         pw_hash = customer.get("password_hash")
-        if not pw_hash or not verify_password(payload.password, pw_hash):
+        if not pw_hash or not payload.password or not verify_password(payload.password, pw_hash):
             record_signin_audit_log(customer["customer_id"], email, "FAILED", client_ip, raw_ua, platform)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -421,14 +564,18 @@ def demo_login(payload: DemoLoginRequest, request: Request, response: Response):
 
         issued_at = int(time.time())
         expires_at = issued_at + SESSION_TTL_SECONDS
+        session_id = uuid4()
         try:
-            token = _encode_session_token(customer_key, issued_at, expires_at)
+            token = _encode_session_token(
+                customer_key, issued_at, expires_at, session_id=session_id
+            )
         except RuntimeError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Demo session authentication is not configured.",
             ) from exc
 
+        _record_issued_session(session_id, customer_key, "password", issued_at, expires_at)
         _set_session_cookie(response, token)
         return DemoSessionResponse(
             customer_key=customer_key,
@@ -441,10 +588,11 @@ def demo_login(payload: DemoLoginRequest, request: Request, response: Response):
 
 @router.get("/security-activity", response_model=list[SigninAuditLogEntry])
 def read_security_activity(
+    limit: int = Query(default=15, ge=1, le=50),
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
     """Return sign-in audit history for the authenticated customer."""
     profile = get_customer_profile_by_key(principal.customer_key)
     if profile is None:
         raise HTTPException(status_code=401, detail="Invalid or expired demo session.")
-    return get_signin_audit_logs(profile["customer_id"], limit=15)
+    return get_signin_audit_logs(profile["customer_id"], limit=limit)

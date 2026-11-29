@@ -5,10 +5,17 @@ and never accept ``customer_id`` or ``customer_key`` from request paths, query
 strings, or bodies.
 """
 
+import logging
+import re
+
 from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, Response, UploadFile, status
 
 from backend.api_models import (
-    AccountApplicationDocumentType,
+    AccountApplicationCancelPrepRequest,
+    AccountApplicationCancelRequest,
+    AccountApplicationExtendedDocumentType,
+    AccountApplicationLifecycleRequest,
+    AccountApplicationMobileOtpVerifyRequest,
     AccountApplicationStartRequest,
     AccountApplicationSubmitRequest,
     AccountApplicationType,
@@ -22,30 +29,42 @@ from services.account_application_service import (
     ApplicationValidationError,
     DocumentRejected,
     MAX_DOCUMENT_BYTES,
+    approve_application,
+    cancel_application,
+    provision_account,
+    reuse_customer_documents,
     delete_document,
     get_application,
+    get_application_requirements,
     get_application_status,
+    get_application_timeline,
     get_current_application,
     get_document_status,
     list_account_options,
     list_applications,
     open_document,
+    prepare_cancellation,
     prepare_submission,
+    request_mobile_otp,
     return_to_draft,
     start_application,
     store_document,
     submit_application,
     update_application,
     validate_application,
+    verify_mobile_otp,
 )
 from services.principal import CustomerPrincipal
+from services.kyc_document_validation import ALL_CATEGORIES
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/me/account-applications", tags=["account-applications"])
 
 _APP_REF_PATH = Path(pattern=r"^VSA-[A-F0-9]{16}$", max_length=20)
 
 
-def _raise_http(exc: Exception):
+def _raise_http(exc: Exception, *, document_type=None, media_type=None):
     if isinstance(exc, PermissionError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -67,6 +86,16 @@ def _raise_http(exc: Exception):
         ) from None
     if isinstance(exc, DocumentRejected):
         msg = str(exc) or "The uploaded document was rejected."
+        reason = exc.reason_code if re.fullmatch(r"[A-Z_]{1,64}", exc.reason_code) else "DOCUMENT_REJECTED"
+        structure = exc.pdf_structure if exc.pdf_structure in {
+            "/EmbeddedFiles", "/AF", "/EF", "/EmbeddedFile", "/JS", "/JavaScript", "/Launch", "/OpenAction",
+            "/AA", "/RichMedia", "/XFA", "/SubmitForm", "/GoToR", "/ImportData",
+        } else "NONE"
+        # Fixed enums only: no filename, application/customer ID, content, hash,
+        # attachment name, exception text or extracted personal field is logged.
+        logger.warning("kyc_upload_rejected reason=%s pdf_structure=%s document_type=%s media_type=%s",
+                       reason, structure, document_type if document_type in ALL_CATEGORIES else "UNKNOWN",
+                       media_type if media_type in {"application/pdf", "image/png", "image/jpeg"} else "UNKNOWN")
         code = (
             status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
             if "limit" in msg.casefold()
@@ -76,7 +105,8 @@ def _raise_http(exc: Exception):
         )
         raise HTTPException(
             status_code=code,
-            detail={"code": "DOCUMENT_REJECTED", "message": msg},
+            detail={"code": "DOCUMENT_REJECTED", "reason_code": reason,
+                    "pdf_structure": None if structure == "NONE" else structure, "message": msg},
         ) from None
     if isinstance(exc, ApplicationConflict):
         raise HTTPException(
@@ -105,10 +135,11 @@ def get_options_endpoint(
 @router.get("")
 def list_applications_endpoint(
     limit: int = Query(default=20, ge=1, le=50),
+    include_archived: bool = Query(default=False),
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
     try:
-        return {"items": list_applications(principal, limit=limit)}
+        return {"items": list_applications(principal, limit=limit, include_archived=include_archived)}
     except Exception as exc:
         _raise_http(exc)
 
@@ -199,7 +230,7 @@ def get_documents_endpoint(
 
 @router.get("/{application_ref}/documents/{document_type}")
 def get_document_content_endpoint(
-    document_type: AccountApplicationDocumentType,
+    document_type: AccountApplicationExtendedDocumentType,
     application_ref: str = _APP_REF_PATH,
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
@@ -216,7 +247,7 @@ def get_document_content_endpoint(
 
 @router.post("/{application_ref}/documents/{document_type}")
 async def upload_document_endpoint(
-    document_type: AccountApplicationDocumentType,
+    document_type: AccountApplicationExtendedDocumentType,
     file: UploadFile = File(...),
     application_ref: str = _APP_REF_PATH,
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
@@ -231,14 +262,14 @@ async def upload_document_endpoint(
             file.content_type,
         )
     except Exception as exc:
-        _raise_http(exc)
+        _raise_http(exc, document_type=document_type, media_type=file.content_type)
     finally:
         await file.close()
 
 
 @router.delete("/{application_ref}/documents/{document_type}")
 def delete_document_endpoint(
-    document_type: AccountApplicationDocumentType,
+    document_type: AccountApplicationExtendedDocumentType,
     application_ref: str = _APP_REF_PATH,
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
@@ -284,5 +315,127 @@ def submit_application_endpoint(
             confirmation_method=payload.confirmation_method,
             review_digest=payload.review_digest,
         )
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.post("/{application_ref}/approve")
+def approve_application_endpoint(
+    payload: AccountApplicationLifecycleRequest,
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return approve_application(
+            principal, application_ref, confirmed=payload.confirmed,
+            confirmation_method=payload.confirmation_method,
+        )
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.post("/{application_ref}/reuse-documents")
+def reuse_application_documents_endpoint(
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return reuse_customer_documents(principal, application_ref)
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.post("/{application_ref}/provision")
+def provision_account_endpoint(
+    payload: AccountApplicationLifecycleRequest,
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return provision_account(
+            principal, application_ref, confirmed=payload.confirmed,
+            confirmation_method=payload.confirmation_method,
+        )
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.get("/{application_ref}/timeline")
+def get_application_timeline_endpoint(
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return get_application_timeline(principal, application_ref)
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.get("/{application_ref}/requirements")
+def get_application_requirements_endpoint(
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return get_application_requirements(principal, application_ref)
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.post("/{application_ref}/cancel-request")
+def prepare_cancellation_endpoint(
+    payload: AccountApplicationCancelPrepRequest | None = None,
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return prepare_cancellation(
+            principal,
+            application_ref,
+            reason=payload.reason if payload is not None else None,
+        )
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.post("/{application_ref}/cancel")
+def cancel_application_endpoint(
+    payload: AccountApplicationCancelRequest,
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return cancel_application(
+            principal,
+            application_ref,
+            confirmed=payload.confirmed,
+            confirmation_method=payload.confirmation_method,
+            reason=payload.reason,
+            cancellation_digest=payload.cancellation_digest,
+            archive_draft=payload.archive_draft,
+        )
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.post("/{application_ref}/mobile-otp/request")
+def request_mobile_otp_endpoint(
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return request_mobile_otp(principal, application_ref)
+    except Exception as exc:
+        _raise_http(exc)
+
+
+@router.post("/{application_ref}/mobile-otp/verify")
+def verify_mobile_otp_endpoint(
+    payload: AccountApplicationMobileOtpVerifyRequest,
+    application_ref: str = _APP_REF_PATH,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    try:
+        return verify_mobile_otp(principal, application_ref, payload.otp_code)
     except Exception as exc:
         _raise_http(exc)

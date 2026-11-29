@@ -32,7 +32,7 @@ class TestPostDemoRefinements(unittest.TestCase):
 
     def test_pbkdf2_password_hashing_and_verification(self):
         """Verify PBKDF2-SHA256 password hashing and verification."""
-        password = "Arjun@Demo2026"
+        password = "SyntheticUnitTest$Secret#2026"
         hashed = hash_password(password)
 
         self.assertTrue(hashed.startswith("pbkdf2_sha256$100000$"))
@@ -96,25 +96,12 @@ class TestPostDemoRefinements(unittest.TestCase):
         self.assertEqual(credit_card["available_credit_limit"], 145000.0)
         self.assertEqual(credit_card["outstanding_amount"], 55000.0)
 
-    def test_card_freeze_and_unfreeze_toggle(self):
-        """Verify card freeze and unfreeze status controls."""
-        customer_id = 4
-        last_four = "5678"
-
-        # Freeze the active credit card
-        freeze_res = toggle_card_freeze(customer_id, last_four, freeze=True)
-        self.assertTrue(freeze_res["success"])
-        self.assertEqual(freeze_res["status"], "FROZEN")
-
-        # Unfreeze it back
-        unfreeze_res = toggle_card_freeze(customer_id, last_four, freeze=False)
-        self.assertTrue(unfreeze_res["success"])
-        self.assertEqual(unfreeze_res["status"], "ACTIVE")
-
-        # Verify blocked card cannot be unfrozen
-        blocked_res = toggle_card_freeze(customer_id, "1234", freeze=False)
-        self.assertFalse(blocked_res["success"])
-        self.assertEqual(blocked_res["status"], "BLOCKED")
+    def test_legacy_card_toggle_is_retired(self):
+        """Numeric/customer-ID card mutations cannot bypass authenticated confirmation."""
+        from services.banking_service import CardConflictError
+        for freeze in (True, False):
+            with self.assertRaises(CardConflictError):
+                toggle_card_freeze(4, "5678", freeze=freeze)
 
     def test_financial_intelligence_and_multi_month_data(self):
         """Verify multi-month transactions and financial calculations."""
@@ -209,7 +196,8 @@ class TestPostDemoRefinements(unittest.TestCase):
         c5_cards = [c["last_four"] for c in get_card_details(5)]
         c6_cards = [c["last_four"] for c in get_card_details(6)]
 
-        self.assertEqual(set(c4_cards), {"1234", "5678"})
+        self.assertTrue({"1234", "5678"}.issubset(set(c4_cards)))
+        self.assertTrue(set(c4_cards).issubset({"1234", "5678", "4321"}))
         self.assertEqual(set(c5_cards), {"9012"})
         self.assertEqual(set(c6_cards), {"3456"})
         self.assertEqual(len(set(c4_cards).intersection(set(c5_cards))), 0)

@@ -12,6 +12,20 @@ class LLMTimeout(LLMProviderError):
     pass
 
 
+class LLMProviderRejected(LLMProviderError):
+    """Provider rejected a request or generated tool-call structure."""
+
+
+class LLMInvalidToolCall(LLMProviderError):
+    """Malformed, incomplete, or repeated provider tool call; never executed."""
+
+
+class LLMToolExecutionError(LLMProviderError):
+    def __init__(self, code):
+        super().__init__("The requested banking information could not be verified. Please retry.")
+        self.code = code
+
+
 class LLMRequestTooLarge(LLMProviderError):
     """The provider rejected a request for exceeding its size/context limit."""
 

@@ -10,6 +10,7 @@ import requests
 
 from backend.api_models import SpeechOutput
 from services import gnani_speech
+from services.gnani_speech import PrismaTranscriptionError
 from services.speech_interfaces import (
     AudioUploadUnavailable,
     InputProcessingUnavailable,
@@ -120,11 +121,15 @@ class GnaniPrismaTranscriber:
                 "Speech recognition is not configured. Ask the administrator to check Gnani settings.",
                 code="SPEECH_NOT_CONFIGURED",
             )
+        stage = "audio_storage"
         try:
             with consume_audio_upload(principal, audio_upload_id) as path:
+                stage = "file_validation"
                 if Path(path).suffix.lower() not in self.SUPPORTED_SUFFIXES:
                     raise UnsupportedAudioFormatError("Unsupported or invalid audio format.")
+                stage = "request_configuration"
                 settings = get_prisma_request_settings()
+                stage = "provider_request"
                 result = gnani_speech.transcribe_audio(
                     path,
                     language_code=settings.language_code_for(language_hint),
@@ -133,6 +138,7 @@ class GnaniPrismaTranscriber:
                     topic=settings.topic,
                     speaker_names=settings.speaker_names,
                 )
+            stage = "response_projection"
             transcript = result.get("transcript")
             if not isinstance(transcript, str) or not transcript.strip():
                 raise InputProcessingUnavailable(
@@ -160,13 +166,26 @@ class GnaniPrismaTranscriber:
             en_chars = sum(1 for c in clean_text if c.isascii() and c.isalpha())
             if en_chars >= 4 and hi_chars == 0 and kn_chars == 0:
                 words = set(re.findall(r"[a-z]+", clean_text.casefold()))
-                hi_words = len(words & {"mera", "meri", "mere", "mein", "hai", "hain", "kitna", "kya", "dikhao", "batao", "kripya", "mujhe", "ka", "ki", "ke"})
-                kn_words = len(words & {"nanna", "nimma", "alli", "ide", "beku", "eshtu", "yenu", "helri", "torisi", "maadi", "ge", "inda"})
+                hi_words = len(words & {
+                    "mera", "meri", "mere", "mein", "maine", "hai", "hain", "kitna", "kya",
+                    "dikhao", "batao", "kripya", "mujhe", "ka", "ki", "ke", "ko", "nahi",
+                    "mahine", "pichle", "kharch", "kharcha", "paisa", "paise", "bachat",
+                })
+                kn_words = len(words & {
+                    "nanna", "nandu", "nimma", "alli", "ide", "beku", "eshtu", "yenu",
+                    "helri", "torisi", "thorisi", "torisu", "helu", "maadi", "madi", "ge",
+                    "inda", "madidini", "agide", "aagide", "agilla", "aagilla", "kharchu",
+                    "tingalu", "kaleda", "hindina",
+                })
                 if hi_words < 2 and kn_words < 2:
                     if "en-IN" not in languages:
                         languages.insert(0, "en-IN")
                     if "hi-IN" in languages and len(languages) > 1:
                         languages.remove("hi-IN")
+                elif hi_words >= 2 and hi_words > kn_words and "hi-IN" not in languages:
+                    languages.insert(0, "hi-IN")
+                elif kn_words >= 2 and kn_words > hi_words and "kn-IN" not in languages:
+                    languages.insert(0, "kn-IN")
             elif hi_chars >= 4 and "hi-IN" not in languages:
                 languages.insert(0, "hi-IN")
             elif kn_chars >= 4 and "kn-IN" not in languages:
@@ -179,6 +198,20 @@ class GnaniPrismaTranscriber:
                 languages=tuple(languages),
                 is_code_mixed=bool(raw.get("is_code_mixed", False)),
             )
+        except PrismaTranscriptionError as exc:
+            logger.warning("Prisma transcription failed stage=%s http_status=%s category=%s",
+                           exc.stage, exc.http_status or "unknown", exc.category)
+            messages = {
+                "invalid_audio": ("The recording is invalid or incomplete. Please record your question again.", "SPEECH_INVALID_AUDIO"),
+                "audio_unavailable": ("The recording is unavailable. Please record your question again.", "AUDIO_UPLOAD_UNAVAILABLE"),
+                "empty_transcript": ("No speech was recognized. Please record your question again.", "EMPTY_TRANSCRIPT"),
+                "credentials_rejected": ("Speech recognition credentials were rejected. Ask the administrator to check Gnani settings.", "SPEECH_CREDENTIALS_REJECTED"),
+                "rate_limited": ("Speech recognition is temporarily rate limited. Please record again shortly.", "SPEECH_RATE_LIMITED"),
+            }
+            message, code = messages.get(exc.category, (
+                "Speech recognition could not transcribe this recording. Please record again; if this continues, check provider status.",
+                "SPEECH_PROVIDER_ERROR"))
+            raise InputProcessingUnavailable(message, code=code) from None
         except PrismaConfigurationError:
             logger.warning("Prisma transcription unavailable (configuration_invalid)")
             raise InputProcessingUnavailable(
@@ -198,13 +231,13 @@ class GnaniPrismaTranscriber:
         except InputProcessingUnavailable:
             raise
         except requests.Timeout:
-            logger.warning("Prisma transcription failed (timeout)")
+            logger.warning("Prisma transcription failed (timeout) stage=provider_request category=timeout")
             raise InputProcessingUnavailable(
                 "Speech recognition timed out. Please try again.", code="SPEECH_TIMEOUT"
             ) from None
         except requests.HTTPError as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
-            logger.warning("Prisma transcription failed (http_status=%s)", status or "unknown")
+            logger.warning("Prisma transcription failed (http_status=%s) stage=provider_request category=http_error", status or "unknown")
             if status in {401, 403}:
                 message, code = "Speech recognition credentials were rejected. Ask the administrator to check Gnani settings.", "SPEECH_CREDENTIALS_REJECTED"
             elif status == 429:
@@ -213,13 +246,14 @@ class GnaniPrismaTranscriber:
                 message, code = "Speech recognition provider returned an error. Please try again later.", "SPEECH_PROVIDER_ERROR"
             raise InputProcessingUnavailable(message, code=code) from None
         except requests.ConnectionError:
-            logger.warning("Prisma transcription failed (connection_error)")
+            logger.warning("Prisma transcription failed (connection_error) stage=provider_request category=connection_error")
             raise InputProcessingUnavailable(
                 "Speech recognition could not connect to its provider. Please try again later.",
                 code="SPEECH_CONNECTION_ERROR",
             ) from None
         except Exception as exc:
-            logger.warning("Prisma transcription failed (%s)", type(exc).__name__)
+            logger.warning("Prisma transcription failed (%s) stage=%s http_status=unknown category=unexpected_exception",
+                           type(exc).__name__, stage)
             raise InputProcessingUnavailable(
                 "Speech recognition could not process the recording. Check Gnani configuration or try again later.",
                 code="SPEECH_PROVIDER_ERROR",
@@ -359,7 +393,12 @@ class GnaniTimbreV25Synthesizer:
             target_lang = "kn-IN"
         elif en_chars >= 5 and hi_chars == 0 and kn_chars == 0 and language in {"hi-IN", "kn-IN"}:
             words = set(re.findall(r"[a-z]+", text.casefold()))
-            indic_words = len(words & {"hai", "hain", "aap", "mera", "meri", "kripya", "nanna", "nimma", "ide", "beku"})
+            indic_words = len(words & {
+                "hai", "hain", "aap", "mera", "meri", "mere", "kripya", "kijiye", "batao",
+                "dikhao", "nahi", "mahine", "kharch", "khata", "paisa", "paise", "bachat",
+                "nanna", "nandu", "nimma", "ide", "beku", "eshtu", "maadi", "madidini",
+                "aagide", "agide", "agilla", "aagilla", "torisi", "helu", "kharchu", "tingalu",
+            })
             if indic_words < 2:
                 # English text must not be spoken with a non-English voice
                 target_lang = "en-IN"

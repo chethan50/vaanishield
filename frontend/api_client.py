@@ -166,8 +166,12 @@ class VaaniShieldAPI:
             json={"email": email, "password": password},
         )
 
-    def get_security_activity(self):
-        return self._json("GET", "/api/v1/auth/demo/security-activity")
+    def get_security_activity(self, limit: int = 10):
+        return self._json(
+            "GET",
+            "/api/v1/auth/demo/security-activity",
+            params={"limit": limit},
+        )
 
     def create_android_sms_pairing_code(self, device_name: str | None = None):
         """Create a short-lived Android pairing code with the current demo session."""
@@ -296,11 +300,79 @@ class VaaniShieldAPI:
     def get_my_accounts(self):
         return self._json("GET", "/api/v1/me/accounts")
 
+    def get_my_profile(self):
+        return self._json("GET", "/api/v1/me/profile")
+
+    def update_my_profile(self, payload: dict):
+        return self._json("PATCH", "/api/v1/me/profile", json=payload)
+
+    def get_my_profile_audit(self, limit: int = 20):
+        return self._json("GET", "/api/v1/me/profile/audit", params={"limit": limit})
+
+    def request_account_freeze(self, account_ref: str, reason: str):
+        return self._json("POST", f"/api/v1/me/accounts/{account_ref}/freeze-request", json={"reason": reason})
+
+    def confirm_account_freeze(self, account_ref: str, confirmation_id, *, confirmed: bool):
+        return self._json(
+            "POST",
+            f"/api/v1/me/accounts/{account_ref}/freeze",
+            json={"confirmation_id": str(confirmation_id), "confirmed": bool(confirmed)},
+        )
+
+    def request_account_unfreeze(self, account_ref: str, reason: str):
+        return self._json("POST", f"/api/v1/me/accounts/{account_ref}/unfreeze-request", json={"reason": reason})
+
+    def confirm_account_unfreeze(self, account_ref: str, confirmation_id, *, confirmed: bool):
+        return self._json(
+            "POST",
+            f"/api/v1/me/accounts/{account_ref}/unfreeze",
+            json={"confirmation_id": str(confirmation_id), "confirmed": bool(confirmed)},
+        )
+
+    def get_account_security_audit(self, account_ref: str | None = None, limit: int = 25):
+        params = {"limit": int(limit)}
+        if account_ref:
+            params["account_ref"] = account_ref
+        return self._json("GET", "/api/v1/me/accounts/security-audit", params=params)
+
+    def download_prepared_statement(self, download_token: str):
+        if not isinstance(download_token, str) or not download_token.startswith("VSDL-"):
+            raise ValueError("A valid statement download token is required.")
+        response = self._request("GET", f"/api/v1/me/accounts/statements/downloads/{download_token}")
+        disposition = response.headers.get("Content-Disposition", "")
+        match = re.search(r'filename="([^"]+)"', disposition)
+        filename = match.group(1) if match else f"vaanishield_statement_{download_token}.csv"
+        media_type = response.headers.get("Content-Type", "application/octet-stream")
+        return response.content, filename, media_type
+
+    def get_my_account_detail(self, account_ref: str):
+        if not isinstance(account_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{24}", account_ref):
+            raise ValueError("A valid public account reference is required.")
+        return self._json("GET", f"/api/v1/me/accounts/{account_ref}")
+
+    def download_my_account_statement(self, account_ref: str, *, start_date=None, end_date=None, fmt="csv"):
+        if not isinstance(account_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{24}", account_ref):
+            raise ValueError("A valid public account reference is required.")
+        params = {"format": fmt}
+        if start_date is not None:
+            params["start_date"] = start_date.isoformat() if hasattr(start_date, "isoformat") else str(start_date)
+        if end_date is not None:
+            params["end_date"] = end_date.isoformat() if hasattr(end_date, "isoformat") else str(end_date)
+        response = self._request("GET", f"/api/v1/me/accounts/{account_ref}/statement", params=params)
+        disposition = response.headers.get("Content-Disposition", "")
+        match = re.search(r'filename="([^"]+)"', disposition)
+        filename = match.group(1) if match else f"vaanishield_statement_{account_ref}.{fmt}"
+        media_type = response.headers.get("Content-Type", "application/octet-stream")
+        return response.content, filename, media_type
+
     def get_my_balance(self):
         return self._json("GET", "/api/v1/me/balance")
 
-    def get_my_transactions(self, limit=100):
-        return self._json("GET", "/api/v1/me/transactions", params={"limit": limit})
+    def get_my_transactions(self, limit=100, account_ref=None):
+        params = {"limit": limit}
+        if account_ref:
+            params["account_ref"] = account_ref
+        return self._json("GET", "/api/v1/me/transactions", params=params)
 
     def assess_transaction_risk(self, transaction_ref: str):
         if not isinstance(transaction_ref, str) or not re.fullmatch(r"TR-[A-F0-9]{48}", transaction_ref):
@@ -332,11 +404,174 @@ class VaaniShieldAPI:
             "GET", "/api/v1/me/transactions/search", params=params or None
         )
 
+    def get_transaction_intelligence(self, payload):
+        return self._json("POST", "/api/v1/me/transactions/intelligence", json=payload)
+
+    def get_payment_transactions(self, params=None):
+        return self._json("GET", "/api/v1/me/payments/transactions", params=params or None)
+
+    def assess_payment_transaction(self, transaction_ref):
+        return self._json("POST", f"/api/v1/me/payments/transactions/{transaction_ref}/assess")
+
+    def get_payment_investigation(self, transaction_ref):
+        return self._json("GET", f"/api/v1/me/payments/transactions/{transaction_ref}/investigation")
+
+    def get_portfolio_payment_investigation(self, params=None):
+        return self._json("GET", "/api/v1/me/payments/investigations/portfolio", params=params or None)
+
+    def get_loan_advice(self, payload):
+        return self._json("POST", "/api/v1/me/loan-advisor", json=payload)
+
+    def assess_loan_eligibility(self, payload):
+        return self._json("POST", "/api/v1/me/loan-eligibility", json=payload)
+
+    def simulate_loan(self,loan_ref,payload):
+        return self._json("POST",f"/api/v1/me/loans/{loan_ref}/simulations",json=payload)
+
     def get_my_cards(self):
         return self._json("GET", "/api/v1/me/cards")
 
+    def propose_card_incident(self, card_ref, category):
+        return self._json("POST",f"/api/v1/me/cards/{card_ref}/incidents",json={"category":category})
+
+    def list_card_incidents(self, card_ref=None):
+        return self._json("GET","/api/v1/me/card-incidents",params={"card_ref":card_ref} if card_ref else {})
+
+    def create_card_replacement(self, card_ref, reason, idempotency_key, delivery_address=None):
+        return self._json("POST",f"/api/v1/me/cards/{card_ref}/replacements",expected=(201,),json={"reason":reason,
+            "idempotency_key":str(idempotency_key),"delivery_address":delivery_address})
+
+    def get_card_replacement(self, replacement_ref):
+        return self._json("GET",f"/api/v1/me/card-replacements/{replacement_ref}")
+
+    def list_card_replacements(self, card_ref=None):
+        return self._json("GET","/api/v1/me/card-replacements",params={"card_ref":card_ref} if card_ref else {})
+
+    def update_card_delivery_address(self, replacement_ref, address):
+        return self._json("PATCH",f"/api/v1/me/card-replacements/{replacement_ref}/delivery-address",json={"delivery_address":address})
+
+    def prepare_card_replacement(self, replacement_ref, operation="submit_card_replacement"):
+        return self._json("POST",f"/api/v1/me/card-replacements/{replacement_ref}/prepare",json={"operation":operation})
+
+    def confirm_card_workflow(self, card_ref, confirmation_id, operation, *, confirmed, address_confirmed=False):
+        return self._json("POST",f"/api/v1/me/cards/{card_ref}/workflow-confirmations",json={
+            "confirmation_id":str(confirmation_id),"operation":operation,"confirmed":confirmed,"address_confirmed":address_confirmed})
+
+    def toggle_card_freeze(
+        self,
+        card_ref: str,
+        *,
+        freeze: bool,
+        confirmed: bool,
+        confirmation_id: str,
+    ):
+        return self._json(
+            "POST",
+            f"/api/v1/me/cards/{card_ref}/freeze",
+            json={"freeze": freeze, "confirmed": confirmed, "confirmation_id": confirmation_id},
+        )
+
+    def request_card_freeze(self, card_ref: str, *, freeze: bool):
+        return self._json("POST", f"/api/v1/me/cards/{card_ref}/freeze-request", json={"freeze": freeze})
+
+    def request_card_block(self, card_ref: str, *, reason: str | None = None):
+        payload = {"reason": reason} if reason is not None else {}
+        return self._json(
+            "POST",
+            f"/api/v1/me/cards/{card_ref}/block-request",
+            json=payload,
+        )
+
+    def confirm_card_block(
+        self,
+        card_ref: str,
+        confirmation_id: str,
+        *,
+        confirmed: bool,
+        reason: str | None = None,
+    ):
+        return self._json(
+            "POST",
+            f"/api/v1/me/cards/{card_ref}/block",
+            json={
+                "confirmation_id": confirmation_id,
+                "confirmed": confirmed,
+                "reason": reason,
+            },
+        )
+
     def get_my_loans(self):
         return self._json("GET", "/api/v1/me/loans")
+
+    def get_loan_repayment_schedule(self, loan_ref):
+        return self._json("GET", f"/api/v1/me/loans/{loan_ref}/repayment-schedule")
+
+    def generate_loan_repayment_schedule(self, loan_ref, regenerate=False):
+        return self._json(
+            "POST",
+            f"/api/v1/me/loans/{loan_ref}/repayment-schedule/generate",
+            json={"regenerate": bool(regenerate)},
+        )
+
+    def get_loan_repayments(self, loan_ref, limit=24, offset=0):
+        return self._json(
+            "GET",
+            f"/api/v1/me/loans/{loan_ref}/repayments",
+            params={"limit": limit, "offset": offset},
+        )
+
+    def get_portfolio_loan_health(self):
+        return self._json("GET", "/api/v1/me/loans/health")
+
+    def get_single_loan_health(self, loan_ref):
+        return self._json("GET", f"/api/v1/me/loans/{loan_ref}/health")
+
+    def get_portfolio_repayment_intelligence(self, monthly_income=None):
+        params = {"monthly_income": str(monthly_income)} if monthly_income is not None else None
+        return self._json("GET", "/api/v1/me/loans/repayment-intelligence", params=params)
+
+    def get_loan_repayment_intelligence(self, loan_ref, monthly_income=None):
+        params = {"monthly_income": str(monthly_income)} if monthly_income is not None else None
+        return self._json("GET", f"/api/v1/me/loans/{loan_ref}/repayment-intelligence", params=params)
+
+    def create_loan_emi_payment_challenge(
+        self, loan_ref, *, repayment_ref, account_ref, schedule_ref=None, amount=None
+    ):
+        payload = {
+            "repayment_ref": repayment_ref,
+            "account_ref": account_ref,
+        }
+        if schedule_ref is not None:
+            payload["schedule_ref"] = schedule_ref
+        if amount is not None:
+            payload["amount"] = str(amount)
+        return self._json(
+            "POST",
+            f"/api/v1/me/loans/{loan_ref}/repayments/challenge",
+            json=payload,
+        )
+
+    def confirm_loan_emi_payment(
+        self, loan_ref, *, confirmation_id, confirmed, idempotency_key=None
+    ):
+        payload = {
+            "confirmation_id": str(confirmation_id),
+            "confirmed": bool(confirmed),
+        }
+        if idempotency_key is not None:
+            payload["idempotency_key"] = str(idempotency_key)
+        return self._json(
+            "POST",
+            f"/api/v1/me/loans/{loan_ref}/repayments/confirm",
+            json=payload,
+        )
+
+    def get_loan_payment_history(self, loan_ref, limit=24, offset=0):
+        return self._json(
+            "GET",
+            f"/api/v1/me/loans/{loan_ref}/payments",
+            params={"limit": limit, "offset": offset},
+        )
 
     def get_my_financial_summary(self):
         return self._json("GET", "/api/v1/me/financial/summary")
@@ -348,6 +583,9 @@ class VaaniShieldAPI:
         return self._json(
             "GET", "/api/v1/me/financial/merchants", params={"limit": limit}
         )
+
+    def get_my_financial_monthly_series(self):
+        return self._json("GET", "/api/v1/me/financial/monthly-series")
 
     def get_my_monthly_comparison(self, year=None, month=None):
         params = {}
@@ -424,7 +662,8 @@ class VaaniShieldAPI:
 
     def confirm_assistant_action(
         self, confirmation_id, *, confirmed, conversation_id, original_turn_id,
-        action_type="create_support_ticket",
+        action_type="create_support_ticket", card_ref=None, account_ref=None, address_confirmed=False,
+        loan_ref=None, idempotency_key=None, request_ref=None,
     ):
         return self._json(
             "POST", f"/api/v1/assistant/confirmations/{confirmation_id}",
@@ -434,6 +673,12 @@ class VaaniShieldAPI:
                 "conversation_id": str(conversation_id),
                 "original_turn_id": str(original_turn_id),
                 "action_type": action_type,
+                **({"card_ref": card_ref} if card_ref is not None else {}),
+                **({"account_ref": account_ref} if account_ref is not None else {}),
+                **({"loan_ref": loan_ref} if loan_ref is not None else {}),
+                **({"request_ref": request_ref} if request_ref is not None else {}),
+                **({"idempotency_key": idempotency_key} if idempotency_key is not None else {}),
+                **({"address_confirmed": True} if address_confirmed else {}),
             },
         )
 
@@ -502,12 +747,96 @@ class VaaniShieldAPI:
             json={"confirmed": True},
         )
 
+    def approve_account_application(self, application_ref: str, *, confirmed: bool):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        return self._json(
+            "POST", f"/api/v1/me/account-applications/{application_ref}/approve",
+            json={"confirmed": confirmed, "confirmation_method": "button"},
+        )
+
+    def reuse_account_application_documents(self, application_ref: str):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        return self._json("POST", f"/api/v1/me/account-applications/{application_ref}/reuse-documents")
+
+    def provision_account_application(self, application_ref: str, *, confirmed: bool):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        return self._json(
+            "POST", f"/api/v1/me/account-applications/{application_ref}/provision",
+            json={"confirmed": confirmed, "confirmation_method": "button"},
+        )
+
+    def get_account_application_timeline(self, application_ref: str):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        return self._json(
+            "GET", f"/api/v1/me/account-applications/{application_ref}/timeline"
+        )
+
+    def get_account_application_requirements(self, application_ref: str):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        return self._json(
+            "GET", f"/api/v1/me/account-applications/{application_ref}/requirements"
+        )
+
+    def prepare_cancel_account_application(self, application_ref: str, *, reason: str | None = None):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        payload = {"reason": reason} if reason is not None else {}
+        return self._json(
+            "POST", f"/api/v1/me/account-applications/{application_ref}/cancel-request", json=payload
+        )
+
+    def cancel_account_application(
+        self,
+        application_ref: str,
+        *,
+        confirmed: bool,
+        reason: str | None = None,
+        cancellation_digest: str | None = None,
+        archive_draft: bool | None = None,
+    ):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        payload = {"confirmed": confirmed, "confirmation_method": "button"}
+        if reason is not None:
+            payload["reason"] = reason
+        if cancellation_digest is not None:
+            payload["cancellation_digest"] = cancellation_digest
+        if archive_draft is not None:
+            payload["archive_draft"] = archive_draft
+        return self._json(
+            "POST", f"/api/v1/me/account-applications/{application_ref}/cancel", json=payload
+        )
+
+    def request_account_application_mobile_otp(self, application_ref: str):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        return self._json(
+            "POST", f"/api/v1/me/account-applications/{application_ref}/mobile-otp/request"
+        )
+
+    def verify_account_application_mobile_otp(self, application_ref: str, otp_code: str):
+        if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
+            raise ValueError("A valid public application reference is required.")
+        return self._json(
+            "POST",
+            f"/api/v1/me/account-applications/{application_ref}/mobile-otp/verify",
+            json={"otp_code": otp_code},
+        )
+
     def get_account_application_options(self):
         return self._json("GET", "/api/v1/me/account-applications/options")
 
-    def list_account_applications(self, limit=20):
+    def list_account_applications(self, limit=20, *, include_archived: bool = False):
+        params = {"limit": limit}
+        if include_archived:
+            params["include_archived"] = True
         return self._json(
-            "GET", "/api/v1/me/account-applications", params={"limit": limit}
+            "GET", "/api/v1/me/account-applications", params=params
         )
 
     def start_account_application(self, account_type: str | None = None):
@@ -550,6 +879,13 @@ class VaaniShieldAPI:
     ):
         if not isinstance(application_ref, str) or not re.fullmatch(r"VSA-[A-F0-9]{16}", application_ref):
             raise ValueError("A valid public application reference is required.")
+        if document_type not in {
+            "AADHAAR_DEMO", "PAN_DEMO", "ADDRESS_PROOF_DEMO",
+            "PASSPORT_DEMO", "DRIVING_LICENCE_DEMO", "VOTER_ID_DEMO",
+            "NREGA_JOB_CARD_DEMO", "NPR_LETTER_DEMO", "FORM60_DEMO",
+            "PHOTOGRAPH_DEMO", "EMPLOYMENT_PROOF_DEMO", "BUSINESS_REG_DEMO",
+        }:
+            raise ValueError("Choose a supported document category.")
         return self._json(
             "POST",
             f"/api/v1/me/account-applications/{application_ref}/documents/{document_type}",

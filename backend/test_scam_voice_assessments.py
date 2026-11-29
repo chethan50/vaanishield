@@ -49,7 +49,13 @@ class ScamVoiceAssessmentTests(unittest.TestCase):
         root = Path(self.tmp.name)
         self.db_patch = patch.object(database, "DB_PATH", root / "voice-scam.sqlite3")
         self.upload_patch = patch.object(speech_storage, "UPLOAD_DIR", root / "uploads")
-        self.secret_patch = patch.dict(os.environ, {"VAANISHIELD_DEMO_SESSION_SECRET": _SECRET})
+        self.secret_patch = patch.dict(
+            os.environ,
+            {
+                "VAANISHIELD_DEMO_SESSION_SECRET": _SECRET,
+                "VAANISHIELD_ENABLE_DEMO_SESSION": "true",
+            },
+        )
         self.db_patch.start()
         self.upload_patch.start()
         self.secret_patch.start()

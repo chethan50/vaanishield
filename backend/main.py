@@ -22,6 +22,7 @@ from backend.conversation_routes import router as conversation_router
 from backend.assistant_routes import router as assistant_router
 from backend.assistant_voice_routes import router as assistant_voice_router
 from backend.customer_routes import router as customer_router
+from backend.card_workflow_routes import router as card_workflow_router
 from backend.scam_routes import router as scam_router
 from backend.customer_support_routes import router as customer_support_router
 from backend.transaction_risk_routes import router as transaction_risk_router
@@ -76,6 +77,17 @@ app.include_router(conversation_router)
 app.include_router(assistant_router)
 app.include_router(assistant_voice_router)
 app.include_router(customer_router)
+from backend.transaction_intelligence_routes import router as transaction_intelligence_router
+app.include_router(transaction_intelligence_router)
+from backend.payment_intelligence_routes import router as payment_intelligence_router
+app.include_router(payment_intelligence_router)
+from backend.loan_advisor_routes import router as loan_advisor_router
+app.include_router(loan_advisor_router)
+from backend.loan_eligibility_routes import router as loan_eligibility_router
+app.include_router(loan_eligibility_router)
+from backend.loan_simulation_routes import router as loan_simulation_router
+app.include_router(loan_simulation_router)
+app.include_router(card_workflow_router)
 app.include_router(scam_router)
 app.include_router(customer_support_router)
 app.include_router(transaction_risk_router)
@@ -363,9 +375,9 @@ def financial_advisory(
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
     customer_id = resolve_customer_id(customer_ref, principal)
-    return generate_financial_advisory_report(
-        customer_id, year, month
-    )
+    report = dict(generate_financial_advisory_report(customer_id, year, month))
+    report.pop("customer_id", None)
+    return report
 
 
 @app.get("/api/customers/{customer_ref}/context")
@@ -392,6 +404,8 @@ def customer_context(
         context["banking"]["loans"] = _without_internal_id(
             context["banking"]["loans"], "loan_id"
         )
+        if isinstance(context.get("financial_advisory"), dict):
+            context["financial_advisory"].pop("customer_id", None)
         context["metadata"].pop("customer_id", None)
         context["metadata"].pop("customer_key", None)
         return context

@@ -310,7 +310,8 @@ class CustomerSupportFrontendTests(unittest.TestCase):
         state = {"conversation_id": conversation_id, "audio_cache": {}, "audio_playback_visible": {}}
         st = FakeStreamlit(clicked=f"support-confirm-create:{confirmation_id}")
         render_messages(st, messages, state, api=api)
-        self.assertTrue(any("not" in str(value).lower() for value in st.warnings))
+        # The proposal card itself must say clearly that nothing has been submitted yet.
+        self.assertTrue(any("not submitted yet" in str(value).lower() for value in st.markdowns))
 
         outcome = submit_support_confirmation(api, state, response["pending_action"], confirmed=True)
         self.assertEqual(outcome["status"], "executed")

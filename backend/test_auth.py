@@ -85,7 +85,10 @@ class DemoAuthenticationTests(unittest.TestCase):
     def setUp(self):
         self.secret_env = patch.dict(
             os.environ,
-            {"VAANISHIELD_DEMO_SESSION_SECRET": TEST_SIGNING_SECRET},
+            {
+                "VAANISHIELD_DEMO_SESSION_SECRET": TEST_SIGNING_SECRET,
+                "VAANISHIELD_ENABLE_DEMO_SESSION": "true",
+            },
         )
         self.secret_env.start()
         self.addCleanup(self.secret_env.stop)

@@ -18,7 +18,7 @@ from services.assistant_service import (
 )
 from services.conversation_service import create_conversation
 from services.llm_adapters import MockLLMProvider
-from services.llm_interfaces import LLMResponse
+from services.llm_interfaces import LLMResponse, LLMToolCall
 from services.principal import CustomerPrincipal
 
 
@@ -101,10 +101,8 @@ class ConversationalSupportAssistantTests(unittest.TestCase):
         # Step 3: User confirms high priority
         req3 = make_turn("Yes, high priority.", self.conversation)
         res3 = orchestrator.process_turn(self.arjun, req3)
-        self.assertEqual(
-            res3.assistant_text,
-            "Here are the complaint details. Please review them before I submit.",
-        )
+        self.assertIn("HIGH", res3.assistant_text)
+        self.assertIn("2,500.00", res3.assistant_text)
         self.assertIsNotNone(res3.pending_action)
         self.assertEqual(res3.pending_action.action.category, "transaction")
         self.assertEqual(res3.pending_action.action.priority, "HIGH")
@@ -139,10 +137,8 @@ class ConversationalSupportAssistantTests(unittest.TestCase):
 
         req3 = make_turn("ಹೌದು", self.conversation, language="kn-IN")
         res3 = orchestrator.process_turn(self.arjun, req3)
-        self.assertEqual(
-            res3.assistant_text,
-            "ದೂರಿನ ವಿವರಗಳು ಇಲ್ಲಿವೆ. ನಾನು ಸಲ್ಲಿಸುವ ಮೊದಲು ದಯವಿಟ್ಟು ಪರಿಶೀಲಿಸಿ.",
-        )
+        self.assertIn("HIGH", res3.assistant_text)
+        self.assertIn("2,500.00", res3.assistant_text)
         self.assertIsNotNone(res3.pending_action)
         self.assertEqual(self.ticket_count(), 0)
 
@@ -171,10 +167,8 @@ class ConversationalSupportAssistantTests(unittest.TestCase):
 
         req3 = make_turn("हाँ", self.conversation, language="hi-IN")
         res3 = orchestrator.process_turn(self.arjun, req3)
-        self.assertEqual(
-            res3.assistant_text,
-            "शिकायत का विवरण यहाँ है। सबमिट करने से पहले कृपया इसकी समीक्षा करें.",
-        )
+        self.assertIn("HIGH", res3.assistant_text)
+        self.assertIn("2,500.00", res3.assistant_text)
         self.assertIsNotNone(res3.pending_action)
         self.assertEqual(self.ticket_count(), 0)
 
@@ -192,6 +186,133 @@ class ConversationalSupportAssistantTests(unittest.TestCase):
                 "I made a UPI payment, but the merchant hasn't received the money.",
             )
         )
+
+
+class TestTask2Step1ActiveDraftPrecedence(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_patch = patch.object(
+            database, "DB_PATH", Path(self.temp_dir.name) / "step1-precedence.sqlite3"
+        )
+        self.db_patch.start()
+        database.initialize_database()
+        conn = database.get_connection()
+        try:
+            conn.execute(
+                "INSERT INTO customers (customer_key, email, name) VALUES (?, ?, ?)",
+                ("demo-arjun", "arjun@example.test", "Synthetic Arjun"),
+            )
+            cust_id = conn.execute(
+                "SELECT customer_id FROM customers WHERE customer_key = 'demo-arjun'"
+            ).fetchone()[0]
+            conn.execute(
+                "INSERT INTO accounts (customer_id, account_number, account_type, balance) VALUES (?, ?, ?, ?)",
+                (cust_id, "ACC1001", "SAVINGS", 52000.0),
+            )
+            acc_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            conn.execute(
+                """INSERT INTO transactions
+                   (account_id, reference_id, amount, transaction_type, category, merchant, status, transaction_date)
+                   VALUES (?, ?, ?, 'DEBIT', 'FOOD', 'Swiggy', 'SUCCESS', '2026-10-15T10:00:00Z')""",
+                (acc_id, f"TR-{'1'*48}", 500.0),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.arjun = make_principal()
+        self.conversation = create_conversation(self.arjun)["conversation_id"]
+
+    def tearDown(self):
+        self.db_patch.stop()
+        self.temp_dir.cleanup()
+
+    def test_kannada_english_active_draft_precedence_over_transaction_history(self):
+        from services.support_draft_service import get_active_draft
+
+        orchestrator = AssistantOrchestrator(
+            llm_provider=MockLLMProvider([
+                LLMResponse(text="Mock"),
+                LLMResponse(text="Mock"),
+            ])
+        )
+        res1 = orchestrator.process_turn(
+            self.arjun,
+            make_turn(
+                "So, ನಾನು ನನ್ನ friend ಗೆ 10,500 amount pay ಮಾಡಿದೆ, but ಅವ್ನು ಹೇಳ್ತಿದ್ದಾನೆ ಅವ್ನಿಗೆ amount receive ಆಗಿಲ್ಲ ಅಂತ. So, ನನಗೆ ticket create ಮಾಡೋಕ್ಕೆ help ಮಾಡು.",
+                self.conversation,
+            ),
+        )
+        self.assertIsNone(res1.pending_action)
+        draft1 = get_active_draft("demo-arjun", str(self.conversation))
+        self.assertIsNotNone(draft1)
+        self.assertEqual(draft1["category"], "transaction")
+        self.assertEqual(draft1["amount"], 10500.0)
+
+        res2 = orchestrator.process_turn(
+            self.arjun,
+            make_turn("Category ಬಂದು transaction history ಮತ್ತು ಆದ್ಯತೆ high ಇಡು.", self.conversation),
+        )
+        executed_tools = {r.tool_name for r in res2.tool_results}
+        self.assertNotIn("get_recent_transactions", executed_tools)
+        self.assertNotIn("get_category_breakdown", executed_tools)
+
+        draft2 = get_active_draft("demo-arjun", str(self.conversation))
+        self.assertIsNotNone(draft2)
+        self.assertEqual(draft2["category"], "transaction")
+        self.assertEqual(draft2["priority"], "HIGH")
+        self.assertEqual(draft2["amount"], 10500.0)
+        self.assertIsNotNone(res2.pending_action)
+
+    def test_explicit_topic_switch_resume_and_cancellation(self):
+        from services.support_draft_service import get_active_draft
+
+        orchestrator = AssistantOrchestrator(
+            llm_provider=MockLLMProvider([
+                LLMResponse(text="Mock"),
+                LLMResponse(tool_calls=[LLMToolCall(call_id="c1", name="get_recent_transactions", arguments={"limit": 10})]),
+                LLMResponse(text="Here are your recent transactions."),
+                LLMResponse(text="Mock"),
+                LLMResponse(text="Mock"),
+            ])
+        )
+        # Start draft
+        orchestrator.process_turn(
+            self.arjun,
+            make_turn(
+                "So, ನಾನು ನನ್ನ friend ಗೆ 10,500 amount pay ಮಾಡಿದೆ, but ಅವ್ನು ಹೇಳ್ತಿದ್ದಾನೆ ಅವ್ನಿಗೆ amount receive ಆಗಿಲ್ಲ ಅಂತ. So, ನನಗೆ ticket create ಮಾಡೋಕ್ಕೆ help ಮಾಡು.",
+                self.conversation,
+            ),
+        )
+
+        # A. Explicit topic switch
+        switch_res = orchestrator.process_turn(
+            self.arjun,
+            make_turn("Actually, show my recent transactions.", self.conversation),
+        )
+        self.assertIn("get_recent_transactions", {r.tool_name for r in switch_res.tool_results})
+        saved_draft = get_active_draft("demo-arjun", str(self.conversation))
+        self.assertIsNotNone(saved_draft)
+        self.assertEqual(saved_draft["amount"], 10500.0)
+        self.assertEqual(saved_draft["category"], "transaction")
+
+        # B. Resume
+        resume_res = orchestrator.process_turn(
+            self.arjun,
+            make_turn("Continue creating my ticket.", self.conversation),
+        )
+        self.assertNotIn("get_recent_transactions", {r.tool_name for r in resume_res.tool_results})
+        resumed_draft = get_active_draft("demo-arjun", str(self.conversation))
+        self.assertIsNotNone(resumed_draft)
+        self.assertEqual(resumed_draft["amount"], 10500.0)
+        self.assertEqual(resumed_draft["category"], "transaction")
+
+        # C. Explicit cancellation
+        cancel_res = orchestrator.process_turn(
+            self.arjun,
+            make_turn("Cancel my ticket.", self.conversation),
+        )
+        self.assertIn("cancel", cancel_res.assistant_text.lower())
+        self.assertIsNone(get_active_draft("demo-arjun", str(self.conversation)))
 
 
 if __name__ == "__main__":

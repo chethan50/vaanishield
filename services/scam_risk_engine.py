@@ -91,17 +91,19 @@ _PATTERNS = {
         r"(?:ओटीपी|वन\s*टाइम\s*पासवर्ड|यूपीआई\s*पिन|पिन|सीवीवी|पासवर्ड).{0,35}(?:बताएं|बताओ|साझा\s*करें|भेजें|बताइए|मांगा|पूछा)|(?:बताएं|बताओ|साझा\s*करें|भेजें|बताइए|मांगा|पूछा).{0,35}(?:ओटीपी|वन\s*टाइम\s*पासवर्ड|यूपीआई\s*पिन|पिन|सीवीवी|पासवर्ड)",
     )),
     "authority_impersonation": _patterns("authority_impersonation", (
-        r"\b(?:we are|i am|this is|calling from|speaking from|claiming\s+to\s+be\s+from|claimed\s+to\s+be\s+from|pretending\s+to\s+be\s+from|saying\s+they\s+are\s+from)\b.{0,35}\b(?:your\s+|my\s+|the\s+)?(?:bank|rbi|reserve bank|government|police|income tax|tax department|court|customs|telecom authority|bank support|cyber\s*crime)\b",
-        r"\b(?:bank|rbi|reserve bank|government|police|income tax|tax department|court|customs|telecom authority|cyber\s*crime)\s+(?:officer|agent|department|support|team|employee|representative|executive|official)\b",
-        r"\b(?:bank se|bank ka officer|rbi se|sarkari adhikari)\b|(?:ನಿಮ್ಮ ಬ್ಯಾಂಕ್|ಬ್ಯಾಂಕ್ ಅಧಿಕಾರಿ|ಆರ್‌ಬಿಐ ಅಧಿಕಾರಿ|ಸರ್ಕಾರಿ ಅಧಿಕಾರಿ)|(?:बैंक अधिकारी|बैंक से|आरबीआई अधिकारी|सरकारी अधिकारी)",
+        r"\b(?:we are|i am|this is|calling from|speaking from|claiming\s+to\s+be(?:\s+from)?|claimed\s+to\s+be(?:\s+from)?|pretending\s+to\s+be(?:\s+from)?|saying\s+they\s+are(?:\s+from)?)\b.{0,35}\b(?:your\s+|my\s+|the\s+|a\s+)?(?:bank(?:\s+manager)?|rbi|reserve bank|government|police|income tax|tax department|court|customs|telecom authority|bank support|cyber\s*crime)\b",
+        r"\b(?:bank|rbi|reserve bank|government|police|income tax|tax department|court|customs|telecom authority|cyber\s*crime)\s+(?:manager|officer|agent|department|support|team|employee|representative|executive|official|staff)\b",
+        r"\b(?:bank se|bank ka officer|bank manager|rbi se|sarkari adhikari)\b|(?:ನಿಮ್ಮ ಬ್ಯಾಂಕ್|ಬ್ಯಾಂಕ್\s*(?:ಅಧಿಕಾರಿ|ಮ್ಯಾನೇಜರ್|ಪ್ರತಿನಿಧಿ)|ಆರ್‌ಬಿಐ ಅಧಿಕಾರಿ|ಸರ್ಕಾರಿ ಅಧಿಕಾರಿ)|(?:बैंक\s*(?:अधिकारी|मैनेजर|प्रतिनिधि)|बैंक से|आरबीआई अधिकारी|सरकारी अधिकारी)",
     )),
     "account_threat": _patterns("account_threat", (
-        r"\b(?:your\s+)?(?:bank\s+)?account\b.{0,45}\b(?:will be|is being|gets?)\s*(?:blocked|suspended|frozen|closed|disabled)\b",
-        r"\b(?:block|suspend|freeze|close|disable)\b.{0,30}\b(?:your\s+)?(?:bank\s+)?account\b",
-        r"\b(?:reverse|cancel|stop|refund|block)\s+(?:a\s+|the\s+|your\s+|an?\s+)?(?:suspicious|unauthorized|fraudulent|wrong|pending)?\s*(?:₹\s*[\d,]+(?:\.\d+)?\s+|rs\.?\s*[\d,]+(?:\.\d+)?\s+|inr\s*[\d,]+(?:\.\d+)?\s+)?(?:transaction|payment|debit|transfer)\b",
-        r"\b(?:account|khata)\s+(?:block|band|freeze)\s+(?:ho\s+)?(?:jayega|jaayega|hoga)|\b(?:khata|account)\s+band\s+kar\s+denge\b",
-        r"(?:ಖಾತೆ|ಅಕೌಂಟ್).{0,35}(?:ಬ್ಲಾಕ್|ನಿರ್ಬಂಧ|ಸ್ಥಗಿತ|ಮುಚ್ಚು).{0,25}(?:ಮಾಡಲಾಗುತ್ತದೆ|ಆಗುತ್ತದೆ|ಮಾಡುತ್ತೇವೆ|ಮಾಡುತ್ತೇವೆಂದು)|(?:ಬ್ಲಾಕ್|ನಿರ್ಬಂಧ).{0,25}(?:ಖಾತೆ|ಅಕೌಂಟ್)",
-        r"(?:खाता|अकाउंट).{0,35}(?:ब्लॉक|बंद|निलंबित|फ्रीज़).{0,25}(?:होगा|कर|किया जाएगा|कर देंगे)|(?:ब्लॉक|बंद).{0,25}(?:खाता|अकाउंट)",
+        r"\b(?:your\s+)?(?:bank\s+)?account\b.{0,45}\b(?:will be|is being|gets?)\s*(?:blocked|suspended|frozen|closed|disabled|deactivated|terminated)\b",
+        r"\b(?:block|suspend|freeze|close|disable|deactivate|terminate)\b.{0,30}\b(?:your\s+)?(?:bank\s+)?account\b",
+        r"\b(?:prevent|avoid|stop)\s+(?:your\s+)?(?:account\s+|card\s+|banking\s+)?(?:suspension|blocking|closure|deactivation|freezing)\b",
+        r"\b(?:prevent|avoid|stop)\s+(?:a\s+|your\s+)?(?:transaction|payment|transfer)\s+(?:failure|cancellation|block|rejection)\b",
+        r"\b(?:reverse|cancel|stop|refund|block)\s+(?:a\s+|the\s+|your\s+|an?\s+)?(?:suspicious|unauthorized|fraudulent|wrong|pending|failed|declined)?\s*(?:₹\s*[\d,]+(?:\.\d+)?\s+|rs\.?\s*[\d,]+(?:\.\d+)?\s+|inr\s*[\d,]+(?:\.\d+)?\s+)?(?:upi\s+|imps\s+|neft\s+|card\s+)?(?:transaction|payment|debit|transfer)\b",
+        r"\b(?:account|khata)\s+(?:block|band|freeze)\s+(?:ho\s+)?(?:jayega|jaayega|hoga)|\b(?:khata|account)\s+band\s+kar\s+denge\b|\b(?:failed|fail)\s+(?:upi\s+)?(?:payment|transaction)\s+(?:reverse|refund)\b",
+        r"(?:ಖಾತೆ|ಅಕೌಂಟ್).{0,35}(?:ಬ್ಲಾಕ್|ನಿರ್ಬಂಧ|ಸ್ಥಗಿತ|ಮುಚ್ಚು).{0,25}(?:ಮಾಡಲಾಗುತ್ತದೆ|ಆಗುತ್ತದೆ|ಮಾಡುತ್ತೇವೆ|ಮಾಡುತ್ತೇವೆಂದು)|(?:ಬ್ಲಾಕ್|ನಿರ್ಬಂಧ).{0,25}(?:ಖಾತೆ|ಅಕೌಂಟ್)|(?:ವಿಫಲ|ಫೇಲ್ಡ್).{0,25}(?:ಯುಪಿಐ|ಪಾವತಿ|ಪೇಮೆಂಟ್).{0,25}(?:ರಿವರ್ಸ್|ವಾಪಸ್|ಮರುಪಾವತಿ)",
+        r"(?:खाता|अकाउंट).{0,35}(?:ब्लॉक|बंद|निलंबित|फ्रीज़).{0,25}(?:होगा|कर|किया जाएगा|कर देंगे)|(?:ब्लॉक|बंद).{0,25}(?:खाता|अकाउंट)|(?:विफल|फेल्ड|फेल).{0,25}(?:यूपीआई|पेमेंट|भुगतान|लेनदेन).{0,25}(?:रिवर्स|वापस|रिफंड)",
     )),
     "kyc_threat": _patterns("kyc_threat", (
         r"\bkyc\b.{0,55}\b(?:expire|expired|update|verify|suspend|block|blocked|incomplete|fail)\b|\b(?:update|verify)\s+(?:your\s+)?kyc\b.{0,35}\b(?:or|otherwise|else)\b.{0,25}\b(?:block|suspend|close)\b",
@@ -116,7 +118,7 @@ _PATTERNS = {
         r"(?:तुरंत|अभी|तत्काल|आज\s*ही|वरना|नहीं\s*तो|पुलिस\s*केस|गिरफ्तार)",
     )),
     "payment_request": _patterns("payment_request", (
-        r"\b(?:transfer|send|pay|deposit|wire)\b.{0,50}\b(?:money|funds|rs\.?|inr|rupees?|upi|fee|fine|penalty|account|qr)\b|\b(?:pay|send|transfer)\s+(?:₹|inr|rs\.?\s*)?\d",
+        r"\b(?:transfer|send|pay|deposit|wire|move|shift)\b.{0,50}\b(?:money|funds|rs\.?|inr|rupees?|upi|fee|fine|penalty|account|safe\s+account|security\s+account|rbi\s+account|temporary\s+account|verification\s+account|qr)\b|\b(?:pay|send|transfer)\s+(?:₹|inr|rs\.?\s*)?\d",
         r"\b(?:paisa|paise|rakam)\s+(?:bhejo|transfer\s+karo|jama\s+karo)|\b(?:bhejo|bhugtan\s+karo|payment\s+karo)\b.{0,35}\b(?:paisa|paise|fees?|upi|account)\b",
         r"(?:ಹಣ|ಮೊತ್ತ|ಪಾವತಿ).{0,35}(?:ಕಳುಹಿಸಿ|ವರ್ಗಾಯಿಸಿ|ಪಾವತಿಸಿ|ಜಮಾ\s*ಮಾಡಿ)|(?:ಕಳುಹಿಸಿ|ವರ್ಗಾಯಿಸಿ|ಪಾವತಿಸಿ).{0,35}(?:ಹಣ|ಮೊತ್ತ|ಶುಲ್ಕ)",
         r"(?:पैसे|रकम|भुगतान).{0,35}(?:भेजें|ट्रांसफर|जमा|करें)|(?:भेजें|ट्रांसफर|भुगतान\s*करें).{0,35}(?:पैसे|रकम|शुल्क)",
@@ -125,7 +127,7 @@ _PATTERNS = {
         r"\b(?:install|download|open|allow|connect|share your screen using)\b.{0,65}\b(?:anydesk|teamviewer|quick\s*support|remote\s*access|screen\s*share|screen[- ]sharing|remote[- ]control|apk)\b|\b(?:anydesk|teamviewer|quick\s*support|remote\s*access|screen[- ]sharing)\b.{0,50}\b(?:install|download|open|allow|connect)\b",
         r"\b(?:app|application)\s+(?:install|karo|karna)\b.{0,45}\b(?:screen\s*share|remote|anydesk|teamviewer)\b|\b(?:anydesk|teamviewer|remote\s*access)\s+(?:install\s+karo|download\s+karo)",
         r"(?:ಆ್ಯಪ್|ಅಪ್ಲಿಕೇಶನ್).{0,35}(?:ಸ್ಥಾಪಿಸಿ|ಇನ್‌ಸ್ಟಾಲ್).{0,40}(?:ಸ್ಕ್ರೀನ್\s*ಶೇರ್|ರಿಮೋಟ್|ಅನಿಡೆಸ್ಕ್|ಟೀಮ್‌ವ್ಯೂವರ್)|(?:ಅನಿಡೆಸ್ಕ್|ಟೀಮ್‌ವ್ಯೂವರ್|ರಿಮೋಟ್\s*ಆಕ್ಸೆಸ್).{0,35}(?:ಸ್ಥಾಪಿಸಿ|ಇನ್‌ಸ್ಟಾಲ್)",
-        r"(?:ऐप|एप्लिकेशन).{0,35}(?:इंस्टॉल|डाउनलोड).{0,40}(?:स्क्रीन\s*शेयर|रिमोट|एनीडेस्क|टीमव्यूअर)|(?:एनीडेस्क|ಟೀಮ್‌ವ್ಯೂವರ್|रिमोट\s*एक्सेस).{0,35}(?:इंस्टॉल|डाउनलोड)",
+        r"(?:ऐप|एप्लिकेशन).{0,35}(?:इंस्टॉल|डाउनलोड).{0,40}(?:स्क्रीन\s*शेयर|रिमोट|एनीडेस्क|टीमव्यूअर)|(?:एनीडेस्क|टीमव्यूअर|रिमोट\s*एक्सेस).{0,35}(?:इंस्टॉल|डाउनलोड)",
     )),
     "suspicious_link_action": _patterns("suspicious_link_action", (
         r"\b(?:click|open|visit|tap|log in at|verify at)\b.{0,80}(?:https?://|www\.|bit\.ly|tinyurl|t\.co|link\b)|(?:https?://|www\.|bit\.ly|tinyurl|t\.co).{0,80}\b(?:verify|login|log in|kyc|claim|pay|update)\b",
@@ -159,13 +161,13 @@ _NEGATION_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     r"\b(?:banks?|rbi|government)\s+(?:will\s+)?never\s+(?:ask|request)\b",
     r"(?:ಹಂಚಿಕೊಳ್ಳಬೇಡಿ|ಹೇಳಬೇಡಿ|ಕಳುಹಿಸಬೇಡಿ|ಮಾಡಬೇಡಿ|ಕೇಳುವುದಿಲ್ಲ|ಕೂಡದು|ಬೇಡ)",
     r"(?:कभी\s+न\s+बताएं|न\s+बताएं|मत\s+बताएं|मत\s+भेजें|साझा\s+न\s+करें|नहीं\s+मांगता|नहीं\s+पूछता|नहीं\s+करें)",
-    r"\b(?:mat\s+ batao|kabhi\s+mat|nahi\s+batana|share\s+mat\s+karo|bhejo\s+mat)\b",
+    r"\b(?:mat\s+batao|kabhi\s+mat|nahi\s+batana|share\s+mat\s+karo|bhejo\s+mat)\b",
 ))
 
 _EDUCATIONAL_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
-    r"\b(?:what is|explain|how do scammers|scam awareness|fraud awareness|training example|educational example|example of a scam|learn about scams|protect yourself from)\b",
-    r"(?:ಜಾಗೃತಿ|ಶಿಕ್ಷಣ|ತಡೆಗಟ್ಟಲು|ಉದಾಹರಣೆ|ವಿವರಿಸಿ|ಹೇಗೆ\s*ತಪ್ಪಿಸಿಕೊಳ್ಳುವುದು)",
-    r"(?:जागरूकता|शिक्षा|बचाव|उदाहरण|समझाइए|कैसे\s*बचें|जानकारी\s*के\s*लिए)",
+    r"\b(?:what is (?:a )?(?:scam|phishing|vishing|smishing|fraud)|explain how scammers|how do scammers|scam awareness|fraud awareness|training example|educational example|example of a scam|learn about scams|protect yourself from)\b",
+    r"(?:ಜಾಗೃತಿ|ಶಿಕ್ಷಣ|ತಡೆಗಟ್ಟಲು|ಉದಾಹರಣೆ|ಹೇಗೆ\s*ತಪ್ಪಿಸಿಕೊಳ್ಳುವುದು)",
+    r"(?:जागरूकता|शिक्षा|बचाव|उदाहरण|कैसे\s*बचें|जानकारी\s*के\s*लिए)",
 ))
 
 _REPORTED_MESSAGE = re.compile(
@@ -256,13 +258,22 @@ def _language_info(text: str, metadata: Any) -> tuple[tuple[str, ...], bool]:
 
 
 def _sentences(text: str) -> list[str]:
-    return [part.strip() for part in re.split(r"(?<=[.!?।])\s+|[\r\n]+", text) if part.strip()]
+    return [
+        part.strip()
+        for part in re.split(r"(?:(?<=[.!?।])|(?<=[.!?।]['\"”’)]))\s+|[\r\n]+", text)
+        if part.strip()
+    ]
 
 
 def _match_sentences(text: str, languages: tuple[str, ...]) -> dict[str, list[str]]:
     signals: dict[str, list[str]] = {category: [] for category in _PATTERNS}
-    educational_frame = _is_educational(text) and not _REPORTED_MESSAGE.search(text)
-    for sentence in _sentences(text):
+    sentences = _sentences(text)
+    educational_frame = (
+        bool(sentences)
+        and _is_educational(sentences[0])
+        and not _REPORTED_MESSAGE.search(text)
+    )
+    for sentence in sentences:
         if educational_frame or (
             _is_educational(sentence) and not _REPORTED_MESSAGE.search(sentence)
         ):

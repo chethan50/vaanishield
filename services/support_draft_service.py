@@ -8,20 +8,43 @@ only one missing field is requested at a time.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+import os
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from services.database import get_connection
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_SUPPORT_DRAFT_TTL_SECONDS = 1800  # 30 minutes
+
+
+def _draft_ttl_seconds() -> int:
+    raw = os.getenv("VAANISHIELD_SUPPORT_DRAFT_TTL_SECONDS", "").strip()
+    if raw:
+        try:
+            return max(30, min(int(raw), 86400))
+        except ValueError:
+            pass
+    return DEFAULT_SUPPORT_DRAFT_TTL_SECONDS
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
+def _parse_utc(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
 def get_active_draft(customer_key: str, conversation_id: str) -> dict | None:
-    """Retrieve the currently active draft for the authenticated customer and conversation."""
+    """Retrieve the currently active, non-expired draft for the authenticated customer and conversation."""
     if not customer_key or not conversation_id:
         return None
     conn = get_connection()
@@ -36,7 +59,60 @@ def get_active_draft(customer_key: str, conversation_id: str) -> dict | None:
             """,
             (customer_key, str(conversation_id)),
         ).fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        draft = dict(row)
+        updated_dt = _parse_utc(draft.get("updated_at") or draft.get("created_at"))
+        if updated_dt is not None and (datetime.now(timezone.utc) - updated_dt) > timedelta(seconds=_draft_ttl_seconds()):
+            conn.execute(
+                """
+                UPDATE support_ticket_drafts
+                SET status = 'cancelled', updated_at = ?
+                WHERE draft_id = ? AND status IN ('collecting', 'proposed')
+                """,
+                (_now_iso(), draft["draft_id"]),
+            )
+            conn.commit()
+            return None
+        # Reconcile against already-executed pending_actions so a submitted ticket
+        # never resurfaces as an active draft if the draft row lagged behind.
+        executed = conn.execute(
+            """
+            SELECT confirmation_id, consumed_at, result_ticket_ref
+            FROM pending_actions
+            WHERE customer_key = ? AND conversation_id = ?
+              AND action_type = 'create_support_ticket' AND status = 'executed'
+            ORDER BY consumed_at DESC, created_at DESC
+            LIMIT 1
+            """,
+            (customer_key, str(conversation_id)),
+        ).fetchone()
+        if executed:
+            same_confirmation = (
+                draft.get("confirmation_id")
+                and str(draft["confirmation_id"]) == str(executed["confirmation_id"])
+            )
+            executed_after_draft = (
+                executed["consumed_at"]
+                and draft.get("updated_at")
+                and str(executed["consumed_at"]) >= str(draft["updated_at"])
+            )
+            if same_confirmation or executed_after_draft:
+                ticket_ref = draft.get("result_ticket_ref") or executed["result_ticket_ref"]
+                conn.execute(
+                    """
+                    UPDATE support_ticket_drafts
+                    SET status = 'submitted',
+                        result_ticket_ref = COALESCE(result_ticket_ref, ?),
+                        updated_at = ?
+                    WHERE customer_key = ? AND conversation_id = ?
+                      AND status IN ('collecting', 'proposed')
+                    """,
+                    (ticket_ref, _now_iso(), customer_key, str(conversation_id)),
+                )
+                conn.commit()
+                return None
+        return draft
     finally:
         conn.close()
 
@@ -142,33 +218,77 @@ def save_or_update_draft(
             draft_id = str(uuid4())
             new_status = status or "collecting"
             debit_val = 1 if debit_confirmed else 0
-            conn.execute(
+            terminal = conn.execute(
                 """
-                INSERT INTO support_ticket_drafts (
-                    draft_id, conversation_id, customer_key,
-                    category, priority, subject, description,
-                    amount, debit_confirmed, status,
-                    confirmation_id, result_ticket_ref,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                SELECT draft_id FROM support_ticket_drafts
+                WHERE customer_key = ? AND conversation_id = ?
+                LIMIT 1
                 """,
-                (
-                    draft_id,
-                    conv_id,
-                    customer_key,
-                    category,
-                    priority,
-                    subject,
-                    description,
-                    amount,
-                    debit_val,
-                    new_status,
-                    confirmation_id,
-                    result_ticket_ref,
-                    now_text,
-                    now_text,
-                ),
-            )
+                (customer_key, conv_id),
+            ).fetchone()
+            if terminal:
+                conn.execute(
+                    """
+                    UPDATE support_ticket_drafts
+                    SET draft_id = ?,
+                        category = ?,
+                        priority = ?,
+                        subject = ?,
+                        description = ?,
+                        amount = ?,
+                        debit_confirmed = ?,
+                        status = ?,
+                        confirmation_id = ?,
+                        result_ticket_ref = ?,
+                        created_at = ?,
+                        updated_at = ?
+                    WHERE customer_key = ? AND conversation_id = ?
+                    """,
+                    (
+                        draft_id,
+                        category,
+                        priority,
+                        subject,
+                        description,
+                        amount,
+                        debit_val,
+                        new_status,
+                        confirmation_id,
+                        result_ticket_ref,
+                        now_text,
+                        now_text,
+                        customer_key,
+                        conv_id,
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO support_ticket_drafts (
+                        draft_id, conversation_id, customer_key,
+                        category, priority, subject, description,
+                        amount, debit_confirmed, status,
+                        confirmation_id, result_ticket_ref,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        draft_id,
+                        conv_id,
+                        customer_key,
+                        category,
+                        priority,
+                        subject,
+                        description,
+                        amount,
+                        debit_val,
+                        new_status,
+                        confirmation_id,
+                        result_ticket_ref,
+                        now_text,
+                        now_text,
+                    ),
+                )
             conn.commit()
             return {
                 "draft_id": draft_id,

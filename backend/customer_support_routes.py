@@ -111,14 +111,30 @@ def patch_support_ticket_status(
     payload: SupportTicketStatusUpdateRequest,
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
-    # The request contract requires confirmed=true and a button confirmation.
-    # Only customer closure is implemented; staff-only states are not accepted.
+    # Defense-in-depth: validate explicit confirmation in addition to Pydantic contract.
+    # Only customer closure via button confirmation is implemented; staff-only states are rejected.
+    if (
+        getattr(payload, "status", None) != "CLOSED"
+        or getattr(payload, "confirmed", None) is not True
+        or getattr(payload, "confirmation_method", None) != "button"
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Explicit button confirmation for CLOSED status is required.",
+        )
     try:
-        return close_support_case(principal, ticket_ref)
+        return close_support_case(
+            principal,
+            ticket_ref,
+            confirmed=payload.confirmed,
+            confirmation_method=payload.confirmation_method,
+        )
     except PermissionError:
         raise HTTPException(status_code=401, detail="Authentication required.") from None
     except SupportCaseNotFoundError:
         raise HTTPException(status_code=404, detail="Support ticket not found.") from None
     except InvalidSupportCaseTransition as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
+    except SupportCaseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 

@@ -127,7 +127,7 @@ class PendingActionConfirmationTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_confirmation_creates_one_ticket_and_replay_is_rejected(self):
+    def test_confirmation_creates_one_ticket_and_replay_returns_same_result(self):
         pending = self.propose()
         self.assertEqual(self.ticket_count(), 0)
         response = self.client.post(
@@ -152,7 +152,8 @@ class PendingActionConfirmationTests(unittest.TestCase):
             f"/api/v1/assistant/confirmations/{pending.confirmation_id}",
             json=self.confirm_payload(pending),
         )
-        self.assertEqual(replay.status_code, 409)
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.json()["action_result"]["data"]["ticket_ref"], body["action_result"]["data"]["ticket_ref"])
         self.assertEqual(self.ticket_count(), 1)
         self.assertEqual(self.pending_row(pending.confirmation_id)["action_json"], "{}")
         conn = database.get_connection()
@@ -168,7 +169,7 @@ class PendingActionConfirmationTests(unittest.TestCase):
             f"/api/v1/assistant/confirmations/{pending.confirmation_id}",
             json=self.confirm_payload(pending),
         )
-        self.assertEqual(expired_replay.status_code, 409)
+        self.assertEqual(expired_replay.status_code, 200)
         self.assertEqual(self.pending_row(pending.confirmation_id)["status"], "executed")
 
     def test_decline_consumes_action_without_creating_ticket(self):
@@ -303,7 +304,7 @@ class PendingActionConfirmationTests(unittest.TestCase):
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             outcomes = list(pool.map(lambda _: attempt(), range(2)))
-        self.assertCountEqual(outcomes, ["executed", "rejected"])
+        self.assertCountEqual(outcomes, ["executed", "executed"])
         self.assertEqual(self.ticket_count(), 1)
         self.assertEqual(self.pending_row(pending.confirmation_id)["status"], "executed")
 

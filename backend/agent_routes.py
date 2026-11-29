@@ -1,78 +1,63 @@
+"""Legacy agent action routes migrated to authenticated customer-scoped principals."""
 
-import os
-import secrets
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from dotenv import load_dotenv
-from fastapi import APIRouter, Header, HTTPException, Query
-
+from backend.auth import get_authenticated_principal
 from services.banking_service import (
     get_account_balance,
+    get_card_details,
     get_customer_profile_by_key,
     get_recent_transactions,
     search_transactions,
-    get_card_details,
-    request_card_block,
-    confirm_card_block,
 )
-
-load_dotenv()
+from services.principal import CustomerPrincipal
 
 router = APIRouter(
     prefix="/api/agent",
-    tags=["Gnani Agent Actions"],
+    tags=["Gnani Agent Actions (Deprecated)"],
 )
 
-DEMO_CUSTOMER_KEY = "demo-arjun"
 
-
-def verify_action_token(token: str | None):
-    expected_token = os.getenv("VAANISHIELD_ACTION_TOKEN")
-
-    if not expected_token:
-        raise HTTPException(
-            status_code=503,
-            detail="Agent authentication is not configured.",
-        )
-
-    if not token or not secrets.compare_digest(token, expected_token):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or missing authentication token.",
-        )
-
-
-def get_demo_profile():
-    profile = get_customer_profile_by_key(DEMO_CUSTOMER_KEY)
-
+def _get_authenticated_profile(principal: CustomerPrincipal) -> dict:
+    profile = get_customer_profile_by_key(principal.customer_key)
     if not profile:
         raise HTTPException(
-            status_code=404,
-            detail="Demo customer not found.",
+            status_code=401,
+            detail="Invalid or expired session.",
         )
-
     return profile
+
+
+def _mask_account_number(value: str | None) -> str:
+    raw = str(value or "")
+    return f"••••{raw[-4:]}" if raw else ""
 
 
 @router.post("/account-balance")
 def agent_account_balance(
-    x_vaanishield_token: str | None = Header(default=None),
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
-    verify_action_token(x_vaanishield_token)
-    profile = get_demo_profile()
+    profile = _get_authenticated_profile(principal)
+    raw_accounts = get_account_balance(profile["customer_id"])
 
-    accounts = get_account_balance(profile["customer_id"])
-
-    if not accounts:
+    if not raw_accounts:
         raise HTTPException(
             status_code=404,
             detail="Account information unavailable.",
         )
 
+    accounts = [
+        {
+            **{k: v for k, v in account.items() if k not in {"account_id", "customer_id"}},
+            "account_number": _mask_account_number(account.get("account_number")),
+        }
+        for account in raw_accounts
+    ]
+
     return {
         "success": True,
         "tool": "get_account_balance",
         "customer": {
-            "customer_id": profile["customer_id"],
             "customer_key": profile["customer_key"],
             "name": profile["name"],
         },
@@ -84,12 +69,10 @@ def agent_account_balance(
 
 @router.post("/recent-transactions")
 def agent_recent_transactions(
-    x_vaanishield_token: str | None = Header(default=None),
     limit: int = Query(default=5, ge=1, le=10),
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
-    verify_action_token(x_vaanishield_token)
-    profile = get_demo_profile()
-
+    profile = _get_authenticated_profile(principal)
     transactions = get_recent_transactions(
         profile["customer_id"],
         limit=limit,
@@ -127,7 +110,6 @@ def agent_recent_transactions(
 
 @router.post("/search-transactions")
 def agent_search_transactions(
-    x_vaanishield_token: str | None = Header(default=None),
     merchant: str | None = None,
     category: str | None = None,
     transaction_type: str | None = None,
@@ -135,9 +117,8 @@ def agent_search_transactions(
     max_amount: float | None = Query(default=None, ge=0),
     start_date: str | None = None,
     end_date: str | None = None,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
-    verify_action_token(x_vaanishield_token)
-
     if (
         min_amount is not None
         and max_amount is not None
@@ -154,7 +135,7 @@ def agent_search_transactions(
             detail="Start date cannot be after end date.",
         )
 
-    profile = get_demo_profile()
+    profile = _get_authenticated_profile(principal)
 
     transactions = search_transactions(
         customer_id=profile["customer_id"],
@@ -210,12 +191,14 @@ def agent_search_transactions(
 
 @router.post("/card-details")
 def agent_card_details(
-    x_vaanishield_token: str | None = Header(default=None),
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
 ):
-    verify_action_token(x_vaanishield_token)
-    profile = get_demo_profile()
-
-    cards = get_card_details(profile["customer_id"])
+    profile = _get_authenticated_profile(principal)
+    raw_cards = get_card_details(profile["customer_id"])
+    cards = [
+        {key: value for key, value in card.items() if key != "card_id"}
+        for card in raw_cards
+    ]
 
     return {
         "success": True,
@@ -227,98 +210,8 @@ def agent_card_details(
     }
 
 
-@router.post("/request-card-block")
-def agent_request_card_block(
-    card_id: int = Query(..., ge=1),
-    x_vaanishield_token: str | None = Header(default=None),
-):
-    verify_action_token(x_vaanishield_token)
-    profile = get_demo_profile()
-
-    result = request_card_block(
-        customer_id=profile["customer_id"],
-        card_id=card_id,
-    )
-
-    if result is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Card not found for this demo customer.",
-        )
-
-    if result.get("already_blocked"):
-        raise HTTPException(
-            status_code=409,
-            detail="This card is already blocked.",
-        )
-
-    if not result.get("request_pending"):
-        raise HTTPException(
-            status_code=409,
-            detail=result.get("message", "Card cannot be blocked."),
-        )
-
-    card = result["card"]
-
-    return {
-        "success": True,
-        "tool": "request_card_block",
-        "customer_name": profile["name"],
-        "card_id": card["card_id"],
-        "card_type": card["card_type"],
-        "last_four": card["last_four"],
-        "current_status": card["status"],
-        "requires_confirmation": True,
-        "card_blocked": False,
-        "message": (
-            "A card-block request is pending. "
-            "The card is still ACTIVE. Ask the customer for explicit "
-            "confirmation before calling confirm_card_block."
-        ),
-        "data_type": "synthetic_demo_data",
-    }
-
-
-@router.post("/confirm-card-block")
-def agent_confirm_card_block(
-    card_id: int = Query(..., ge=1),
-    confirmation_phrase: str = Query(...),
-    x_vaanishield_token: str | None = Header(default=None),
-):
-    verify_action_token(x_vaanishield_token)
-
-    if confirmation_phrase.strip().upper() != "CONFIRM BLOCK":
-        raise HTTPException(
-            status_code=400,
-            detail="Explicit confirmation phrase is required.",
-        )
-
-    profile = get_demo_profile()
-
-    result = confirm_card_block(
-        customer_id=profile["customer_id"],
-        card_id=card_id,
-    )
-
-    if result is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Card not found for this demo customer.",
-        )
-
-    if not result.get("blocked"):
-        raise HTTPException(
-            status_code=409,
-            detail=result.get("message", "No pending card-block request."),
-        )
-
-    return {
-        "success": True,
-        "tool": "confirm_card_block",
-        "customer_name": profile["name"],
-        "card": result["card"],
-        "card_blocked": True,
-        "already_blocked": result["already_blocked"],
-        "message": result["message"],
-        "data_type": "synthetic_demo_data",
-    }
+@router.post("/request-card-block", deprecated=True)
+@router.post("/confirm-card-block", deprecated=True)
+def retired_agent_card_mutation(principal: CustomerPrincipal = Depends(get_authenticated_principal)):
+    raise HTTPException(status_code=410,
+        detail="Legacy card mutations are retired. Use the authenticated /api/v1/me/cards confirmation workflow.")

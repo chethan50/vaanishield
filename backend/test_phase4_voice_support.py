@@ -158,7 +158,7 @@ class TestPhase4NotificationCenter(unittest.TestCase):
     def test_sync_notifications_loan_emi_and_idempotency(self):
         """Notification sync creates loan EMI alert with 2026-12-05 date and is idempotent."""
         sync_notifications_for_customer(self.customer_key)
-        notifs = list_notifications(self.customer_key)
+        notifs = list_notifications(self.customer_key, limit=500)
         self.assertTrue(len(notifs) > 0)
 
         # Find Loan EMI notification
@@ -171,7 +171,7 @@ class TestPhase4NotificationCenter(unittest.TestCase):
         # Second sync must not duplicate
         count_before = len(notifs)
         sync_notifications_for_customer(self.customer_key)
-        notifs_after = list_notifications(self.customer_key)
+        notifs_after = list_notifications(self.customer_key, limit=500)
         self.assertEqual(len(notifs_after), count_before)
 
     def test_mark_single_and_all_read(self):

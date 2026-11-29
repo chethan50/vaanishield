@@ -7,7 +7,10 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from frontend.api_client import APIError
-from frontend.components.fintech_ui import parse_markdown_table_to_compact_cards
+from frontend.components.fintech_ui import (
+    parse_markdown_table_to_compact_cards,
+    render_vaani_insight_card_html,
+)
 
 
 _RISK_STYLE = {
@@ -221,17 +224,27 @@ def messages_from_turn_response(response: dict, input_text: str | None = None):
     ]
     user_text = response.get("transcript") or input_text or ""
     audio = response.get("speech_output") or {}
-    turn_id = response.get("turn_id") or str(uuid4())
+    raw_user_turn_id = response.get("turn_id")
+    raw_assistant_turn_id = response.get("assistant_turn_id")
+    turn_key = raw_user_turn_id or str(uuid4())
     conversation_id = response.get("conversation_id")
     ui_navigation = None
     account_review = None
+    confirmed_ticket_ref = None
+    confirmed_confirmation_id = None
     for item in response.get("tool_results") or []:
-        if isinstance(item, dict) and isinstance((item.get("data") or {}).get("ui_navigation"), dict):
-            ui_navigation = item["data"]["ui_navigation"]
-        if isinstance(item, dict) and isinstance((item.get("data") or {}).get("account_review"), dict):
-            account_review = item["data"]["account_review"]
+        if not isinstance(item, dict):
+            continue
+        item_data = item.get("data") or {}
+        if isinstance(item_data.get("ui_navigation"), dict):
+            ui_navigation = item_data["ui_navigation"]
+        if isinstance(item_data.get("account_review"), dict):
+            account_review = item_data["account_review"]
+        if item.get("tool_name") == "confirm_pending_action" and item_data.get("ticket_ref"):
+            confirmed_ticket_ref = item_data["ticket_ref"]
+            confirmed_confirmation_id = item_data.get("confirmation_id")
     assistant_msg = {
-        "id": f"assistant-{turn_id}",
+        "id": f"assistant-{turn_key}",
         "role": "assistant",
         "text": response.get("assistant_text") or "",
         "transcript": None,
@@ -247,13 +260,34 @@ def messages_from_turn_response(response: dict, input_text: str | None = None):
         "pending_action": response.get("pending_action"),
         "account_review": account_review,
         "support_close_confirmation": response.get("support_close_confirmation"),
-        "turn_id": turn_id,
+        "turn_id": raw_assistant_turn_id,
     }
+    assistant_msg["card_workflow"] = next(((item.get("data") or {}).get("card_workflow")
+        for item in response.get("tool_results") or [] if (item.get("data") or {}).get("card_workflow")),None)
+    # Several forms prepared in one reply: one card each (latest version per request).
+    main_ref = (((response.get("pending_action") or {}).get("action") or {}).get("request_ref"))
+    extra_cards = {}
+    for item in response.get("tool_results") or []:
+        candidate = (item.get("data") or {}).get("pending_action") if isinstance(item, dict) else None
+        action = (candidate or {}).get("action") or {}
+        if action.get("action_type") == "submit_service_request" and action.get("request_ref") != main_ref:
+            extra_cards[action.get("request_ref")] = candidate
+    assistant_msg["extra_pending_actions"] = list(extra_cards.values())
+    assistant_msg["statement_download"] = next(
+        ((item.get("data") or {}).get("statement_download")
+         for item in response.get("tool_results") or []
+         if (item.get("data") or {}).get("statement_download")),
+        None,
+    )
+    if confirmed_ticket_ref:
+        assistant_msg["support_submitted_ticket_ref"] = confirmed_ticket_ref
+    if confirmed_confirmation_id:
+        assistant_msg["confirmed_support_confirmation_id"] = confirmed_confirmation_id
     if ui_navigation is not None:
         assistant_msg["ui_navigation"] = ui_navigation
     return [
         {
-            "id": f"user-{turn_id}",
+            "id": f"user-{turn_key}",
             "role": "user",
             "text": user_text,
             "transcript": response.get("transcript"),
@@ -265,7 +299,7 @@ def messages_from_turn_response(response: dict, input_text: str | None = None):
             "response_language": None,
             "history_only": False,
             "conversation_id": conversation_id,
-            "turn_id": response.get("assistant_turn_id"),
+            "turn_id": raw_user_turn_id,
         },
         assistant_msg,
     ]
@@ -367,7 +401,72 @@ def support_confirmation_state(pending_action, outcome=None, *, now=None):
         return "invalid"
 
 
-def _render_submitted_support_ticket(st, message, ticket_ref, state):
+def _render_response_details_content(st, message: dict) -> None:
+    """Render compact, high-contrast structured metadata inside the Response Details popover."""
+    import html as _html
+
+    lang_val = str(message.get("response_language") or "Auto")
+    raw_ts = str(message.get("created_at") or "").strip()
+    ts_display = raw_ts[:19].replace("T", " ") if len(raw_ts) >= 16 and "T" in raw_ts else (raw_ts or "Current session")
+    raw_turn = str(message.get("turn_id") or "").strip()
+    short_ref = f"{raw_turn[:8]}…" if len(raw_turn) > 12 else (raw_turn or "—")
+
+    if hasattr(st, "markdown"):
+        rows_html = (
+            f'<div class="vs-det-row"><span class="vs-det-k">Language</span><span class="vs-det-v">{_html.escape(lang_val)}</span></div>'
+            f'<div class="vs-det-row"><span class="vs-det-k">Recorded</span><span class="vs-det-v tabular-nums">{_html.escape(ts_display)}</span></div>'
+        )
+        if raw_turn:
+            rows_html += (
+                f'<div class="vs-det-row"><span class="vs-det-k">Turn Ref</span>'
+                f'<code class="vs-det-code" title="{_html.escape(raw_turn)}">{_html.escape(short_ref)}</code></div>'
+            )
+        st.markdown(
+            '<div class="vs-details-panel">'
+            '<div class="vs-det-head">'
+            '<span class="vs-det-title">Response Details</span>'
+            '<span class="vs-det-badge">Verified</span>'
+            '</div>'
+            f'<div class="vs-det-grid">{rows_html}</div>'
+            '<div class="vs-det-note">Grounded strictly in authenticated synthetic VaaniShield banking data.</div>'
+            '<div class="vs-det-hint">Press Esc or click outside to close</div>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.caption(f"Language: {lang_val}")
+        if raw_turn:
+            st.caption(f"Turn ID: {raw_turn}")
+        st.caption("Grounded strictly in authenticated synthetic VaaniShield banking data.")
+
+
+def _render_copy_popover_content(st, text: str) -> None:
+    """Render clean copyable text inside the Copy popover with mock-safe fallback."""
+    st.caption("Copy verified insight text:")
+    if hasattr(st, "code"):
+        st.code(text, language=None)
+    elif hasattr(st, "text"):
+        st.text(text)
+    else:
+        st.markdown(text)
+
+
+def _unique_widget_key(base_key: str, seen_keys: set[str] | None) -> str:
+    """Return `base_key` if unused in this render pass, otherwise a unique suffixed key."""
+    if seen_keys is None:
+        return base_key
+    if base_key not in seen_keys:
+        seen_keys.add(base_key)
+        return base_key
+    suffix = 2
+    while f"{base_key}-{suffix}" in seen_keys:
+        suffix += 1
+    unique = f"{base_key}-{suffix}"
+    seen_keys.add(unique)
+    return unique
+
+
+def _render_submitted_support_ticket(st, message, ticket_ref, state, *, seen_keys: set[str] | None = None):
     if not ticket_ref:
         return
     message["pending_action"] = None
@@ -377,7 +476,8 @@ def _render_submitted_support_ticket(st, message, ticket_ref, state):
         st.success(f"Ticket submitted: {ticket_ref}")
         if st.button(
             "📋 View in My Support Tickets",
-            key=f"view-ticket-submitted-{ticket_ref}", type="primary",
+            key=_unique_widget_key(f"view-ticket-submitted-{ticket_ref}", seen_keys),
+            type="primary",
         ):
             from frontend.navigation import request_navigation
             request_navigation(state, "Customer Support", "Track Complaints")
@@ -386,7 +486,7 @@ def _render_submitted_support_ticket(st, message, ticket_ref, state):
             st.rerun()
 
 
-def _render_support_action(st, message, api, state):
+def _render_support_action(st, message, api, state, *, seen_keys: set[str] | None = None):
     pending = message.get("pending_action")
     close_confirmation = message.get("support_close_confirmation")
     conversation_id = str(message.get("conversation_id") or "")
@@ -396,7 +496,7 @@ def _render_support_action(st, message, api, state):
             "create_investigation", "link_investigation_evidence", "add_investigation_note",
             "change_investigation_status", "close_investigation",
         }:
-            _render_investigation_action(st, pending, api, state)
+            _render_investigation_action(st, pending, api, state, seen_keys=seen_keys)
             return
         # Context is checked again by submit_support_confirmation. Hiding a
         # stale card here prevents buttons from appearing in another chat.
@@ -409,26 +509,39 @@ def _render_support_action(st, message, api, state):
         if confirmation_state == "executed":
             result = outcome.get("action_result") or {}
             ticket_ref = ((result.get("data") or {}).get("ticket_ref"))
-            _render_submitted_support_ticket(st, message, ticket_ref, state)
+            _render_submitted_support_ticket(st, message, ticket_ref, state, seen_keys=seen_keys)
             return
-        with st.container(border=True):
-            st.markdown("#### Support ticket proposal")
-            if confirmation_state == "pending":
-                st.warning("This ticket has **not** been submitted.")
-            st.write(f"**Category:** {str(action.get('category', '—')).replace('_', ' ').title()}")
-            st.write(f"**Subject:** {action.get('subject', '—')}")
-            st.write(f"**Priority:** {action.get('priority', '—')}")
+        with st.container(key=_unique_widget_key(f"ticket-card-{pending.get('confirmation_id')}", seen_keys)):
+            import html as _html
 
             amount_val = action.get("amount")
             if amount_val is None:
                 amt_match = re.search(r"(?:₹|rs\.?|amount:?\s*₹?)\s*([0-9]+(?:,[0-9]+)*(?:\.[0-9]{1,2})?)", str(action.get("description", "")), re.I)
                 if amt_match:
                     amount_val = amt_match.group(1)
+            rows = [
+                ("Category", str(action.get("category", "—")).replace("_", " ").title()),
+                ("Subject", action.get("subject", "—")),
+                ("Priority", str(action.get("priority", "—")).title()),
+            ]
             if amount_val is not None:
-                st.write(f"**Amount:** ₹{amount_val if isinstance(amount_val, str) else f'{amount_val:,.2f}'}")
-
-            st.write(f"**Description:** {action.get('description') or 'No additional description provided.'}")
-            st.caption("Synthetic demo support ticket. Confirming submits the proposal once.")
+                rows.append(("Amount", f"₹{amount_val}" if isinstance(amount_val, str) else f"₹{amount_val:,.2f}"))
+            rows_html = "".join(
+                f'<div class="vs-form-row"><span>{_html.escape(str(k))}</span><b>{_html.escape(str(v))}</b></div>'
+                for k, v in rows
+            )
+            description = _html.escape(str(action.get("description") or "No additional description provided."))
+            status_html = ('<div class="vs-form-status wait">Not submitted yet</div>'
+                           if confirmation_state == "pending" else "")
+            st.markdown(
+                f'''<div class="vs-form-card">
+                      <div class="vs-form-head"><div><div class="vs-form-kicker">Prepared by Vaani · Support</div>
+                      <div class="vs-form-title">Support ticket proposal</div></div>{status_html}</div>
+                      <div class="vs-form-body">{rows_html}</div>
+                      <div class="vs-form-notes vs-form-desc">{description}</div>
+                    </div>''',
+                unsafe_allow_html=True,
+            )
             outcome_key = f"create:{pending.get('confirmation_id')}"
             outcome = state.get("support_action_outcomes", {}).get(outcome_key, {})
             confirmation_state = support_confirmation_state(pending, outcome)
@@ -438,7 +551,11 @@ def _render_support_action(st, message, api, state):
                 ticket_ref = data.get("ticket_ref")
                 st.success(f"Ticket submitted: {ticket_ref}" if ticket_ref else "The server confirmed ticket submission.")
                 if ticket_ref:
-                    if st.button("📋 View in My Support Tickets", key=f"view-ticket-{outcome_key}", type="primary"):
+                    if st.button(
+                        "📋 View in My Support Tickets",
+                        key=_unique_widget_key(f"view-ticket-{outcome_key}", seen_keys),
+                        type="primary",
+                    ):
                         from frontend.navigation import request_navigation
                         request_navigation(state, "Customer Support", "Track Complaints")
                         state["support_selected_ticket_ref"] = ticket_ref
@@ -457,9 +574,16 @@ def _render_support_action(st, message, api, state):
                 st.info("This proposal's expiry could not be verified, so it cannot be confirmed here. Ask Vaani AI to prepare a new proposal.")
             elif confirmation_state == "pending":
                 confirm_col, decline_col = st.columns(2)
-                if confirm_col.button("Confirm & Submit", key=f"support-confirm-{outcome_key}", type="primary"):
+                if confirm_col.button(
+                    "Confirm & Submit",
+                    key=_unique_widget_key(f"support-confirm-{outcome_key}", seen_keys),
+                    type="primary",
+                ):
                     _run_support_confirmation(st, api, state, pending, True)
-                if decline_col.button("Cancel / Decline", key=f"support-decline-{outcome_key}"):
+                if decline_col.button(
+                    "Cancel / Decline",
+                    key=_unique_widget_key(f"support-decline-{outcome_key}", seen_keys),
+                ):
                     _run_support_confirmation(st, api, state, pending, False)
     elif close_confirmation:
         if str(close_confirmation.get("conversation_id")) != str(state.get("conversation_id")):
@@ -479,7 +603,11 @@ def _render_support_action(st, message, api, state):
                 st.info("Submitting closure request…")
             elif outcome.get("status") == "rejected":
                 st.warning("This closure request is no longer available. Refresh the ticket status.")
-            elif st.button("Confirm ticket closure", key=f"support-close-{outcome_key}", type="primary"):
+            elif st.button(
+                "Confirm ticket closure",
+                key=_unique_widget_key(f"support-close-{outcome_key}", seen_keys),
+                type="primary",
+            ):
                 try:
                     with st.spinner("Submitting ticket closure…"):
                         ticket = submit_support_closure(api, state, close_confirmation)["ticket"]
@@ -495,7 +623,242 @@ def _render_support_action(st, message, api, state):
                     st.warning(str(exc))
 
 
-def _render_investigation_action(st, pending, api, state):
+def _render_loan_emi_payment_action(st, pending, api, state, *, seen_keys=None):
+    if not isinstance(pending, dict):
+        return
+    confirmation_id = str(pending.get("confirmation_id") or "")
+    conversation_id = str(pending.get("conversation_id") or "")
+    original_turn_id = str(pending.get("original_turn_id") or "")
+    action = pending.get("action") or {}
+    if not confirmation_id or str(conversation_id) != str(state.get("conversation_id")):
+        st.caption("This EMI payment confirmation belongs to another conversation and is no longer actionable here.")
+        return
+
+    outcomes = state.setdefault("support_action_outcomes", {})
+    outcome_key = f"emi:{confirmation_id}"
+    outcome = outcomes.get(outcome_key, {})
+
+    with st.container(border=True):
+        st.markdown("#### Confirm EMI Payment")
+        st.write(
+            f"**Installment #{action.get('installment_number')}** · Due `{action.get('due_date')}` · "
+            f"**Amount: ₹{action.get('emi_amount')}**"
+        )
+        st.caption(
+            f"Loan Ref: {action.get('loan_ref')} · Source Account Ref: {action.get('account_ref')} · "
+            "Synthetic demo payment — no real funds are transferred."
+        )
+        if outcome.get("status") == "executed":
+            data = outcome.get("data") or {}
+            st.success(
+                f"EMI payment completed! Transaction Ref: {data.get('transaction_ref')} · "
+                f"Payment Ref: {data.get('payment_ref')}"
+            )
+        elif outcome.get("status") == "declined":
+            st.info("EMI payment cancelled. No deduction was made.")
+        elif outcome.get("status") == "expired":
+            st.warning("This payment confirmation expired. Ask Vaani AI to prepare a new one.")
+        elif outcome.get("status") == "error":
+            st.error(outcome.get("error") or "Unable to complete EMI payment.")
+        else:
+            c1, c2 = st.columns(2)
+            if c1.button(
+                "Confirm & Pay EMI",
+                key=_unique_widget_key(f"emi-confirm-{confirmation_id}", seen_keys),
+                type="primary",
+            ):
+                try:
+                    resp = api.confirm_assistant_action(
+                        confirmation_id,
+                        confirmed=True,
+                        conversation_id=conversation_id,
+                        original_turn_id=original_turn_id,
+                        action_type="pay_loan_emi",
+                        loan_ref=action.get("loan_ref"),
+                        idempotency_key=f"chat-{confirmation_id}",
+                    )
+                    res_status = resp.get("status")
+                    res_data = (resp.get("action_result") or {}).get("data") or {}
+                    outcomes[outcome_key] = {"status": res_status, "data": res_data}
+                    st.rerun()
+                except Exception as exc:
+                    outcomes[outcome_key] = {"status": "error", "error": str(exc)}
+                    st.rerun()
+            if c2.button(
+                "Cancel Payment",
+                key=_unique_widget_key(f"emi-decline-{confirmation_id}", seen_keys),
+            ):
+                try:
+                    resp = api.confirm_assistant_action(
+                        confirmation_id,
+                        confirmed=False,
+                        conversation_id=conversation_id,
+                        original_turn_id=original_turn_id,
+                        action_type="pay_loan_emi",
+                        loan_ref=action.get("loan_ref"),
+                    )
+                    outcomes[outcome_key] = {"status": resp.get("status", "declined"), "data": {}}
+                    st.rerun()
+                except Exception as exc:
+                    outcomes[outcome_key] = {"status": "error", "error": str(exc)}
+                    st.rerun()
+
+
+def _render_service_request_action(st, pending, api, state, *, seen_keys: set[str] | None = None):
+    """Agent-filled form card: review every field, then Confirm or Cancel."""
+    import html as _html
+
+    action = pending.get("action") or {}
+    confirmation_id = str(pending.get("confirmation_id") or "")
+    request_ref = str(action.get("request_ref") or "")
+    outcomes = state.setdefault("service_request_outcomes", {})
+    outcome_key = f"sr:{confirmation_id}"
+    outcome = outcomes.get(outcome_key)
+    settled_status = (state.get("service_request_settled_refs") or {}).get(request_ref)
+    if outcome is None and settled_status:
+        outcome = {"status": settled_status, "summary": "Confirmed in the conversation below."
+                   if settled_status == "executed" else None}
+    rows = "".join(
+        f'<div class="vs-form-row"><span>{_html.escape(str(f.get("label", "")))}</span>'
+        f'<b>{_html.escape(str(f.get("value", "")))}</b></div>'
+        for f in action.get("fields") or []
+    )
+    notes = "".join(f"<li>{_html.escape(str(n))}</li>" for n in action.get("notes") or [])
+    status_html = ""
+    if isinstance(outcome, dict):
+        status = outcome.get("status")
+        if status == "executed":
+            status_html = '<div class="vs-form-status ok">Submitted</div>'
+        elif status == "declined":
+            status_html = '<div class="vs-form-status muted">Cancelled</div>'
+        elif status == "error":
+            status_html = '<div class="vs-form-status err">Not submitted</div>'
+    else:
+        status_html = '<div class="vs-form-status wait">Awaiting your confirmation</div>'
+    st.markdown(
+        f'''<div class="vs-form-card">
+              <div class="vs-form-head"><div><div class="vs-form-kicker">Prepared by Vaani · {_html.escape(request_ref)}</div>
+              <div class="vs-form-title">{_html.escape(str(action.get("title") or "Service request"))}</div></div>{status_html}</div>
+              <div class="vs-form-body">{rows}</div>
+              {f'<ul class="vs-form-notes">{notes}</ul>' if notes else ''}
+            </div>''',
+        unsafe_allow_html=True,
+    )
+    if isinstance(outcome, dict):
+        if outcome.get("status") == "executed":
+            st.success(outcome.get("summary") or "Submitted.")
+        elif outcome.get("status") == "declined":
+            st.info("Cancelled. Nothing was submitted.")
+        elif outcome.get("status") == "error":
+            st.error(outcome.get("error") or "This form could not be submitted.")
+        return
+    if str(pending.get("conversation_id")) != str(state.get("conversation_id")):
+        st.caption("This form belongs to another conversation.")
+        return
+
+    def _send(confirmed: bool):
+        try:
+            resp = api.confirm_assistant_action(
+                confirmation_id,
+                confirmed=confirmed,
+                conversation_id=str(pending.get("conversation_id")),
+                original_turn_id=str(pending.get("original_turn_id")),
+                action_type="submit_service_request",
+                request_ref=request_ref,
+            )
+            result = resp.get("action_result") or {}
+            outcomes[outcome_key] = {"status": resp.get("status"), "summary": result.get("summary")}
+        except Exception as exc:  # surfaced on the card
+            message = str(exc) or "This form could not be submitted."
+            if "no longer awaiting" in message.lower():
+                message = "This form was already confirmed or cancelled."
+            outcomes[outcome_key] = {"status": "error", "error": message}
+        st.rerun()
+
+    c1, c2 = st.columns([1.4, 1])
+    if c1.button("Confirm & submit", key=_unique_widget_key(f"sr-confirm-{confirmation_id}", seen_keys),
+                 type="primary", use_container_width=True):
+        _send(True)
+    if c2.button("Cancel", key=_unique_widget_key(f"sr-cancel-{confirmation_id}", seen_keys), use_container_width=True):
+        _send(False)
+    st.caption("Want to change something? Just tell Vaani, e.g. \"make the tenure 24 months\".")
+
+
+def _render_account_security_action(st, pending, api, state, *, seen_keys: set[str] | None = None):
+    action = pending.get("action") or {}
+    conversation_id = str(pending.get("conversation_id") or "")
+    if conversation_id != str(state.get("conversation_id")):
+        st.caption("This proposal belongs to another conversation and is no longer actionable here.")
+        return
+    confirmation_id = str(pending.get("confirmation_id") or "")
+    original_turn_id = str(pending.get("original_turn_id") or "")
+    action_type = str(action.get("action_type") or "")
+    account_ref = str(action.get("account_ref") or "")
+    outcomes = state.setdefault("account_security_outcomes", {})
+    outcome_key = f"acct-sec:{confirmation_id}"
+    outcome = outcomes.get(outcome_key)
+    label = "Freeze Account" if action_type == "freeze_account" else "Unfreeze Account"
+
+    with st.container(border=True):
+        st.markdown(f"**Synthetic Account Security Confirmation ({label})**")
+        st.caption(
+            f"Account: {account_ref} | Reason: {action.get('reason') or '-'} | "
+            "VaaniShield demo control (does not affect any real bank account)"
+        )
+        if isinstance(outcome, dict) and outcome.get("status") == "executed":
+            data = outcome.get("data") or {}
+            st.success(data.get("message") or f"Account status updated to {data.get('status')}.")
+        elif isinstance(outcome, dict) and outcome.get("status") == "declined":
+            st.info("Account security action cancelled. No change was made.")
+        elif isinstance(outcome, dict) and outcome.get("status") == "expired":
+            st.warning("This confirmation has expired. Ask Vaani AI to prepare a new one.")
+        elif isinstance(outcome, dict) and outcome.get("status") == "error":
+            st.error(outcome.get("error") or "Unable to complete account security action.")
+        else:
+            c1, c2 = st.columns(2)
+            if c1.button(
+                f"Confirm {label}",
+                key=_unique_widget_key(f"acct-sec-confirm-{confirmation_id}", seen_keys),
+                type="primary",
+            ):
+                try:
+                    resp = api.confirm_assistant_action(
+                        confirmation_id,
+                        confirmed=True,
+                        conversation_id=conversation_id,
+                        original_turn_id=original_turn_id,
+                        action_type=action_type,
+                        account_ref=account_ref,
+                    )
+                    outcomes[outcome_key] = {
+                        "status": resp.get("status"),
+                        "data": (resp.get("action_result") or {}).get("data") or {},
+                    }
+                    st.rerun()
+                except Exception as exc:
+                    outcomes[outcome_key] = {"status": "error", "error": str(exc)}
+                    st.rerun()
+            if c2.button(
+                "Cancel",
+                key=_unique_widget_key(f"acct-sec-decline-{confirmation_id}", seen_keys),
+            ):
+                try:
+                    resp = api.confirm_assistant_action(
+                        confirmation_id,
+                        confirmed=False,
+                        conversation_id=conversation_id,
+                        original_turn_id=original_turn_id,
+                        action_type=action_type,
+                        account_ref=account_ref,
+                    )
+                    outcomes[outcome_key] = {"status": resp.get("status", "declined"), "data": {}}
+                    st.rerun()
+                except Exception as exc:
+                    outcomes[outcome_key] = {"status": "error", "error": str(exc)}
+                    st.rerun()
+
+
+def _render_investigation_action(st, pending, api, state, *, seen_keys: set[str] | None = None):
     action = pending.get("action") or {}
     conversation_id = str(pending.get("conversation_id") or "")
     if conversation_id != str(state.get("conversation_id")):
@@ -541,9 +904,9 @@ def _render_investigation_action(st, pending, api, state):
             st.info("Submitting your decision…")
         elif status == "pending":
             yes, no = st.columns(2)
-            if yes.button("Confirm update", key=f"confirm-{key}", type="primary"):
+            if yes.button("Confirm update", key=_unique_widget_key(f"confirm-{key}", seen_keys), type="primary"):
                 _run_investigation_confirmation(st, api, state, pending, True)
-            if no.button("Decline", key=f"decline-{key}"):
+            if no.button("Decline", key=_unique_widget_key(f"decline-{key}", seen_keys)):
                 _run_investigation_confirmation(st, api, state, pending, False)
 
 
@@ -623,7 +986,7 @@ def _normalize_markdown_text(text: str) -> str:
     """Ensure CommonMark bold delimiters (**text**) render properly even around punctuation/currency/Indic scripts."""
     if not text:
         return ""
-    cleaned = re.sub(r"\*\*\s+([^*\n]+?)\s+\*\*", r"**\1**", text)
+    cleaned = re.sub(r"(?<!\S)\*\*[ \t]+([^*\n]+?)[ \t]+\*\*(?!\S)", r"**\1**", text)
     cleaned = re.sub(r"\*\*([^*\n]+?):\*\*(?=\S)", r"**\1:** ", cleaned)
     return cleaned
 
@@ -644,70 +1007,103 @@ def _display_user_text_and_attachments(text: str) -> tuple[str, list[dict]]:
 
 
 def render_messages(st, messages: list[dict], state, api=None):
+    from services.card_privacy import redact_card_text
+    outcomes = state.setdefault("support_action_outcomes", {})
+    seen_keys: set[str] = set()
+    # A form confirmed or cancelled by a typed/spoken reply settles its earlier card.
+    settled = state.setdefault("service_request_settled_refs", {})
+    for item in messages:
+        if item.get("role", "assistant") != "assistant":
+            continue
+        body = str(item.get("text") or "")
+        for ref in re.findall(r"(?<![A-Z0-9-])(SR-[A-F0-9]{16})(?![A-F0-9])", body):
+            if body.lstrip().startswith("Done"):
+                settled[ref] = "executed"
+            elif "cancelled it" in body and "Nothing was submitted" in body:
+                settled[ref] = "declined"
+    for item in messages:
+        conf_id = item.get("confirmed_support_confirmation_id")
+        ticket_ref = item.get("support_submitted_ticket_ref")
+        if conf_id and ticket_ref:
+            outcome_key = f"create:{conf_id}"
+            if outcomes.get(outcome_key, {}).get("status") != "executed":
+                outcomes[outcome_key] = {
+                    "status": "executed",
+                    "action_result": {"data": {"ticket_ref": ticket_ref}},
+                }
     for message in messages:
         role = message.get("role", "assistant")
         with st.chat_message("user" if role == "user" else "assistant"):
-            text = _normalize_markdown_text(message.get("text") or "")
+            text = redact_card_text(_normalize_markdown_text(message.get("text") or ""))
             if role == "user":
                 clean_user_text, att_chips = _display_user_text_and_attachments(text)
+                import html as _html
                 for att in att_chips:
                     icon = "🖼️" if att["file_type"] in {"JPG", "JPEG", "PNG", "WEBP", "IMAGE"} else "📄"
+                    safe_att_name = _html.escape(str(att.get("file_name") or "Attachment"))
+                    safe_att_type = _html.escape(str(att.get("file_type") or "DOC"))
                     st.markdown(
                         f"""
                         <div class="user-attached-badge">
-                          <span>{icon} <b>{att['file_name']}</b></span>
-                          <small>({att['file_type']})</small>
+                          <span>{icon} <b>{safe_att_name}</b></span>
+                          <small>({safe_att_type})</small>
                         </div>
                         """,
                         unsafe_allow_html=True,
                     )
                 if message.get("transcript"):
-                    st.markdown(f"**Transcript**\n\n{clean_user_text or text}")
+                    st.markdown("<span class='vs-voice-chip'>🎙 Voice message</span>", unsafe_allow_html=True)
+                    st.markdown(clean_user_text or text)
                 elif clean_user_text:
                     st.markdown(clean_user_text)
                 elif not att_chips and text:
                     st.markdown(text)
             elif text:
                 if role == "assistant":
-                    converted, result_html = parse_markdown_table_to_compact_cards(text)
-                    if converted:
-                        st.markdown(result_html, unsafe_allow_html=True)
-                    else:
-                        st.markdown(text)
+                    ts_raw = str(message.get("created_at") or "").strip()
+                    ts_label = ts_raw[11:16] if len(ts_raw) >= 16 and "T" in ts_raw else "Just now"
+                    has_warning = any(
+                        w in text.casefold()
+                        for w in ("warning", "critical", "high-risk", "scam", "fraud", "unavailable", "error")
+                    )
+                    tone = "warning" if has_warning else "default"
+                    insight_html = render_vaani_insight_card_html(
+                        text,
+                        timestamp=ts_label,
+                        verified=False,
+                        tone=tone,
+                        preserve_order=True,
+                    )
+                    st.markdown(insight_html, unsafe_allow_html=True)
                 else:
                     st.markdown(text)
             elif role == "assistant" and message.get("speech_audio_id"):
                 st.caption("Voice response")
 
-            languages = message.get("detected_languages") or []
-            if languages:
-                joined = " · ".join(languages)
-                suffix = " · code-mixed" if message.get("is_code_mixed") else ""
-                st.caption(f"Detected: {joined}{suffix}")
 
             audio_key = message.get("id")
             audio_url = message.get("speech_audio_id")
             audio_bytes = state["audio_cache"].get(audio_key)
             if audio_url and audio_bytes:
-                if state["audio_playback_visible"].get(audio_key, True):
-                    should_autoplay = bool(state.get("autoplay_audio_id") == audio_key)
-                    st.audio(
-                        audio_bytes,
-                        format=message.get("speech_media_type", "audio/wav"),
-                        autoplay=should_autoplay,
-                        alt="VaaniShield assistant voice response",
+                # One player per reply: its play/pause is the only per-message
+                # control. Voice-capture replies play through this same element
+                # (located via the marker), so pausing it really stops the voice.
+                if message.get("voice_event_id"):
+                    import html as _html
+                    st.markdown(
+                        f'<span class="vs-audio-marker" data-event="{_html.escape(str(message["voice_event_id"]))}"></span>',
+                        unsafe_allow_html=True,
                     )
-                    if should_autoplay:
-                        state["autoplay_audio_id"] = None
-                    if st.button("Stop audio", key=f"stop-{audio_key}"):
-                        state["audio_playback_visible"][audio_key] = False
-                        st.rerun()
-                elif st.button("Replay response", key=f"replay-{audio_key}"):
-                    state["audio_playback_visible"][audio_key] = True
-                    st.rerun()
+                should_autoplay = bool(state.get("autoplay_audio_id") == audio_key)
+                st.audio(
+                    audio_bytes,
+                    format=message.get("speech_media_type", "audio/wav"),
+                    autoplay=should_autoplay,
+                    alt="VaaniShield assistant voice response",
+                )
+                if should_autoplay:
+                    state["autoplay_audio_id"] = None
 
-            if message.get("response_language"):
-                st.caption(f"Response language: {message['response_language']}")
 
             if role == "assistant" and message.get("scam_assessment"):
                 render_scam_assessment(st, message["scam_assessment"])
@@ -727,7 +1123,7 @@ def render_messages(st, messages: list[dict], state, api=None):
                             st.caption("Application readiness is temporarily unavailable.")
                 if show_navigation:
                     nav_label = f"Go to {subfeature}"
-                    if st.button(nav_label, key=f"nav-{message.get('id')}-{subfeature}"):
+                    if st.button(nav_label, key=_unique_widget_key(f"nav-{message.get('id')}-{subfeature}", seen_keys)):
                         from frontend.navigation import request_navigation
                         if subfeature == "Review & Submit":
                             ref = nav["application_ref"]
@@ -748,51 +1144,129 @@ def render_messages(st, messages: list[dict], state, api=None):
                         st.rerun()
             if role == "assistant" and message.get("support_submitted_ticket_ref"):
                 _render_submitted_support_ticket(
-                    st, message, message["support_submitted_ticket_ref"], state,
+                    st, message, message["support_submitted_ticket_ref"], state, seen_keys=seen_keys,
                 )
             elif role == "assistant" and api and (
                 message.get("pending_action") or message.get("support_close_confirmation")
             ):
                 action_type = ((message.get("pending_action") or {}).get("action") or {}).get("action_type")
-                if action_type in {
+                if action_type in {"freeze_card", "unfreeze_card", "block_card", "report_card_incident",
+                    "submit_card_replacement", "cancel_card_replacement", "approve_card_replacement",
+                    "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement"}:
+                    from frontend.components.card_operations import render_chat_card_confirmation
+                    render_chat_card_confirmation(st, api, state, message["pending_action"], seen_keys=seen_keys)
+                elif action_type in {
                     "create_investigation", "link_investigation_evidence", "add_investigation_note",
                     "change_investigation_status", "close_investigation",
                 }:
-                    _render_investigation_action(st, message.get("pending_action"), api, state)
+                    _render_investigation_action(st, message.get("pending_action"), api, state, seen_keys=seen_keys)
+                elif action_type == "pay_loan_emi":
+                    _render_loan_emi_payment_action(st, message.get("pending_action"), api, state, seen_keys=seen_keys)
+                elif action_type in {"freeze_account", "unfreeze_account"}:
+                    _render_account_security_action(st, message.get("pending_action"), api, state, seen_keys=seen_keys)
+                elif action_type == "submit_service_request":
+                    for extra in message.get("extra_pending_actions") or []:
+                        _render_service_request_action(st, extra, api, state, seen_keys=seen_keys)
+                    _render_service_request_action(st, message.get("pending_action"), api, state, seen_keys=seen_keys)
                 else:
-                    _render_support_action(st, message, api, state)
+                    _render_support_action(st, message, api, state, seen_keys=seen_keys)
+
+            if role == "assistant" and api and message.get("card_workflow") and str(message.get("conversation_id")) == str(state.get("conversation_id")):
+                from frontend.components.card_workflows import render_chat_replacement
+                render_chat_replacement(st,api,state,message["card_workflow"],prefix=f"chat-{message['id']}",seen_keys=seen_keys)
 
 
             if role == "assistant" and api and message.get("account_review"):
                 from frontend.components.account_application_chat import render_application_review
                 render_application_review(st, api, state, message["account_review"]["application_ref"], message["id"])
 
+            if role == "assistant" and api and message.get("statement_download") and str(message.get("conversation_id")) == str(state.get("conversation_id")):
+                stmt = message["statement_download"]
+                token = str(stmt.get("download_token") or "")
+                cache = state.setdefault("prepared_statement_bytes", {})
+                with st.container(border=True):
+                    st.markdown(f"**Account Statement Ready ({str(stmt.get('format') or 'csv').upper()})**")
+                    st.caption(
+                        f"Account: {stmt.get('account_type')} ({stmt.get('account_number')}, {stmt.get('account_ref')}) | "
+                        f"Period: {stmt.get('start_date') or 'All'} to {stmt.get('end_date') or 'All'}"
+                    )
+                    if token in cache:
+                        cached = cache[token]
+                        st.download_button(
+                            f"Download {cached['filename']}",
+                            data=cached["bytes"],
+                            file_name=cached["filename"],
+                            mime=cached["media_type"],
+                            key=_unique_widget_key(f"stmt-dl-{token}", seen_keys),
+                            type="primary",
+                        )
+                    elif st.button(
+                        f"Fetch {str(stmt.get('format') or 'csv').upper()} Statement",
+                        key=_unique_widget_key(f"stmt-fetch-{token}", seen_keys),
+                        type="primary",
+                    ):
+                        try:
+                            raw_bytes, fname, mime = api.download_prepared_statement(token)
+                            cache[token] = {"bytes": raw_bytes, "filename": fname, "media_type": mime}
+                            st.rerun()
+                        except APIError as exc:
+                            st.warning(str(exc))
+
             # Deletion is explicit and server-side. The backend soft-deletes
             # only this turn and cancels actions bound to its originating turn.
             turn_id = message.get("turn_id") or (message.get("id", "").split("-", 1)[-1] if message.get("history_only") else None)
             conversation_id = message.get("conversation_id") or state.get("conversation_id")
-            if api and turn_id and conversation_id:
-                delete_key = f"{conversation_id}:{turn_id}"
-                if state.get("delete_message_confirmation") == delete_key:
-                    st.caption("Delete this message? Any confirmation action attached to it will be canceled.")
-                    yes, no = st.columns(2)
-                    if yes.button("Confirm delete", key=f"delete-confirm-{delete_key}"):
-                        try:
-                            api.delete_conversation_turn(conversation_id, turn_id)
-                            state["conversation_messages"] = [
-                                item for item in state.get("conversation_messages", [])
-                                if (item.get("turn_id") or (item.get("id", "").split("-", 1)[-1] if item.get("history_only") else None)) != turn_id
-                            ]
-                            state.get("audio_cache", {}).pop(message.get("id"), None)
-                            state.get("audio_playback_visible", {}).pop(message.get("id"), None)
-                            state["delete_message_confirmation"] = None
-                            st.rerun()
-                        except APIError as exc:
-                            state["delete_message_confirmation"] = None
-                            st.warning("This message could not be deleted. Refresh the conversation and try again.")
-                    if no.button("Keep message", key=f"delete-cancel-{delete_key}"):
+            delete_key = f"{conversation_id}:{turn_id}" if (api and turn_id and conversation_id) else None
+            msg_uid = str(message.get("id") or turn_id or uuid4())
+
+            if delete_key and state.get("delete_message_confirmation") == delete_key:
+                st.caption("Delete this message? Any confirmation action attached to it will be canceled.")
+                yes, no = st.columns(2)
+                if yes.button("Confirm delete", key=_unique_widget_key(f"delete-confirm-{delete_key}", seen_keys)):
+                    try:
+                        api.delete_conversation_turn(conversation_id, turn_id)
+                        state["conversation_messages"] = [
+                            item for item in state.get("conversation_messages", [])
+                            if (item.get("turn_id") or (item.get("id", "").split("-", 1)[-1] if item.get("history_only") else None)) != turn_id
+                        ]
+                        state.get("audio_cache", {}).pop(message.get("id"), None)
+                        state.get("audio_playback_visible", {}).pop(message.get("id"), None)
                         state["delete_message_confirmation"] = None
                         st.rerun()
-                elif st.button("Delete message", key=f"delete-{delete_key}"):
-                    state["delete_message_confirmation"] = delete_key
+                    except APIError as exc:
+                        state["delete_message_confirmation"] = None
+                        st.warning("This message could not be deleted. Refresh the conversation and try again.")
+                if no.button("Keep message", key=_unique_widget_key(f"delete-cancel-{delete_key}", seen_keys)):
+                    state["delete_message_confirmation"] = None
                     st.rerun()
+            else:
+                from contextlib import nullcontext
+                show_insight_actions = role == "assistant" and bool(text) and hasattr(st, "popover") and hasattr(st, "columns")
+                if show_insight_actions or delete_key:
+                    footer_wrap = (
+                        st.container(key=_unique_widget_key(f"msg-opts-{delete_key or msg_uid}", seen_keys))
+                        if hasattr(st, "container")
+                        else nullcontext()
+                    )
+                    with footer_wrap:
+                        if show_insight_actions:
+                            # One quiet "⋯" menu per reply instead of a row of large buttons.
+                            with st.popover("⋯", help="Copy, details, delete"):
+                                st.markdown("<div class='popover-action-title'>Copy reply</div>", unsafe_allow_html=True)
+                                _render_copy_popover_content(st, text)
+                                st.markdown("<div class='popover-action-title'>Details</div>", unsafe_allow_html=True)
+                                _render_response_details_content(st, message)
+                                if delete_key and st.button("Delete message", key=_unique_widget_key(f"delete-{delete_key}", seen_keys)):
+                                    state["delete_message_confirmation"] = delete_key
+                                    st.rerun()
+                        elif delete_key:
+                            if hasattr(st, "popover"):
+                                menu_ctx = st.popover("⋯", help="Message options")
+                            elif hasattr(st, "expander"):
+                                menu_ctx = st.expander("Message options", expanded=False)
+                            else:
+                                menu_ctx = nullcontext()
+                            with menu_ctx:
+                                if st.button("Delete message", key=_unique_widget_key(f"delete-{delete_key}", seen_keys)):
+                                    state["delete_message_confirmation"] = delete_key
+                                    st.rerun()

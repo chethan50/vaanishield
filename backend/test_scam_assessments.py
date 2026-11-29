@@ -62,7 +62,13 @@ class ScamAssessmentApiTests(unittest.TestCase):
 
     def test_demo_cookie_authenticates_assessment_route(self):
         main.app.dependency_overrides.pop(auth.get_authenticated_principal, None)
-        with patch.dict(os.environ, {"VAANISHIELD_DEMO_SESSION_SECRET": "phase2-test-secret-value-32-bytes-minimum"}):
+        with patch.dict(
+            os.environ,
+            {
+                "VAANISHIELD_DEMO_SESSION_SECRET": "phase2-test-secret-value-32-bytes-minimum",
+                "VAANISHIELD_ENABLE_DEMO_SESSION": "true",
+            },
+        ):
             login = self.client.post(
                 "/api/v1/auth/demo/session", json={"customer_key": "demo-arjun"}
             )

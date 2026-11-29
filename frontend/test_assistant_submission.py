@@ -3,6 +3,7 @@
 import base64
 import unittest
 import inspect
+from pathlib import Path
 from uuid import uuid4
 from unittest.mock import MagicMock
 
@@ -14,7 +15,7 @@ from frontend.pages.assistant import (
     _submit,
     render,
 )
-from frontend.session_state import reset_conversation_state
+from frontend.session_state import DEFAULTS, reset_conversation_state
 
 
 def response(*, speech=False):
@@ -93,7 +94,7 @@ class AssistantSubmissionTests(unittest.TestCase):
         )
         with self.assertRaises(APIError):
             _submit(self.api, self.st, self.state, text="Show me my last 5 transactions.")
-        self.st.spinner.assert_called_once()
+        self.st.spinner.assert_not_called()  # progress banner intentionally hidden
         self.assertFalse(self.state["assistant_submission_in_progress"])
         self.assertEqual(self.state["assistant_failed_turn"]["status"], "failed")
 
@@ -416,6 +417,57 @@ class AssistantSubmissionTests(unittest.TestCase):
         ])
         for entry in self.state["voice_diagnostics"]:
             self.assertEqual(set(entry.keys()) - {"stage", "event_id", "kind"}, set())
+
+    def test_voice_preference_event_updates_setting_without_opening_vaani_ai(self):
+        self.state["assistant_open"] = False
+        self.state["wake_word_auto_enabled"] = True
+        first_id = str(uuid4())
+
+        handled = _handle_voice_event(
+            self.api, self.st, self.state,
+            {"id": first_id, "kind": "preference", "enabled": False},
+        )
+        self.assertTrue(handled)
+        self.assertFalse(self.state["wake_word_auto_enabled"])
+        self.assertFalse(self.state["assistant_open"])
+        # Duplicate preference event id is ignored.
+        self.assertFalse(_handle_voice_event(
+            self.api, self.st, self.state,
+            {"id": first_id, "kind": "preference", "enabled": True},
+        ))
+        self.assertFalse(self.state["wake_word_auto_enabled"])
+
+    def test_wake_event_opens_vaani_ai_and_calls_backend_greeting(self):
+        self.state["assistant_open"] = False
+        self.state["assistant_dock_closed"] = True
+        self.api.send_assistant_turn.return_value = response(speech=True)
+        self.api.fetch_audio.return_value = (b"RIFF\x04\x00\x00\x00WAVEfmt ", "audio/wav")
+
+        handled = _handle_voice_event(
+            self.api, self.st, self.state,
+            {"id": str(uuid4()), "kind": "wake"},
+        )
+        self.assertTrue(handled)
+        self.assertTrue(self.state["assistant_open"])
+        self.assertFalse(self.state["assistant_dock_closed"])
+        self.api.send_assistant_turn.assert_called_once()
+
+    def test_automatic_wake_defaults_and_sidebar_preference_toggle(self):
+        self.assertTrue(DEFAULTS["wake_word_auto_enabled"])
+        self.assertEqual(DEFAULTS["wake_pref_epoch"], 0)
+        root = Path(__file__).parent
+        voice_js = (root / "components/voice_capture/voice.js").read_text(encoding="utf-8")
+        self.assertNotIn("Hands-free OFF", voice_js)
+        self.assertIn("Hey Vaani: Listening", voice_js)
+        self.assertIn("Microphone permission required", voice_js)
+        composer_py = (root / "components/voice_composer.py").read_text(encoding="utf-8")
+        self.assertIn("auto_listen_setting", composer_py)
+        self.assertIn("auto_listen_epoch", composer_py)
+        app_py = (root / "app.py").read_text(encoding="utf-8")
+        self.assertIn('Automatic "Hey Vaani" listening', app_py)
+        self.assertIn("on_wake_preference_change", app_py)
+        assistant_py = (root / "pages/assistant.py").read_text(encoding="utf-8")
+        self.assertIn("if (e.key === 'Enter' && !e.shiftKey)", assistant_py)
 
 
 if __name__ == "__main__":

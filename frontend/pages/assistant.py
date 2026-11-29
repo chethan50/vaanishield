@@ -18,7 +18,7 @@ from frontend.components.conversation import (
     render_messages,
 )
 from frontend.components.conversation_history import create_new_conversation
-from frontend.components.voice_composer import render_language_controls, render_compact_voice, decode_voice_event
+from frontend.components.voice_composer import render_language_controls, decode_voice_event
 from frontend.navigation import FEATURE_SUBFEATURES, request_navigation
 from frontend.session_state import (
     bind_pending_scam_assessment,
@@ -68,6 +68,17 @@ def assessment_reference_for_text(state, conversation_id, text):
         "खाता", "बैलेंस", "कार्ड", "लोन", "लेनदेन", "ಖಾತೆ", "ಬ್ಯಾಲೆನ್ಸ್", "ಕಾರ್ಡ್", "ಸಾಲ", "ವಹಿವಾಟು",
     )
     if any(term in normalized for term in banking_terms):
+        clear_pending_scam_assessment(state)
+        return None
+    new_scam_submission = bool(
+        ":" in (text or "")
+        or any(term in normalized for term in (
+            "analyze ", "analyse ", "assess ", "screen ", "check whether", "check if",
+            "is this a scam", "is this message", "is this sms", "is this lottery",
+            "congratulations", "lottery", "won ", "prize", "claim", "http://", "https://",
+        ))
+    )
+    if new_scam_submission:
         clear_pending_scam_assessment(state)
         return None
     if not any(term.casefold() in normalized for term in _SCAM_FOLLOW_UP_TERMS):
@@ -241,8 +252,22 @@ def _send_turn(api, state, payload):
 
 
 def _send_turn_with_spinner(api, st, state, payload):
-    with st.spinner("Vaani is preparing your response…"):
-        return _send_turn(api, state, payload)
+    # No "preparing your response" banner: the busy send button is the only
+    # progress cue while Vaani works (same for text and voice).
+    return _send_turn(api, state, payload)
+
+
+class _SilentStatus:
+    """Stand-in for st.status that renders nothing (voice turns stay quiet)."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def update(self, **_kwargs):
+        return None
 
 
 def _submit(api, st, state, *, text=None, audio=None, retry=False):
@@ -296,6 +321,8 @@ def _submit_once(api, st, state, *, text=None, audio=None, retry=False):
         and mode == "text"
         and not state.get("response_mode_explicit", False)
     ):
+        mode = "speech_and_text"
+    if state.get("active_voice_component_hands_free"):
         mode = "speech_and_text"
     response_language = state["response_language"]
     assessment_id = None
@@ -362,7 +389,7 @@ def _submit_once(api, st, state, *, text=None, audio=None, retry=False):
             "is_voice": True, "error": None, "status": "processing",
             "recovery_attempted": False, "needs_audio_upload": True,
         }
-        with st.status("Uploading voice audio…", expanded=False) as voice_status:
+        with _SilentStatus() as voice_status:
             state["voice_processing_stage"] = "upload"
             _record_voice_diagnostic(state, "upload_started", payload["client_turn_id"], "audio")
             try:
@@ -484,7 +511,9 @@ def _submit_once(api, st, state, *, text=None, audio=None, retry=False):
             # playback retrieval problem is optional and must not fail the turn.
             st.warning("Your text response is ready, but its audio could not be loaded.")
     event_id = state.pop("active_voice_component_event", None)
+    state.pop("active_voice_component_hands_free", None)
     if event_id:
+        audio_message["voice_event_id"] = event_id
         cached_audio = state["audio_cache"].get(audio_message["id"])
         state["voice_component_response"] = {
             "id": event_id,
@@ -495,6 +524,43 @@ def _submit_once(api, st, state, *, text=None, audio=None, retry=False):
             _record_voice_diagnostic(state, "response_playback_queued", event_id, "audio")
         state["autoplay_audio_id"] = None
     st.rerun()
+
+
+def _render_account_workflow_controls(st, api, state):
+    """Inline controls are bound to the latest owner-checked conversation result."""
+    latest = next((message for message in reversed(state.get("conversation_messages", [])) if message.get("role") == "assistant"), {})
+    if str(latest.get("conversation_id") or "") != str(state.get("conversation_id") or ""):
+        return
+    nav = latest.get("ui_navigation") or {}
+    ref = nav.get("application_ref")
+    if nav.get("target") != "account_services" or not ref:
+        return
+    try:
+        application = api.get_account_application(ref)
+    except APIError as exc:
+        _api_error(st, state, exc)
+        return
+    if application.get("status") not in {"DRAFT", "PENDING_CONFIRMATION"}:
+        return
+    progress = application.get("progress") or {}
+    st.caption(f"Application {ref} · {progress.get('percent', 0)}% complete · Saved draft; not submitted")
+    if not application.get("account_type"):
+        with st.container(key="account-type-choices", horizontal=True, gap="small"):
+            for code, label in (("SAVINGS", "Savings Account"), ("SALARY", "Salary Account"), ("CURRENT", "Current Account")):
+                if st.button(label, key=f"chat-account-type-{ref}-{code}", width="content"):
+                    try:
+                        _submit(api, st, state, text=label)
+                    except APIError as exc:
+                        _api_error(st, state, exc)
+                    except ValueError as exc:
+                        st.warning(str(exc))
+        return
+    from frontend.components.account_application_chat import render_application_review, render_kyc_upload
+    if (application.get("validation") or {}).get("missing_documents"):
+        render_kyc_upload(st, api, state, application=application, key_prefix="workflow")
+    elif (application.get("validation") or {}).get("is_valid"):
+        st.info("Your application draft is ready using the saved details and documents. Review it before submitting.")
+        render_application_review(st, api, state, ref, f"workflow-ready-{ref}")
 
 
 def _bind_account_review(state, payload):
@@ -512,12 +578,21 @@ def _handle_voice_event(api, st, state, event):
         if event_id in processed or event_id == state.get("voice_component_event_id"):
             _record_voice_diagnostic(state, "duplicate_event_rejected", event_id, event.get("kind"))
             return False
+        if event.get("kind") == "preference":
+            processed.add(event_id)
+            state["voice_component_event_id"] = event_id
+            state["wake_word_auto_enabled"] = bool(event.get("enabled", True))
+            return True
         if event.get("kind") not in {"wake", "audio"}:
             raise ValueError("Unknown voice event.")
         processed.add(event_id)
         _record_voice_diagnostic(state, "component_event_received", event_id, event["kind"])
         state["voice_component_event_id"] = event_id
+        _ensure_conversation(api, state)
+        state["assistant_open"] = True
+        state["assistant_dock_closed"] = False
         state["active_voice_component_event"] = event_id
+        state["active_voice_component_hands_free"] = bool(event.get("hands_free"))
         if event["kind"] == "wake":
             _submit(api, st, state, text="Hey Vaani")
         else:
@@ -525,6 +600,7 @@ def _handle_voice_event(api, st, state, event):
         return True
     except (APIError, ValueError) as exc:
         state.pop("active_voice_component_event", None)
+        state.pop("active_voice_component_hands_free", None)
         stage = state.pop("voice_processing_stage", None)
         code = (exc.payload or {}).get("error_code", "") if isinstance(exc, APIError) and isinstance(exc.payload, dict) else ""
         if stage == "upload":
@@ -612,10 +688,10 @@ def render(st, api, state, *, compact=False):
     state["account_review_for_turn"] = dict(binding) if isinstance(binding, dict) else None
     customer = state.get("customer") or {}
     if compact:
-        st.caption("Speak or type in Kannada, English, Hindi, or a code-mixed conversation.")
+        pass
     else:
         st.markdown("<div class='section-eyebrow'>VAANISHIELD · VOICE BANKING ASSISTANT</div>", unsafe_allow_html=True)
-        st.title("How can I help you today?")
+        st.title("Vaani AI Assistant")
         st.caption("Speak or type in Kannada, English, Hindi, or a code-mixed conversation.")
         left, right = st.columns([3, 1])
         with left:
@@ -665,6 +741,7 @@ def render(st, api, state, *, compact=False):
             except APIError:
                 st.caption("Application submission status is temporarily unavailable.")
         render_messages(st, state["conversation_messages"], state, api=api)
+        _render_account_workflow_controls(st, api, state)
         failed_turn = state.get("assistant_failed_turn")
         if failed_turn and state.get("assistant_retry_payload"):
             with st.container(border=True):
@@ -691,18 +768,20 @@ def render(st, api, state, *, compact=False):
             st.markdown(
                 """
                 <div class="chatgpt-welcome-container">
-                  <div class="chatgpt-welcome-avatar">🛡️</div>
+                  <div class="chatgpt-welcome-avatar">✦</div>
                   <h2 class="chatgpt-welcome-title">How can I help you today?</h2>
-                  <p class="chatgpt-welcome-subtitle">Your intelligent banking companion. Ask about accounts, transactions, loans, spending or security.</p>
+                  <p class="chatgpt-welcome-subtitle">I can get things done for you: apply for cards and loans, open deposits, pay bills, send money, analyse your spending and check live markets. I fill the forms; you just confirm.</p>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
             prompts = [
-                ("💳 Check my balance", "What is my account balance?"),
-                ("📊 Analyze spending", "Analyze my spending this month and show key categories"),
-                ("📄 View active loans", "Show my active loans and repayment progress"),
-                ("🛡️ Security alerts", "Are there any recent security alerts on my account?"),
+                ("💳 Get a new card", "I need a new debit card"),
+                ("💡 Savings plan", "Analyse my spending and give me savings recommendations"),
+                ("📈 Live IPOs today", "Which IPOs are open today?"),
+                ("🧾 Pay a bill", "I want to pay my electricity bill"),
+                ("🏦 Apply for a loan", "Check how much personal loan I can get and help me apply"),
+                ("💰 Open a fixed deposit", "Help me open a fixed deposit"),
             ]
             prompt_cols = st.columns(2)
             for idx, (label, full_prompt) in enumerate(prompts):
@@ -757,27 +836,33 @@ def render(st, api, state, *, compact=False):
                 render_application_review(st, api, state, chat_application["application_ref"], "kyc-upload")
         pending_attachments = state.get("pending_attachments") or []
         if pending_attachments:
-            st.markdown("<div class='composer-attachments-preview'>", unsafe_allow_html=True)
-            for idx, att in enumerate(pending_attachments):
-                att_col, del_col = st.columns([5, 1])
-                with att_col:
-                    ftype = str(att.get("file_type", "doc")).upper()
-                    icon = "🖼️" if ftype in {"JPG", "JPEG", "PNG", "WEBP", "IMAGE"} else "📄"
-                    fname = att.get("file_name", "Attachment")
-                    size_kb = max(1, att.get("file_size_bytes", 0) // 1024)
-                    thumb_html = ""
-                    if att.get("thumbnail_base64"):
-                        thumb_html = f"<img src='data:image/png;base64,{att['thumbnail_base64']}' class='composer-chip-thumb' /> "
-                    st.markdown(
-                        f"<div class='composer-attachment-chip'>{thumb_html}{icon} <b>{fname}</b> <span class='chip-tag'>{ftype}</span> <span class='chip-size'>{size_kb} KB</span></div>",
-                        unsafe_allow_html=True,
-                    )
-                with del_col:
-                    if st.button("✕", key=f"btn_remove_pending_{idx}", help="Remove attachment"):
-                        pending_attachments.pop(idx)
-                        state["pending_attachments"] = pending_attachments
-                        st.rerun()
-            st.markdown("</div>", unsafe_allow_html=True)
+            import html as _html
+            import re as _re
+            with st.container(key="composer-attachments-preview"):
+                for idx, att in enumerate(pending_attachments):
+                    att_col, del_col = st.columns([5, 1])
+                    with att_col:
+                        raw_ftype = str(att.get("file_type", "doc")).upper()
+                        icon = "🖼️" if raw_ftype in {"JPG", "JPEG", "PNG", "WEBP", "IMAGE"} else "📄"
+                        safe_ftype = _html.escape(raw_ftype)
+                        safe_fname = _html.escape(str(att.get("file_name", "Attachment")))
+                        size_kb = max(1, int(att.get("file_size_bytes", 0) or 0) // 1024)
+                        thumb_html = ""
+                        raw_thumb = str(att.get("thumbnail_base64") or "").strip()
+                        if raw_thumb:
+                            if _re.fullmatch(r"data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+", raw_thumb):
+                                thumb_html = f"<img src='{raw_thumb}' class='composer-chip-thumb' /> "
+                            elif _re.fullmatch(r"[A-Za-z0-9+/=]+", raw_thumb):
+                                thumb_html = f"<img src='data:image/png;base64,{raw_thumb}' class='composer-chip-thumb' /> "
+                        st.markdown(
+                            f"<div class='composer-attachment-chip'>{thumb_html}{icon} <b>{safe_fname}</b> <span class='chip-tag'>{safe_ftype}</span> <span class='chip-size'>{size_kb} KB</span></div>",
+                            unsafe_allow_html=True,
+                        )
+                    with del_col:
+                        if st.button("✕", key=f"btn_remove_pending_{idx}", help="Remove attachment"):
+                            pending_attachments.pop(idx)
+                            state["pending_attachments"] = pending_attachments
+                            st.rerun()
 
         with st.container(key="copilot-composer-pill"):
             c_plus, c_input, c_mic, c_send = st.columns([0.45, 3.0, 0.5, 0.45])
@@ -830,87 +915,99 @@ def render(st, api, state, *, compact=False):
 
             with c_input:
                 entered_text = st.text_area(
-                    "Message Vaani...",
+                    "Ask Vaani...",
                     key=input_key,
-                    placeholder="Message Vaani...",
+                    placeholder="Ask Vaani...",
                     label_visibility="collapsed",
                     height=38,
                     disabled=bool(state.get("assistant_submission_in_progress")),
                 )
 
             with c_mic:
-                voice_event = render_compact_voice(state)
+                st.markdown('<div id="vaani-manual-mic"></div>', unsafe_allow_html=True)
 
             with c_send:
                 send_clicked = st.button("➤", key="copilot_send_button", type="primary", help="Send message")
 
-        # Enter submits once; Shift+Enter retains the textarea's newline behavior.
+        # Enter submits once; Shift+Enter keeps a newline. The handler is installed
+        # in the parent page's own realm: listeners created inside this helper
+        # iframe die when Streamlit replaces the iframe on the next rerun.
         st.components.v1.html(
             """
             <script>
             (function() {
-                const parentDoc = window.parent.document;
+                const parentWin = window.parent;
+                const parentDoc = parentWin.document;
                 const renderToken = '__COMPOSER_RENDER_TOKEN__';
-                if (window.parent.__vaaniComposerRenderToken !== renderToken) {
-                    window.parent.__vaaniComposerRenderToken = renderToken;
-                    const previousButton = parentDoc.querySelector('.st-key-copilot_send_button button');
-                    const previousArea = parentDoc.querySelector('.st-key-copilot-composer-pill textarea');
-                    if (previousButton) {
-                        delete previousButton.dataset.submitting;
-                        previousButton.disabled = false;
-                    }
-                    if (previousArea) {
-                        delete previousArea.dataset.submitting;
-                        previousArea.disabled = false;
-                    }
-                }
-                function setupEnter() {
-                    const pill = parentDoc.querySelector('.st-key-copilot-composer-pill');
-                    if (!pill) return;
-                    const area = pill.querySelector('textarea');
-                    if (area && !area.dataset.enterBound) {
-                        area.dataset.enterBound = 'true';
-                        area.addEventListener('keydown', function(e) {
+                if (!parentWin.__vaaniComposerInstalled) {
+                    parentWin.__vaaniComposerInstalled = true;
+                    const code = `
+                    (function() {
+                        const doc = document;
+                        function parts() {
+                            const pill = doc.querySelector('.st-key-copilot-composer-pill');
+                            return {
+                                pill: pill,
+                                area: pill ? pill.querySelector('textarea') : null,
+                                btn: doc.querySelector('.st-key-copilot_send_button button'),
+                            };
+                        }
+                        function hasAttachment() { return !!doc.querySelector('.composer-attachment-chip'); }
+                        function setBusy(on) {
+                            const p = parts();
+                            if (p.pill) p.pill.classList.toggle('vs-busy', !!on);
+                            if (p.btn) {
+                                if (on) { p.btn.dataset.submitting = 'true'; }
+                                else { delete p.btn.dataset.submitting; p.btn.disabled = false; }
+                            }
+                            if (p.area) {
+                                if (on) { p.area.dataset.submitting = 'true'; }
+                                else { delete p.area.dataset.submitting; }
+                            }
+                        }
+                        window.__vaaniComposer = {
+                            lastToken: null,
+                            resetComposerLock: function() { setBusy(false); },
+                            onRender: function(token) {
+                                if (this.lastToken !== token) { this.lastToken = token; setBusy(false); }
+                            },
+                        };
+                        doc.addEventListener('keydown', function(e) {
+                            const p = parts();
+                            if (!p.area || e.target !== p.area || e.isComposing) return;
                             if (e.key === 'Enter' && e.shiftKey) return;
                             if (e.key === 'Enter' && !e.shiftKey) {
                                 e.preventDefault();
-                                if (!area.value.trim() || area.dataset.submitting === 'true') return;
-                                const sendBtn = parentDoc.querySelector('.st-key-copilot_send_button button');
-                                if (sendBtn && !sendBtn.disabled) {
-                                    sendBtn.click();
-                                }
+                                if ((!p.area.value.trim() && !hasAttachment()) || p.area.dataset.submitting === 'true') return;
+                                // Flush Streamlit's controlled text_area value before triggering submit.
+                                p.area.blur();
+                                setTimeout(function() {
+                                    const sendBtn = parts().btn;
+                                    if (sendBtn && !sendBtn.disabled && sendBtn.dataset.submitting !== 'true') sendBtn.click();
+                                }, 60);
                             }
-                        });
-                    }
-                    const sendBtn = parentDoc.querySelector('.st-key-copilot_send_button button');
-                    if (area && sendBtn && !sendBtn.dataset.submitBound) {
-                        sendBtn.dataset.submitBound = 'true';
-                        sendBtn.addEventListener('click', function(e) {
-                            if (sendBtn.dataset.submitting === 'true') {
-                                e.preventDefault();
-                                e.stopImmediatePropagation();
-                                return;
-                            }
-                            const hasAttachment = !!parentDoc.querySelector('.composer-attachment-chip');
-                            if (!area.value.trim() && !hasAttachment) return;
-                            sendBtn.dataset.submitting = 'true';
-                            area.dataset.submitting = 'true';
-                            area.disabled = true;
-                            setTimeout(function() { sendBtn.disabled = true; }, 0);
-                        });
-                    }
+                        }, true);
+                        doc.addEventListener('click', function(e) {
+                            const p = parts();
+                            if (!p.btn || !p.btn.contains(e.target)) return;
+                            if (p.btn.dataset.submitting === 'true') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+                            if (!p.area || (!p.area.value.trim() && !hasAttachment())) return;
+                            setTimeout(function() { setBusy(true); }, 0);
+                            // Safety unlock if a rerun is aborted without re-rendering the composer.
+                            setTimeout(function() { setBusy(false); }, 90000);
+                        }, true);
+                    })();`;
+                    const script = parentDoc.createElement('script');
+                    script.textContent = code;
+                    parentDoc.head.appendChild(script);
                 }
-                setupEnter();
-                setTimeout(setupEnter, 300);
-                new MutationObserver(setupEnter).observe(parentDoc.body, {childList: true, subtree: true});
+                if (parentWin.__vaaniComposer) parentWin.__vaaniComposer.onRender(renderToken);
             })();
             </script>
+
             """.replace("__COMPOSER_RENDER_TOKEN__", str(state.get("input_epoch", 0))),
             height=0,
         )
-
-        if isinstance(voice_event, dict):
-            _handle_voice_event(api, st, state, voice_event)
 
         if send_clicked:
             submitted_text = (entered_text or "").strip()

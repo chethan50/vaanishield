@@ -1,6 +1,7 @@
 
 import json
 import os
+import wave
 from pathlib import Path
 
 import requests
@@ -15,6 +16,16 @@ TIMBRE_URL = "https://api.vachana.ai/api/v1/tts/inference"
 TIMBRE_V25_URL = "https://api.vachana.ai/api/v1/tts/inference"
 
 AUDIO_DIR = Path(__file__).resolve().parent.parent / "data" / "audio"
+
+
+class PrismaTranscriptionError(RuntimeError):
+    """Content-free details for a specific Prisma failure stage."""
+
+    def __init__(self, stage, category, http_status=None):
+        super().__init__("Prisma transcription could not complete (" + category + ").")
+        self.stage = stage
+        self.category = category
+        self.http_status = http_status if type(http_status) is int else None
 
 
 def _get_headers(json_content=False):
@@ -43,7 +54,19 @@ def transcribe_audio(
     path = Path(audio_path)
 
     if not path.is_file():
-        raise FileNotFoundError(f"Audio file not found: {path}")
+        raise PrismaTranscriptionError("file_validation", "audio_unavailable")
+
+    # Upload validation checks the container signature, not WAV decodability.
+    # Validate the existing PCM recording without converting or replacing it.
+    if path.suffix.lower() == ".wav":
+        try:
+            with wave.open(str(path), "rb") as recording:
+                frames = recording.getnframes()
+                expected = frames * recording.getnchannels() * recording.getsampwidth()
+                if not frames or expected > path.stat().st_size or len(recording.readframes(frames)) != expected:
+                    raise ValueError("Empty or truncated WAV")
+        except (wave.Error, EOFError, OSError, ValueError):
+            raise PrismaTranscriptionError("file_validation", "invalid_audio") from None
 
     data = {
         "model": "prisma-v3.0",
@@ -74,16 +97,25 @@ def transcribe_audio(
 
     response.raise_for_status()
 
-    result = response.json()
+    try:
+        result = response.json()
+    except ValueError:
+        raise PrismaTranscriptionError("response_decode", "invalid_json", response.status_code) from None
 
-    if not isinstance(result, dict) or not result.get("success"):
-        # Avoid carrying a provider body or transcript in an exception string.
-        raise RuntimeError("Prisma transcription request was unsuccessful.")
+    if not isinstance(result, dict):
+        raise PrismaTranscriptionError("response_validation", "invalid_response", response.status_code)
+    if result.get("success") is not True:
+        error = result.get("error")
+        code = error.get("code") if isinstance(error, dict) else result.get("error_code")
+        category = {"INVALID_AUDIO": "invalid_audio", "NO_SPEECH": "empty_transcript",
+                    "UNAUTHORIZED": "credentials_rejected", "RATE_LIMITED": "rate_limited"}.get(
+                        code if isinstance(code, str) else None, "provider_unsuccessful")
+        raise PrismaTranscriptionError("response_validation", category, response.status_code)
 
     transcript = result.get("transcript")
 
-    if not transcript:
-        raise RuntimeError("Prisma returned an empty transcript.")
+    if not isinstance(transcript, str) or not transcript.strip():
+        raise PrismaTranscriptionError("response_validation", "empty_transcript", response.status_code)
 
     return {
         "transcript": transcript,

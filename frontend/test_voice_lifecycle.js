@@ -48,13 +48,13 @@ test('browser-default requires consent and works without local recognition APIs'
   assert.equal('processLocally' in h.c.recognition, false); assert.equal(h.c.recognition.lang, 'en-IN');
   assert.match(h.states.at(-1)[1], /browser-default/); h.c.stop();
 });
-test('browser-default wake and command submit audio once through existing bridge', async () => {
+test('browser-default wake with trailing words greets once before question capture', async () => {
   class SR { start() {} abort() {} }
   const h = harness({SR}); await h.c.enable('browser_default', true);
   h.c.captureWake(new Float32Array(4000).fill(0.1));
   const rec = h.c.recognition, result = {resultIndex:0, results:[[{transcript:'Hey Vaani, show my balance'}]]};
-  rec.onresult(result); rec.onresult(result); await new Promise(r => setTimeout(r, 300));
-  assert.equal(h.sent.length, 1); assert.equal(h.sent[0].kind, 'audio');
+  rec.onresult(result); rec.onresult(result); await new Promise(r => setTimeout(r, 600));
+  assert.equal(h.sent.length, 1); assert.equal(h.sent[0].kind, 'wake');
   assert.equal('text' in h.sent[0], false); h.c.stop();
 });
 test('local failure never falls back to browser-default recognition', async () => {
@@ -278,34 +278,34 @@ test('stopped and superseded responses cannot play; replay delivery is deduplica
   assert.equal(h.plays(),1); await h.c.response({id:'2',audio:'new'}); assert.equal(h.plays(),1);
   h.c.stop(); await p; assert.equal(h.c.state,'IDLE');
 });
-test('wake during TTS stops playback before starting a new capture', async () => {
-  const h = harness(); await h.c.enable(); h.c.send({kind:'audio'});
+test('recognition and microphone stay off during TTS and resume only after completion', async () => {
+  const h = harness(); await h.c.enable(); const rec = h.c.recognition;
+  h.c.send({kind:'audio'});
   const p = h.c.response({id:'1',audio:'tts'});
-  await new Promise(r => setTimeout(r, 0));
-  let called = false; h.c.record = async automatic => { assert.equal(automatic,true); called=true; };
-  h.c.recognition.onresult({resultIndex:0,results:[[{transcript:'Hey Vaani'}]]});
-  await new Promise(r => setTimeout(r, 600));
-  await p; assert.equal(called,true); assert.ok(h.stops() >= 2); h.c.stop();
+  assert.equal(rec.aborted, true); assert.equal(h.c.recognition, null);
+  assert.equal(h.c.stream, null); assert.equal(h.c.state, 'SPEAKING');
+  h.finishPlayback(); await p; await new Promise(r => setImmediate(r));
+  assert.equal(h.c.state, 'STANDBY'); assert.ok(h.c.recognition); h.c.stop();
 });
-test('same-phrase commands preserve buffered audio and never send recognized text', async () => {
+
+test('same-phrase wake variants greet once and never send recognized command text', async () => {
   for (const phrase of ['Hey Vaani, show my balance', 'HEY, VAANI! Show my balance', 'hey vani: show my balance']) {
     const h = harness(); await h.c.enable();
     h.c.captureWake(new Float32Array(4000).fill(0.1));
     const rec = h.c.recognition, event = {resultIndex:0,results:[[{transcript:phrase}]]};
     rec.onresult(event); rec.onresult(event);
-    await new Promise(r => setTimeout(r, 300));
-    assert.equal(h.sent.length, 1); assert.equal(h.sent[0].kind, 'audio');
-    assert.equal(Buffer.from(h.sent[0].audio, 'base64').subarray(0,4).toString(), 'RIFF');
+    await new Promise(r => setTimeout(r, 600));
+    assert.equal(h.sent.length, 1); assert.equal(h.sent[0].kind, 'wake');
     assert.equal('text' in h.sent[0], false); h.c.stop();
   }
 });
-test('command in a later recognition result uses buffered audio once', async () => {
+test('later recognition results cannot bypass or duplicate the greeting', async () => {
   const h = harness(); await h.c.enable(); h.c.captureWake(new Float32Array(4000).fill(0.1));
   const rec = h.c.recognition;
   rec.onresult({resultIndex:0,results:[[{transcript:'Hey Vaani'}]]});
   rec.onresult({resultIndex:1,results:[[{transcript:'Hey Vaani'}],[{transcript:'show my balance'}]]});
   await new Promise(r => setTimeout(r, 600));
-  assert.equal(h.sent.length, 1); assert.equal(h.sent[0].kind, 'audio'); h.c.stop();
+  assert.equal(h.sent.length, 1); assert.equal(h.sent[0].kind, 'wake'); h.c.stop();
 });
 test('wake microphone denial and recognition initialization failure are actionable', async () => {
   const denied = harness({getUserMedia:async () => { throw Object.assign(new Error(), {name:'NotAllowedError'}); }});
@@ -353,17 +353,19 @@ test('push-to-talk answer returns to standby; a new manual recording still works
   await h.c.record(); h.c.capture(new Float32Array(4000).fill(0.1)); h.c.finish();
   assert.equal(h.sent.length,2); assert.notEqual(h.sent[0].id,h.sent[1].id); h.c.stop();
 });
-test('playback ending during microphone startup creates only one wake recognizer', async () => {
+test('response completion starts only one wake recognizer while microphone permission is pending', async () => {
   let starts = 0, resolveMic;
   class SR { static available=async () => 'available'; start(){ starts++; } abort(){} }
   SR.prototype.processLocally = false;
   const h = harness({SR}); await h.c.enable(); h.c.interrupt();
   h.env.getUserMedia = () => new Promise(resolve => { resolveMic = resolve; });
   h.c.send({kind:'audio'}); const p=h.c.response({id:'1',audio:'tts'});
+  assert.equal(resolveMic, undefined);
   h.finishPlayback(); await p;
   resolveMic({getTracks:() => [{stop(){}}]}); await new Promise(r => setImmediate(r));
   assert.equal(starts,2); assert.ok(h.c.recognition); assert.equal(h.c.state,'STANDBY'); h.c.stop();
 });
+
 test('interim and final results use en-IN and never emit duplicate wake or command events', async () => {
   const h = harness(); await h.c.enable('browser_default', true);
   const rec = h.c.recognition;
@@ -433,4 +435,206 @@ test('privacy-safe diagnostics distinguish duplicate callback from two separate 
     assert.equal('audio' in entry, false);
   }
   h.c.stop();
+});
+
+test('external automatic wake-word starts on load when permitted, survives rerenders and panel close, isolates customer prefs, and cleans up on logout', async () => {
+  let starts = 0, stoppedTracks = 0, observer;
+  const listeners = {}, storage = new Map(), handlers = {}, sentMessages = [];
+  const element = () => ({dataset:{}, isConnected:false, hidden:false, setAttribute(){},
+    append(...items){for (const item of items) item.isConnected = true;}, remove(){this.isConnected = false;}});
+  const externalHost = element(), micHost = element(), elements = [];
+  const doc = {hidden:false, body:{}, createElement(){const el=element(); elements.push(el); return el;},
+    querySelector(s){return s === '.st-key-hands-free-control' ? externalHost : s === '#vaani-manual-mic' ? micHost : null;},
+    querySelectorAll(){return [];}, addEventListener(n,fn){(listeners[n] ||= new Set()).add(fn);},
+    removeEventListener(n,fn){listeners[n].delete(fn);}};
+  class SR { start(){starts++;} abort(){} }
+  const perm = {state:'granted', onchange:null};
+  const parent = {document:doc, SpeechRecognition:SR, AudioContext:harness().env.AudioContext,
+    localStorage:{getItem:k => storage.get(k), setItem:(k,v) => storage.set(k,v)},
+    postMessage(msg){sentMessages.push(msg);}};
+  const frame = {isConnected:true};
+  const sandbox = {window:{parent, frameElement:frame, addEventListener(n,fn){handlers[n]=fn;}},
+    document:{getElementById:element}, navigator:{permissions:{query:async () => perm},
+      mediaDevices:{getUserMedia:async () => ({getTracks:() => [{stop(){stoppedTracks++;}}]})}},
+    MutationObserver:class {constructor(fn){observer=fn;} observe(){} disconnect(){}},
+    crypto:{randomUUID:() => 'one'}, setTimeout, clearTimeout, Audio:class {}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('./components/voice_capture/voice.js'), 'utf8'), sandbox);
+  const args = {external:true, scope:'auth-one', preference_key:'customer-one', recognition_mode:'browser_default',
+    browser_consent:true, hands_free_allowed:true, auto_listen_setting:true, auto_listen_epoch:0, close_epoch:0, conversation_id:''};
+  const render = () => handlers.message({source:parent, data:{type:'streamlit:render', args:{...args}}});
+  render(); await new Promise(r => setImmediate(r));
+  // Legacy "Hands-free OFF" button is gone; listening starts automatically without opening Vaani AI.
+  assert.equal(elements.some(el => el.textContent === 'Hands-free OFF'), false);
+  const statusLabel = elements.find(el => el.className === 'vaani-voice-label');
+  const prefSwitch = elements.find(el => el.className === 'vaani-voice-pref');
+  const manager = parent.__vaaniVoiceManager;
+  assert.equal(starts, 1); assert.equal(manager.enabled, true); assert.equal(manager.state, 'STANDBY');
+  assert.equal(statusLabel.textContent, 'Hey Vaani: Listening');
+  assert.equal(prefSwitch.hidden, false); assert.equal(prefSwitch.textContent, 'Pause');
+  // Rerenders never start duplicate recognizers.
+  render(); render(); await new Promise(r => setImmediate(r)); assert.equal(starts, 1);
+  // Active TTS playback suspends wake recognition and stream cleanly, then resumes standby.
+  const nativeAudio = {tagName:'AUDIO', closest:() => true};
+  for (const fn of listeners.play) fn({target:nativeAudio});
+  assert.equal(manager.recognition, null); assert.equal(manager.stream, null);
+  for (const fn of listeners.ended) fn({target:nativeAudio});
+  await new Promise(r => setImmediate(r)); assert.equal(manager.state, 'STANDBY');
+  await manager.record(); assert.equal(manager.recognition, null); assert.equal(manager.state, 'RECORDING');
+  // Panel close rerender keeps standby alive.
+  args.close_epoch++; render(); await new Promise(r => setImmediate(r));
+  assert.equal(manager.state, 'STANDBY'); assert.equal(manager.enabled, true);
+  // Pausing saves per-customer opt-out and notifies Streamlit without opening Vaani AI.
+  prefSwitch.onclick(); assert.equal(manager.enabled, false); assert.equal(manager.stream, null);
+  assert.equal(manager.state, 'PAUSED'); assert.equal(statusLabel.textContent, 'Paused');
+  assert.equal(prefSwitch.textContent, 'Enable Hey Vaani');
+  assert.equal(storage.get('vaani-hands-free:customer-one'), 'false');
+  const prefEvent = sentMessages.filter(m => m.type === 'streamlit:setComponentValue').at(-1);
+  assert.equal(prefEvent.value.kind, 'preference');
+  assert.equal(prefEvent.value.enabled, false);
+  // A reloaded session for the same opted-out customer respects their disabled preference.
+  args.scope = 'auth-two'; render(); await new Promise(r => setImmediate(r));
+  assert.equal(manager.enabled, false); assert.equal(manager.state, 'PAUSED');
+  // Re-enabling starts wake listening and saves opt-in.
+  prefSwitch.onclick(); await new Promise(r => setImmediate(r));
+  assert.equal(manager.enabled, true); assert.equal(manager.state, 'STANDBY');
+  assert.equal(storage.get('vaani-hands-free:customer-one'), 'true');
+  // Pause customer-one again, then verify customer-two never inherits customer-one's opt-out.
+  prefSwitch.onclick(); assert.equal(manager.enabled, false);
+  args.scope = 'auth-three'; args.preference_key = 'customer-two'; render();
+  await new Promise(r => setImmediate(r));
+  assert.equal(manager.enabled, true); assert.equal(manager.state, 'STANDBY');
+  assert.equal(statusLabel.textContent, 'Hey Vaani: Listening');
+  frame.isConnected = false; observer(); assert.equal(parent.__vaaniVoiceManager, undefined);
+  assert.ok(stoppedTracks >= 3); assert.equal(listeners.click.size, 0);
+  assert.equal(listeners.visibilitychange.size, 0); assert.equal(listeners.pointerdown.size, 0);
+});
+
+test('two complete wake cycles greet and capture once each, with standby between answers', async () => {
+  const h=harness(); await h.c.enable('browser_default',true);
+  for (let cycle=0;cycle<2;cycle++) {
+    const rec=h.c.recognition, event={resultIndex:0,results:[[{transcript:'Hey Vaani'}]]};
+    rec.onresult(event); rec.onresult(event); await new Promise(r=>setTimeout(r,600));
+    const greeting=h.sent.at(-1); assert.equal(greeting.kind,'wake');
+    const p=h.c.response({id:greeting.id,audio:'greeting'});
+    assert.equal(h.c.recognition,null); h.finishPlayback(); await p; await new Promise(r=>setImmediate(r));
+    assert.equal(h.c.state,'RECORDING'); assert.equal(h.c.recognition,null);
+    h.c.capture(new Float32Array(4000).fill(0.1)); h.c.capture(new Float32Array(18000)); h.c.finish();
+    const question=h.sent.at(-1); assert.equal(question.kind,'audio'); assert.equal(question.hands_free,true);
+    const answer=h.c.response({id:question.id,audio:'answer'}); h.finishPlayback(); await answer;
+    await new Promise(r=>setImmediate(r)); assert.equal(h.c.state,'STANDBY');
+    assert.equal(h.sent.length,(cycle+1)*2);
+  }
+  h.c.stop();
+});
+
+test('external wake-word handles prompt permission, perm.onchange, tab visibility pause/resume, and sidebar preference epoch', async () => {
+  let starts = 0, stoppedTracks = 0, observer;
+  const listeners = {}, storage = new Map(), handlers = {};
+  const element = () => ({dataset:{}, isConnected:false, hidden:false, setAttribute(){},
+    append(...items){for (const item of items) item.isConnected = true;}, remove(){this.isConnected = false;}});
+  const wakeHost = element(), micHost = element(), elements = [];
+  const doc = {hidden:false, body:{}, createElement(){const el=element(); elements.push(el); return el;},
+    querySelector(s){return s === '.st-key-vaani-wake-host' ? wakeHost : s === '#vaani-manual-mic' ? micHost : null;},
+    querySelectorAll(){return [];}, addEventListener(n,fn){(listeners[n] ||= new Set()).add(fn);},
+    removeEventListener(n,fn){listeners[n].delete(fn);}};
+  class SR { start(){starts++;} abort(){} }
+  const perm = {state:'prompt', onchange:null};
+  const parent = {document:doc, SpeechRecognition:SR, AudioContext:harness().env.AudioContext,
+    localStorage:{getItem:k => storage.get(k), setItem:(k,v) => storage.set(k,v)}, postMessage(){}};
+  const frame = {isConnected:true};
+  const sandbox = {window:{parent, frameElement:frame, addEventListener(n,fn){handlers[n]=fn;}},
+    document:{getElementById:element}, navigator:{permissions:{query:async () => perm},
+      mediaDevices:{getUserMedia:async () => ({getTracks:() => [{stop(){stoppedTracks++;}}]})}},
+    MutationObserver:class {constructor(fn){observer=fn;} observe(){} disconnect(){}},
+    crypto:{randomUUID:() => 'two'}, setTimeout, clearTimeout, Audio:class {}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('./components/voice_capture/voice.js'), 'utf8'), sandbox);
+  const args = {external:true, scope:'auth-prompt', preference_key:'customer-prompt', recognition_mode:'browser_default',
+    browser_consent:true, hands_free_allowed:true, auto_listen_setting:true, auto_listen_epoch:0, close_epoch:0, conversation_id:''};
+  const render = () => handlers.message({source:parent, data:{type:'streamlit:render', args:{...args}}});
+  render(); await new Promise(r => setImmediate(r));
+  const statusLabel = elements.find(el => el.className === 'vaani-voice-label');
+  const allowMic = elements.find(el => el.textContent === 'Allow microphone');
+  const manager = parent.__vaaniVoiceManager;
+  // Never claim mic is active when permission is prompt; offer Allow microphone CTA instead.
+  assert.equal(starts, 0); assert.equal(manager.enabled, false);
+  assert.equal(manager.state, 'PERMISSION_REQUIRED');
+  assert.equal(statusLabel.textContent, 'Microphone permission required');
+  assert.equal(allowMic.hidden, false);
+  // Once browser permission flips to granted, wake listening starts automatically without reload.
+  perm.state = 'granted'; perm.onchange(); await new Promise(r => setImmediate(r));
+  assert.equal(starts, 1); assert.equal(manager.enabled, true); assert.equal(manager.state, 'STANDBY');
+  assert.equal(statusLabel.textContent, 'Hey Vaani: Listening'); assert.equal(allowMic.hidden, true);
+  // Hiding the tab stops recognition & mic and shows Paused; returning auto-resumes Standby.
+  doc.hidden = true;
+  for (const fn of listeners.visibilitychange) fn();
+  assert.equal(manager.state, 'PAUSED'); assert.equal(statusLabel.textContent, 'Paused');
+  assert.equal(manager.stream, null); assert.ok(stoppedTracks >= 1);
+  doc.hidden = false;
+  for (const fn of listeners.visibilitychange) fn();
+  await new Promise(r => setImmediate(r));
+  assert.equal(starts, 2); assert.equal(manager.state, 'STANDBY');
+  assert.equal(statusLabel.textContent, 'Hey Vaani: Listening');
+  // Sidebar toggle updates sync via auto_listen_epoch.
+  args.auto_listen_setting = false; args.auto_listen_epoch = 1; render();
+  assert.equal(manager.enabled, false); assert.equal(manager.state, 'PAUSED');
+  args.auto_listen_setting = true; args.auto_listen_epoch = 2; render();
+  await new Promise(r => setImmediate(r));
+  assert.equal(starts, 3); assert.equal(manager.enabled, true); assert.equal(manager.state, 'STANDBY');
+  frame.isConnected = false; observer();
+});
+
+test('autoplay NotAllowedError during wake greeting continues to command recording and exposes Play audio replay', async () => {
+  let starts = 0, observer, lastAudio = null, allowPlay = false;
+  const listeners = {}, storage = new Map(), handlers = {}, sentMessages = [];
+  const element = () => ({dataset:{}, isConnected:false, hidden:false, setAttribute(){},
+    append(...items){for (const item of items) item.isConnected = true;}, remove(){this.isConnected = false;}});
+  const wakeHost = element(), micHost = element(), elements = [];
+  const doc = {hidden:false, body:{}, createElement(){const el=element(); elements.push(el); return el;},
+    querySelector(s){return s === '.st-key-vaani-wake-host' ? wakeHost : s === '#vaani-manual-mic' ? micHost : null;},
+    querySelectorAll(){return [];}, addEventListener(n,fn){(listeners[n] ||= new Set()).add(fn);},
+    removeEventListener(n,fn){listeners[n].delete(fn);}};
+  class SR { start(){starts++;} abort(){} }
+  class MockAudio {
+    constructor(src){ this.src = src; this.preload = 'auto'; lastAudio = this; }
+    async play(){
+      if (!allowPlay) { const err = new Error('play() blocked without gesture'); err.name = 'NotAllowedError'; throw err; }
+    }
+    pause(){}
+  }
+  const perm = {state:'granted', onchange:null};
+  let seq = 0;
+  const parent = {document:doc, SpeechRecognition:SR, AudioContext:harness().env.AudioContext,
+    localStorage:{getItem:k => storage.get(k), setItem:(k,v) => storage.set(k,v)},
+    postMessage(msg){sentMessages.push(msg);}};
+  const frame = {isConnected:true};
+  const sandbox = {window:{parent, frameElement:frame, addEventListener(n,fn){handlers[n]=fn;}},
+    document:{getElementById:element}, navigator:{permissions:{query:async () => perm},
+      mediaDevices:{getUserMedia:async () => ({getTracks:() => [{stop(){}}]})}},
+    MutationObserver:class {constructor(fn){observer=fn;} observe(){} disconnect(){}},
+    crypto:{randomUUID:() => 'wake-' + (++seq)}, setTimeout, clearTimeout, Audio:MockAudio};
+  vm.runInNewContext(fs.readFileSync(require.resolve('./components/voice_capture/voice.js'), 'utf8'), sandbox);
+  const args = {external:true, scope:'auth-autoplay', preference_key:'customer-autoplay', recognition_mode:'browser_default',
+    browser_consent:true, hands_free_allowed:true, auto_listen_setting:true, auto_listen_epoch:0, close_epoch:0, conversation_id:''};
+  const render = (extra = {}) => handlers.message({source:parent, data:{type:'streamlit:render', args:{...args, ...extra}}});
+  render(); await new Promise(r => setImmediate(r));
+  const manager = parent.__vaaniVoiceManager;
+  const playBlocked = elements.find(el => el.textContent === 'Play audio');
+  assert.equal(starts, 1); assert.equal(playBlocked.hidden, true);
+  // Say "Hey Vaani" on freshly loaded page where autoplay throws NotAllowedError.
+  manager.recognition.onresult({resultIndex:0, results:[[{transcript:'Hey Vaani'}]]});
+  await new Promise(r => setTimeout(r, 600));
+  const wakeVal = sentMessages.filter(m => m.type === 'streamlit:setComponentValue' && m.value.kind === 'wake').at(-1).value;
+  render({response:{id:wakeVal.id, audio:'ZmFrZQ==', media_type:'audio/wav'}});
+  await new Promise(r => setImmediate(r));
+  // Even when greeting playback is blocked, Play audio appears and command capture STILL starts!
+  assert.equal(playBlocked.hidden, false);
+  assert.equal(manager.state, 'RECORDING');
+  // Clicking Play audio replays the blocked audio and returns to wake listening on completion.
+  allowPlay = true; playBlocked.onclick();
+  await new Promise(r => setImmediate(r));
+  assert.equal(playBlocked.hidden, true);
+  lastAudio.onended();
+  await new Promise(r => setImmediate(r));
+  assert.equal(manager.state, 'STANDBY');
+  frame.isConnected = false; observer();
 });

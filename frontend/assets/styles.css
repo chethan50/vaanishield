@@ -845,6 +845,20 @@ p, span, label, div {
 .chat-tx-badge.status-success {
   background: var(--status-success-bg);
   color: var(--status-success-text);
+  border: 1px solid var(--status-success-border);
+}
+.chat-tx-badge.status-failed,
+.chat-tx-badge.status-declined,
+.chat-tx-badge.status-error {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border: 1px solid var(--status-error-border);
+}
+.chat-tx-badge.status-pending,
+.chat-tx-badge.status-processing {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border: 1px solid var(--status-warning-border);
 }
 
 /* Guard against table overflow in assistant */
@@ -1089,8 +1103,8 @@ p, span, label, div {
   right: 1.5rem !important;
   bottom: 1.5rem !important;
   width: var(--copilot-dock-w, clamp(460px, 33vw, 560px)) !important;
-  height: clamp(600px, 82vh, 88vh) !important;
-  max-height: calc(100vh - 3rem) !important;
+  height: clamp(420px, 82dvh, 88dvh) !important;
+  max-height: calc(100dvh - 3rem) !important;
   max-width: calc(100vw - 3rem) !important;
   min-height: 0 !important;
   border: 1px solid #E5E7EB !important;
@@ -2552,17 +2566,41 @@ li[data-baseweb="menu-item"][aria-selected="true"] {
 
 /* Inner panel vertical layout: Ensures header and composer are pinned, and messages scroll independently */
 .st-key-floating-assistant-panel,
-.st-key-floating-assistant-dock,
-.st-key-floating-assistant-panel > div[data-testid="stVerticalBlockBorderWrapper"],
-.st-key-floating-assistant-panel > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"],
-.st-key-floating-assistant-dock > div[data-testid="stVerticalBlockBorderWrapper"],
-.st-key-floating-assistant-dock > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] {
+.st-key-floating-assistant-dock {
   display: flex !important;
   flex-direction: column !important;
   flex-wrap: nowrap !important;
   min-height: 0 !important;
   overflow: hidden !important;
   gap: 0 !important;
+}
+
+.st-key-floating-assistant-panel > div[data-testid="stVerticalBlockBorderWrapper"],
+.st-key-floating-assistant-panel > div[data-testid="stVerticalBlockBorderWrapper"] > div,
+.st-key-floating-assistant-panel > div[data-testid="stVerticalBlockBorderWrapper"] > div > div[data-testid="stVerticalBlock"],
+.st-key-floating-assistant-panel > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"],
+.st-key-floating-assistant-panel > div[data-testid="stVerticalBlock"],
+.st-key-floating-assistant-dock > div[data-testid="stVerticalBlockBorderWrapper"],
+.st-key-floating-assistant-dock > div[data-testid="stVerticalBlockBorderWrapper"] > div,
+.st-key-floating-assistant-dock > div[data-testid="stVerticalBlockBorderWrapper"] > div > div[data-testid="stVerticalBlock"],
+.st-key-floating-assistant-dock > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"],
+.st-key-floating-assistant-dock > div[data-testid="stVerticalBlock"] {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  flex: 1 1 0% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  gap: 0 !important;
+}
+
+/* Non-scrolling sibling blocks inside the dock/panel must never shrink or get pushed out */
+.st-key-floating-assistant-panel div[data-testid="stVerticalBlock"]:has(> div[data-testid="stLayoutWrapper"] > .st-key-copilot-chat-scroll-area) > div:not(:has(.st-key-copilot-chat-scroll-area)),
+.st-key-floating-assistant-dock div[data-testid="stVerticalBlock"]:has(> div[data-testid="stLayoutWrapper"] > .st-key-copilot-chat-scroll-area) > div:not(:has(.st-key-copilot-chat-scroll-area)) {
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
 }
 
 /* Header & its Streamlit Layout Wrapper: Pinned at top */
@@ -2611,15 +2649,15 @@ li[data-baseweb="menu-item"][aria-selected="true"] {
   background: #F8FAFC !important;
 }
 
-/* Layout Wrapper around Conversation History: Must flex-grow and constrain height with min-height: 0 */
+/* Layout Wrapper around Conversation History: Must flex-grow and constrain height with min-height: 0 (never height: 100%, which pushes the sticky composer out of view) */
 .st-key-floating-assistant-panel > div[data-testid="stLayoutWrapper"]:has(> .st-key-copilot-chat-scroll-area),
 .st-key-floating-assistant-panel div[data-testid="stLayoutWrapper"]:has(> .st-key-copilot-chat-scroll-area),
 .st-key-floating-assistant-dock > div[data-testid="stLayoutWrapper"]:has(> .st-key-copilot-chat-scroll-area),
-.st-key-floating-assistant-dock div[data-testid="stLayoutWrapper"]:has(> .st-key-copilot-chat-scroll-area) {
+.st-key-floating-assistant-dock div[data-testid="stLayoutWrapper"]:has(> .st-key-copilot-chat-scroll-area),
+.st-key-floating-assistant-panel div[data-testid="stVerticalBlock"]:has(> div[data-testid="stLayoutWrapper"] > .st-key-copilot-chat-scroll-area),
+.st-key-floating-assistant-dock div[data-testid="stVerticalBlock"]:has(> div[data-testid="stLayoutWrapper"] > .st-key-copilot-chat-scroll-area) {
   flex: 1 1 0% !important;
   min-height: 0 !important;
-  max-height: 100% !important;
-  height: 100% !important;
   width: 100% !important;
   display: flex !important;
   flex-direction: column !important;
@@ -2627,13 +2665,9 @@ li[data-baseweb="menu-item"][aria-selected="true"] {
 }
 
 /* Independent Scrollable Chat Area */
-.st-key-copilot-chat-scroll-area,
-.st-key-copilot-chat-scroll-area > div[data-testid="stVerticalBlockBorderWrapper"],
-.st-key-copilot-chat-scroll-area > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] {
+.st-key-copilot-chat-scroll-area {
   flex: 1 1 0% !important;
   min-height: 0 !important;
-  max-height: 100% !important;
-  height: 100% !important;
   width: 100% !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
@@ -2644,6 +2678,15 @@ li[data-baseweb="menu-item"][aria-selected="true"] {
   display: flex !important;
   flex-direction: column !important;
   flex-wrap: nowrap !important;
+}
+
+/* The outer conversation area owns scrolling; inner wrappers grow naturally. */
+.st-key-copilot-chat-scroll-area > div[data-testid="stVerticalBlockBorderWrapper"],
+.st-key-copilot-chat-scroll-area > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  padding: 0 !important;
 }
 
 /* Prevent child message containers inside scroll area from shrinking or collapsing */
@@ -2690,7 +2733,7 @@ li[data-baseweb="menu-item"][aria-selected="true"] {
 
 .st-key-copilot-sticky-composer {
   flex: 0 0 auto !important;
-  position: relative !important;
+  position: sticky !important;
   bottom: 0 !important;
   z-index: 50 !important;
   background: #FFFFFF !important;
@@ -3320,7 +3363,7 @@ div[data-testid="stPopoverBody"] .stButton > button {
   }
   .st-key-floating-assistant-dock { display:none !important; }
   .st-key-assistant-responsive-open .st-key-floating-assistant-dock {
-    display:flex !important; inset:1rem !important; width:auto !important; height:auto !important; max-width:none !important;
+    display:flex !important; inset:1rem !important; width:auto !important; height:calc(100dvh - 2rem) !important; max-height:calc(100dvh - 2rem) !important; min-height:0 !important; max-width:none !important;
   }
   .st-key-assistant-responsive-closed .st-key-floating-assistant-dock { display:none !important; }
 }
@@ -3336,6 +3379,48 @@ div[data-testid="stPopoverBody"] .stButton > button {
   :is(.st-key-banking-workspace-copilot-open,.st-key-banking-workspace-copilot-closed) div[data-testid="column"] { min-width:min(100%, 220px) !important; }
 }
 
+/* Account choices use native wrapping controls and explicit descendant contrast.
+   The dock's white paragraph/span rule must not recolor these button labels. */
+.st-key-account-type-choices [data-testid="stHorizontalBlock"] {
+  flex-wrap: wrap !important;
+  gap: .5rem !important;
+}
+.st-key-account-type-choices button,
+.st-key-floating-assistant-dock .st-key-account-type-choices button,
+.st-key-floating-assistant-dock .st-key-account-type-choices button * {
+  color: #35205E !important;
+  background: #FFFFFF !important;
+  opacity: 1 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+.st-key-account-type-choices button {
+  min-height: 44px !important;
+  border: 1px solid #D7C9FA !important;
+  border-radius: 10px !important;
+  padding: .5rem .75rem !important;
+  box-shadow: none !important;
+}
+.st-key-account-type-choices button:hover,
+.st-key-floating-assistant-dock .st-key-account-type-choices button:hover * {
+  background: #F2ECFF !important;
+}
+.st-key-account-type-choices button:focus-visible {
+  outline: 3px solid #BBA3F5 !important;
+  outline-offset: 2px;
+}
+.st-key-copilot-chat-scroll-area p,
+.st-key-copilot-chat-scroll-area li {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.55;
+}
+.st-key-copilot-chat-scroll-area [data-testid="stChatMessage"] {
+  max-width: 100%;
+  margin-bottom: .5rem;
+}
+.st-key-application-readiness button { min-height: 42px; }
+
 /* Vaani AI readability and the native one-click recorder */
 .st-key-floating-assistant-dock,
 .st-key-floating-assistant-dock p,
@@ -3345,6 +3430,24 @@ div[data-testid="stPopoverBody"] .stButton > button {
 .st-key-floating-assistant-dock [data-testid="stCaptionContainer"],
 .st-key-floating-assistant-dock [data-testid="stCaptionContainer"] * {
   color:#FFFFFF !important; opacity:1 !important;
+}
+/* Native card workflow buttons need descendant colors inside the white-text dock. */
+.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button:not([kind="primary"]),
+.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button:not([kind="primary"]) *,
+.st-key-floating-assistant-dock [class*="st-key-chat-replacement-offer-"] button,
+.st-key-floating-assistant-dock [class*="st-key-chat-replacement-offer-"] button * {
+  color:#35205E !important;
+}
+.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button:not([kind="primary"]),
+.st-key-floating-assistant-dock [class*="st-key-chat-replacement-offer-"] button {
+  background:#FFFFFF !important;
+  min-height:44px;
+  white-space:normal;
+}
+.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button[kind="primary"],
+.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button[kind="primary"] * {
+  color:#FFFFFF !important;
+  background:#553092 !important;
 }
 .st-key-floating-assistant-dock .chatgpt-welcome-title { color:#FFFFFF !important; }
 .st-key-floating-assistant-dock .chatgpt-welcome-subtitle {
@@ -3456,14 +3559,28 @@ div[data-baseweb="popover"] [role="option"][aria-selected="true"] {
   color:#4C3583 !important; fill:#4C3583 !important;
 }
 .st-key-floating-assistant-dock [data-testid="stSelectbox"] [data-baseweb="select"] *,
-.st-key-floating-assistant-dock [data-testid="stSelectbox"] [data-testid="stMarkdownContainer"],
-.st-key-floating-assistant-dock [data-testid="stSelectbox"] [data-testid="stMarkdownContainer"] * {
+.st-key-floating-assistant-dock [data-testid="stSelectbox"] [data-baseweb="select"] [data-testid="stMarkdownContainer"],
+.st-key-floating-assistant-dock [data-testid="stSelectbox"] [data-baseweb="select"] [data-testid="stMarkdownContainer"] * {
   color:#29194A !important; opacity:1 !important; font-size:.9rem !important; font-weight:700 !important;
 }
 .st-key-floating-assistant-dock [data-testid="stSelectbox"] [data-baseweb="select"] svg {
   color:#4C3583 !important; fill:#4C3583 !important; opacity:1 !important;
 }
-.st-key-floating-assistant-dock [data-testid="stSelectbox"] label { color:#FFFFFF !important; font-weight:700 !important; }
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stSelectbox"] label,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stSelectbox"] [data-testid="stWidgetLabel"],
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] p,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] span,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"],
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"] * {
+  color:#EDE9FE !important;
+  opacity:1 !important;
+  font-size:0.72rem !important;
+  font-weight:700 !important;
+  text-transform:uppercase !important;
+  letter-spacing:0.05em !important;
+  margin-bottom:0.28rem !important;
+  line-height:1.25 !important;
+}
 div[data-baseweb="popover"] [role="option"],
 div[data-baseweb="popover"] [role="option"] * {
   color:#29194A !important; background:#FFFFFF !important; font-size:.9rem !important; font-weight:600 !important;
@@ -3505,8 +3622,8 @@ body [role="listbox"] [role="option"][aria-selected="true"] * {
 .st-key-copilot-composer-pill div[data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; }
 .st-key-copilot-composer-pill [data-testid="stElementContainer"],
 .st-key-copilot-composer-pill [data-testid="stTextArea"] { width:100% !important; min-width:0 !important; min-height:0 !important; margin:0 !important; padding:0 !important; }
-.st-key-copilot-composer-pill .st-key-copilot_text_input_0,
-.st-key-copilot-composer-pill .st-key-copilot_text_input_0 [data-testid="stTextArea"] {
+.st-key-copilot-composer-pill [class*="st-key-copilot_text_input_"],
+.st-key-copilot-composer-pill [class*="st-key-copilot_text_input_"] [data-testid="stTextArea"] {
   height:42px !important; max-height:42px !important; overflow:hidden !important;
 }
 .st-key-copilot-composer-pill [data-testid="stTextArea"] label { display:none !important; }
@@ -3556,7 +3673,7 @@ body [role="listbox"] [role="option"][aria-selected="true"] * {
 }
 @media (max-width:768px) {
   .st-key-copilot-composer-pill [data-testid="stHorizontalBlock"] {
-    grid-template-columns:34px minmax(0,1fr) 36px !important; gap:4px !important;
+    grid-template-columns:34px minmax(0,1fr) 36px 36px !important; gap:4px !important;
   }
 }
 
@@ -3567,7 +3684,4182 @@ body [role="listbox"] [role="option"][aria-selected="true"] * {
 .st-key-copilot-composer-pill [data-testid="stColumn"]:nth-child(3),
 .st-key-copilot-composer-pill [data-testid="stColumn"]:nth-child(4) { flex: 0 0 42px !important; width: 42px !important; }
 .st-key-copilot-composer-pill [data-testid="stColumn"]:nth-child(2) { flex: 1 1 0 !important; }
-.vaani-compact-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; color: #6444a0; padding: 4px 8px; }
-.vaani-compact-voice span { flex: 1 1 160px; }
-.vaani-compact-voice button { border: 1px solid #d8c9f0; border-radius: 12px; background: #f3ecff; color: #6444a0; padding: 3px 7px; font: inherit; cursor: pointer; }
+.vaani-compact-voice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  font-size: 11.5px; color: #F4EFFF; padding: 4px 6px;
+}
+.vaani-voice-dot {
+  width: 8px; height: 8px; border-radius: 999px; flex: 0 0 8px;
+  background: #94A3B8; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+.vaani-voice-dot[data-state="STANDBY"] {
+  background: #34D399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25);
+}
+.vaani-voice-dot[data-state="WAKE_DETECTED"] {
+  background: #38BDF8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.32);
+}
+.vaani-voice-dot[data-state="RECORDING"] {
+  background: #F87171;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.34);
+}
+.vaani-voice-dot[data-state="PROCESSING"] {
+  background: #FBBF24;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.28);
+}
+.vaani-voice-dot[data-state="SPEAKING"] {
+  background: #C4B5FD;
+  box-shadow: 0 0 0 3px rgba(196, 181, 253, 0.30);
+}
+.vaani-voice-dot[data-state="PAUSED"],
+.vaani-voice-dot[data-state="IDLE"] {
+  background: #CBD5E1;
+  box-shadow: 0 0 0 2px rgba(203, 213, 225, 0.18);
+}
+.vaani-voice-dot[data-state="PERMISSION_REQUIRED"],
+.vaani-voice-dot[data-state="ERROR"],
+.vaani-voice-dot[data-state="UNAVAILABLE"] {
+  background: #FB923C;
+  box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.28);
+}
+.vaani-compact-voice > span:not(.vaani-voice-dot),
+.vaani-voice-label {
+  flex: 1 1 140px; line-height: 1.3; font-weight: 500;
+}
+.vaani-compact-voice button {
+  border: 1px solid rgba(255,255,255,0.32); border-radius: 999px;
+  background: rgba(255,255,255,0.16); color: #FFFFFF;
+  padding: 3px 10px; font: inherit; font-weight: 600; cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.vaani-compact-voice button.vaani-voice-pref {
+  background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.24);
+  font-size: 11px; padding: 2px 9px;
+}
+.vaani-compact-voice button:hover { background: rgba(255,255,255,0.26); border-color: rgba(255,255,255,0.55); }
 .vaani-compact-voice button[hidden] { display: none; }
+
+/* Unified voice & wake-word control bar inside Vaani AI & wake host */
+.st-key-vaani-wake-host {
+  margin: 0 !important; padding: 0 !important;
+}
+.st-key-vaani-wake-host iframe {
+  height: 0 !important; min-height: 0 !important; border: 0 !important;
+  margin: 0 !important; padding: 0 !important; display: block !important;
+}
+.st-key-vaani-wake-host .vaani-compact-voice {
+  background: rgba(79, 47, 136, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 999px !important;
+  padding: 5px 12px !important;
+  margin: 0.15rem 0 0.35rem !important;
+  width: fit-content; max-width: 100%;
+  box-shadow: 0 2px 10px rgba(32, 16, 68, 0.14);
+}
+.st-key-vaani-wake-host .vaani-voice-label {
+  flex: 0 1 auto; white-space: nowrap;
+}
+.st-key-hands-free-control {
+  margin: 0.25rem 0.55rem 0.45rem !important;
+  padding: 0.45rem 0.65rem !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.11) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+}
+.st-key-hands-free-control [data-testid="stCaptionContainer"] p {
+  color: rgba(244, 239, 255, 0.9) !important;
+  font-size: 0.74rem !important;
+  margin-bottom: 0.2rem !important;
+}
+#vaani-manual-mic button {
+  width: 38px; height: 38px; border: 1px solid #d8c9f0;
+  border-radius: 50%; background: #f3ecff; color: #5b2fb8; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s ease;
+}
+#vaani-manual-mic button[aria-label*="Stop" i] {
+  background: #fee2e2; border-color: #ef4444; color: #b91c1c;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+}
+
+/* Streamlit dims stale elements to .33 during a rerun. Keep the workspace and
+   conversation readable while the existing spinner/status controls indicate processing. */
+.stApp [data-stale="true"],
+.st-key-floating-assistant-dock [data-stale="true"],
+.st-key-floating-assistant-panel [data-stale="true"],
+[data-stale="true"]:has(.st-key-floating-assistant-dock),
+[data-stale="true"]:has(.st-key-floating-assistant-panel) {
+  opacity: 1 !important;
+}
+
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(216, 201, 240, 0.85) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 2px 8px rgba(27, 14, 57, 0.08) !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]),
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] {
+  background: #F4F0FF !important;
+  border: 1px solid #D8C9F0 !important;
+  box-shadow: none !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] [data-testid="stCaptionContainer"],
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] [data-testid="stCaptionContainer"] *,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] small {
+  color: #5F5871 !important;
+  opacity: 1 !important;
+}
+
+/* Unified P3 Empty-State & Page-Header Design Tokens */
+.vaani-empty-state {
+  background: #FAF8FF;
+  border: 1.5px dashed #D8C9F0;
+  border-radius: 16px;
+  padding: 1.75rem 1.25rem;
+  text-align: center;
+  margin: 0.75rem 0;
+}
+.vaani-empty-icon {
+  font-size: 1.85rem;
+  line-height: 1;
+  margin-bottom: 0.55rem;
+}
+.vaani-empty-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1F123A;
+  margin-bottom: 0.25rem;
+}
+.vaani-empty-subtitle {
+  font-size: 0.88rem;
+  color: #5F5871;
+  max-width: 34rem;
+  margin: 0 auto;
+}
+.vaani-page-header {
+  margin-bottom: 1rem;
+}
+.vaani-header-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5B2FB8;
+  background: #F3ECFF;
+  border: 1px solid #D8C9F0;
+  border-radius: 999px;
+  padding: 0.18rem 0.65rem;
+  margin-bottom: 0.45rem;
+}
+.vaani-page-title {
+  margin: 0 0 0.2rem !important;
+  font-size: clamp(1.35rem, 2vw, 1.75rem) !important;
+  font-weight: 700 !important;
+  color: #1A0F33 !important;
+}
+.vaani-page-subtitle {
+  margin: 0 !important;
+  font-size: 0.92rem;
+  color: #5F5871;
+}
+
+/* ==========================================================================
+   VAANISHIELD DESIGN SYSTEM UPGRADE (MINT/EMERALD + ROYAL VIOLET)
+   ========================================================================== */
+:root {
+  --vs-emerald-deep: #064E3B;
+  --vs-emerald: #047857;
+  --vs-emerald-bright: #10B981;
+  --vs-violet-deep: #3B0764;
+  --vs-violet: #4C1D95;
+  --vs-violet-bright: #6D28D9;
+  --vs-canvas: linear-gradient(135deg, #F2FBF6 0%, #FFFFFF 52%, #E9F7F0 100%);
+  --vs-surface: #FFFFFF;
+  --vs-surface-soft: #F2FBF6;
+  --vs-input-bg: #FAFDFB;
+  --vs-slate-text: #0F172A;
+  --vs-slate-muted: #64748B;
+  --vs-border: rgba(203, 213, 225, 0.9);
+  --copilot-dock-w: clamp(345px, 27vw, 390px);
+  --copilot-dock-reserve: calc(clamp(345px, 27vw, 390px) + 1.5rem);
+}
+
+.stApp {
+  background-color: #F2FBF6 !important;
+  background-image: var(--vs-canvas) !important;
+  color: var(--vs-slate-text) !important;
+}
+
+body:has(.vs-auth-topbar) .stApp {
+  background-image:
+    linear-gradient(to right, rgba(16, 185, 129, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 185, 129, 0.045) 1px, transparent 1px),
+    radial-gradient(circle at 15% 20%, rgba(16, 185, 129, 0.12), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(109, 40, 217, 0.10), transparent 45%),
+    var(--vs-canvas) !important;
+  background-size: 32px 32px, 32px 32px, 100% 100%, 100% 100%, 100% 100% !important;
+}
+
+.tabular-nums,
+[data-testid="stMetricValue"],
+[data-testid="stMetricValue"] * {
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+}
+
+/* ==========================================================================
+   SCREEN 1 — PREMIUM SIGN-IN SCREEN
+   ========================================================================== */
+.vs-auth-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  max-width: 1180px;
+  margin: 0 auto 1.25rem;
+  padding: 0.25rem 0.5rem;
+}
+.vs-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.vs-auth-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #064E3B 0%, #10B981 100%);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  box-shadow: 0 4px 12px rgba(6, 78, 59, 0.22);
+}
+.vs-auth-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 1.05rem;
+  color: var(--vs-slate-text);
+}
+.vs-version-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #064E3B;
+  background: #D1FAE5;
+  border: 1px solid #A7F3D0;
+  border-radius: 999px;
+  padding: 0.08rem 0.45rem;
+}
+.vs-auth-brand-sub {
+  font-size: 0.76rem;
+  color: var(--vs-slate-muted);
+}
+.vs-auth-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.vs-auth-lang-pill,
+.vs-auth-guard-pill {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--vs-slate-text);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--vs-border);
+  border-radius: 999px;
+  padding: 0.28rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.vs-dot-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #10B981;
+  display: inline-block;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+.st-key-auth-stage {
+  max-width: 460px !important;
+  margin: 0 auto !important;
+}
+.vs-holo-card {
+  background: linear-gradient(135deg, #064E3B 0%, #059669 52%, #4C1D95 100%);
+  border-radius: 20px;
+  padding: 0.95rem 1.1rem;
+  color: #FFFFFF;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.95rem;
+  box-shadow: 0 12px 26px rgba(6, 78, 59, 0.20);
+}
+.vs-holo-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.vs-holo-icon {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+.vs-holo-live-dot {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #10B981;
+  border: 2px solid #064E3B;
+}
+.vs-holo-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.vs-holo-name {
+  font-weight: 700;
+  font-size: 0.98rem;
+  color: #FFFFFF;
+}
+.vs-holo-acct {
+  font-family: 'Space Grotesk', monospace;
+  font-size: 0.72rem;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 0.1rem 0.48rem;
+  color: #ECFDF5;
+}
+.vs-holo-greet {
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.88);
+  margin-top: 0.12rem;
+}
+.vs-holo-eq {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(15, 23, 42, 0.24);
+  padding: 0.42rem 0.55rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.vs-holo-eq i {
+  display: block;
+  width: 3px;
+  height: 12px;
+  border-radius: 99px;
+  background: #6EE7B7;
+  animation: vsEqPulse 1.2s ease-in-out infinite;
+}
+.vs-holo-eq i:nth-child(2) { animation-delay: 0.15s; height: 18px; }
+.vs-holo-eq i:nth-child(3) { animation-delay: 0.30s; height: 10px; }
+.vs-holo-eq i:nth-child(4) { animation-delay: 0.45s; height: 16px; }
+.vs-holo-eq i:nth-child(5) { animation-delay: 0.60s; height: 12px; }
+@keyframes vsEqPulse {
+  0%, 100% { transform: scaleY(0.55); opacity: 0.75; }
+  50% { transform: scaleY(1.1); opacity: 1; }
+}
+
+.st-key-auth-main-card {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 24px !important;
+  padding: 1.25rem 1.25rem 1.15rem !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08) !important;
+}
+.vs-auth-sec-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: var(--vs-slate-muted);
+  margin-bottom: 0.45rem;
+}
+.vs-auth-autofill-tag {
+  color: #047857;
+  letter-spacing: 0;
+  font-weight: 700;
+}
+[class*="st-key-persona-card-active-"] button {
+  border: 1.5px solid #10B981 !important;
+  background: #ECFDF5 !important;
+  color: #064E3B !important;
+  border-radius: 14px !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.16) !important;
+  font-size: 0.76rem !important;
+  line-height: 1.28 !important;
+  padding: 0.55rem 0.45rem !important;
+  text-align: left !important;
+  white-space: pre-line !important;
+}
+[class*="st-key-persona-card-idle-"] button {
+  border: 1px solid var(--vs-border) !important;
+  background: #FFFFFF !important;
+  color: var(--vs-slate-text) !important;
+  border-radius: 14px !important;
+  font-size: 0.76rem !important;
+  line-height: 1.28 !important;
+  padding: 0.55rem 0.45rem !important;
+  text-align: left !important;
+  white-space: pre-line !important;
+}
+.vs-verify-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: #F1F5F9;
+  border: 1px solid var(--vs-border);
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 0.85rem;
+}
+.vs-verify-opt {
+  text-align: center;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--vs-slate-muted);
+  padding: 0.42rem 0.35rem;
+  border-radius: 9px;
+}
+.vs-verify-opt.active {
+  background: #FFFFFF;
+  color: #064E3B;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  border: 1px solid #CBD5E1;
+}
+.st-key-auth-main-card [data-testid="stForm"] {
+  border: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+.st-key-auth-main-card input {
+  background: var(--vs-input-bg) !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 12px !important;
+  color: var(--vs-slate-text) !important;
+}
+.st-key-auth-main-card input:focus {
+  border-color: #10B981 !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15) !important;
+}
+.st-key-auth-main-card button[kind="primaryFormSubmit"],
+.st-key-auth-main-card [data-testid="stFormSubmitButton"] button {
+  background: linear-gradient(90deg, #064E3B 0%, #4C1D95 100%) !important;
+  border: none !important;
+  color: #FFFFFF !important;
+  border-radius: 12px !important;
+  font-weight: 700 !important;
+  min-height: 44px !important;
+  margin-top: 0.35rem !important;
+}
+.vs-auth-footer-audit {
+  margin-top: 0.9rem;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--vs-border);
+  border-radius: 16px;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--vs-slate-muted);
+}
+.vs-auth-footer-audit b {
+  color: var(--vs-slate-text);
+}
+
+/* ==========================================================================
+   SCREEN 2 — SIDEBAR, HEADER, CORE BANKING SUITE DOCK
+   ========================================================================== */
+[data-testid="stSidebar"] {
+  background: #FFFFFF !important;
+  border-right: 1px solid var(--vs-border) !important;
+}
+[data-testid="stSidebar"] .sidebar-user-card {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.65rem !important;
+  background: #FFFFFF !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  padding: 0.65rem 0.75rem !important;
+  margin-bottom: 0.6rem !important;
+}
+.sidebar-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: #1E293B;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 0.78rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sidebar-user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sidebar-user-meta strong {
+  font-size: 0.86rem;
+  color: var(--vs-slate-text);
+}
+.sidebar-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  color: #047857;
+  font-weight: 600;
+}
+.sidebar-sections-heading {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: var(--vs-slate-muted);
+  margin: 0.75rem 0 0.35rem 0.2rem;
+  text-transform: uppercase;
+}
+[data-testid="stSidebar"] button[kind="primary"] {
+  border: 1px solid #6EE7B7 !important;
+  background: #ECFDF5 !important;
+  color: #064E3B !important;
+  border-radius: 14px !important;
+  font-weight: 700 !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+}
+[data-testid="stSidebar"] button[kind="secondary"] {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--vs-slate-text) !important;
+  border-radius: 14px !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+}
+[data-testid="stSidebar"] button[kind="secondary"]:hover {
+  background: #F1F5F9 !important;
+  border-color: var(--vs-border) !important;
+}
+
+/* Header & Vaani AI button */
+:is(.st-key-profile-header, .st-key-profile-header-copilot-open) {
+  background: #FFFFFF !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+}
+.st-key-header-copilot-toggle button {
+  background: linear-gradient(90deg, #064E3B 0%, #4C1D95 100%) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: 12px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  padding: 0.45rem 0.85rem !important;
+}
+.st-key-header-copilot-toggle button * {
+  color: #FFFFFF !important;
+  white-space: nowrap !important;
+}
+
+/* Core Banking Suite Dock */
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) {
+  background: #F3F9F5 !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  padding: 0.5rem 0.55rem 0.55rem !important;
+  margin-bottom: 1rem !important;
+}
+.vs-suite-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 0.25rem 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--vs-slate-muted);
+}
+.vs-suite-sub {
+  color: #047857;
+  letter-spacing: 0;
+  font-weight: 700;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button[kind="primary"] {
+  background: linear-gradient(90deg, #064E3B 0%, #4C1D95 100%) !important;
+  border: 1px solid rgba(6, 78, 59, 0.35) !important;
+  border-radius: 12px !important;
+  color: #FFFFFF !important;
+  white-space: pre-line !important;
+  line-height: 1.25 !important;
+  min-height: 54px !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+  padding: 0.45rem 0.65rem !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button[kind="primary"] * {
+  color: #FFFFFF !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button[kind="secondary"] {
+  background: #FFFFFF !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 12px !important;
+  color: var(--vs-slate-text) !important;
+  white-space: pre-line !important;
+  line-height: 1.25 !important;
+  min-height: 54px !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+  padding: 0.45rem 0.65rem !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button[kind="secondary"]:hover {
+  border-color: #10B981 !important;
+  background: #FAFDFB !important;
+}
+
+/* ==========================================================================
+   OVERVIEW HERO, BORDERED KPI CLUSTER, FINANCIAL HEALTH 50/30/20
+   ========================================================================== */
+.st-key-overview-hero-shell {
+  background: linear-gradient(135deg, #3B0764 0%, #4C1D95 52%, #6D28D9 100%) !important;
+  border-radius: 20px !important;
+  padding: 1.15rem 1.25rem 1rem !important;
+  margin-bottom: 0.9rem !important;
+  box-shadow: 0 12px 28px rgba(59, 7, 100, 0.22) !important;
+}
+.vs-hero-balance-card {
+  color: #FFFFFF;
+  margin-bottom: 0.85rem;
+}
+.vs-hero-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.7rem;
+}
+.vs-hero-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: rgba(15, 23, 42, 0.30);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 0.22rem 0.65rem;
+  color: #F8FAFC;
+}
+.vs-hero-acct-num {
+  font-family: 'Space Grotesk', monospace;
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.78);
+  margin-bottom: 0.25rem;
+}
+.vs-hero-bal-label {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.82);
+}
+.vs-hero-bal-value {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(1.55rem, 2.4vw, 2.1rem);
+  font-weight: 800;
+  color: #FFFFFF;
+  margin-top: 0.1rem;
+}
+.st-key-overview-hero-shell button[kind="primary"] {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  border: none !important;
+  border-radius: 12px !important;
+  font-weight: 700 !important;
+  min-height: 40px !important;
+}
+.st-key-overview-hero-shell button[kind="primary"] * {
+  color: #0F172A !important;
+}
+.st-key-overview-hero-shell button[kind="secondary"] {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 12px !important;
+  font-weight: 600 !important;
+  min-height: 40px !important;
+}
+.st-key-overview-hero-shell button[kind="secondary"] * {
+  color: #FFFFFF !important;
+}
+
+.st-key-overview-kpi-cluster {
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  padding: 0.75rem !important;
+  background: #FFFFFF !important;
+  margin-bottom: 0.9rem !important;
+}
+.vs-kpi-card {
+  border: 1px solid var(--vs-border);
+  border-radius: 12px;
+  padding: 0.75rem 0.85rem;
+  background: #FFFFFF;
+}
+.vs-kpi-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+.vs-kpi-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--vs-slate-text);
+}
+.vs-kpi-icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  color: #047857;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+}
+.vs-kpi-violet .vs-kpi-icon-badge {
+  background: #F5F3FF;
+  border-color: #DDD6FE;
+  color: #4C1D95;
+}
+.vs-kpi-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--vs-slate-text);
+  margin-bottom: 0.35rem;
+}
+.vs-kpi-violet .vs-kpi-value { color: #0F172A; }
+.vs-kpi-emerald .vs-kpi-value { color: #064E3B; }
+.vs-kpi-pill {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #047857;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+}
+.vs-kpi-violet .vs-kpi-pill {
+  color: var(--vs-slate-muted);
+  background: #F8FAFC;
+  border-color: var(--vs-border);
+}
+
+.vs-health-card {
+  background: #FFFFFF;
+  border: 1px solid var(--vs-border);
+  border-radius: 16px;
+  padding: 1rem 1.1rem;
+  margin-bottom: 0.75rem;
+}
+.vs-health-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+.vs-health-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--vs-slate-text);
+}
+.vs-health-sub {
+  font-size: 0.76rem;
+  color: var(--vs-slate-muted);
+}
+.vs-health-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #064E3B;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  border-radius: 999px;
+  padding: 0.18rem 0.6rem;
+}
+.vs-segmented-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #F1F5F9;
+  gap: 2px;
+  margin-bottom: 0.85rem;
+}
+.vs-seg-needs { background: #4C1D95; }
+.vs-seg-wants { background: #8B5CF6; }
+.vs-seg-savings { background: #10B981; }
+.vs-health-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.vs-health-col {
+  background: #FAFDFB;
+  border: 1px solid var(--vs-border);
+  border-radius: 12px;
+  padding: 0.6rem 0.7rem;
+}
+.vs-health-dot-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  color: var(--vs-slate-text);
+}
+.vs-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.vs-dot.needs { background: #4C1D95; }
+.vs-dot.wants { background: #8B5CF6; }
+.vs-dot.savings { background: #10B981; }
+.vs-health-amt {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--vs-slate-text);
+  margin-top: 0.25rem;
+}
+.vs-health-desc {
+  font-size: 0.7rem;
+  color: var(--vs-slate-muted);
+}
+
+/* ==========================================================================
+   VAANI AI CO-PILOT PANEL & INSIGHT CARDS (DEEP ROYAL VIOLET)
+   ========================================================================== */
+.st-key-floating-assistant-dock,
+.st-key-floating-assistant-panel {
+  background: linear-gradient(180deg, #2E1065 0%, #3B0764 52%, #1E1B4B 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #FFFFFF !important;
+}
+.st-key-floating-assistant-dock .chatgpt-header-title,
+.st-key-floating-assistant-panel .chatgpt-header-title {
+  color: #FFFFFF !important;
+}
+.st-key-floating-assistant-dock .chatgpt-header-subtitle,
+.st-key-floating-assistant-panel .chatgpt-header-subtitle {
+  color: #DDD6FE !important;
+}
+.vs-vaani-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.vs-listening-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 0.45rem 0.65rem;
+}
+.vs-listening-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.vs-listening-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #94A3B8;
+}
+.vs-listening-dot.active {
+  background: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+}
+.vs-listening-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+.vs-listening-sub {
+  font-size: 0.68rem;
+  color: #DDD6FE;
+}
+.vs-insight-card {
+  border-radius: 16px;
+  background: rgba(26, 16, 60, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+  color: #FFFFFF;
+}
+.vs-insight-card.vs-insight-tone-warning {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.vs-insight-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  padding: 0.55rem 0.8rem;
+}
+.vs-insight-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.vs-insight-sparkle {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #10B981;
+  color: #064E3B;
+  font-weight: 800;
+  font-size: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.vs-insight-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+.vs-insight-verified {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #6EE7B7;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 999px;
+  padding: 0.06rem 0.42rem;
+}
+.vs-insight-ts {
+  font-size: 0.68rem;
+  color: #C4B5FD;
+}
+.vs-insight-body {
+  padding: 0.75rem 0.85rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #F8FAFC;
+}
+.vs-insight-body p,
+.vs-insight-body li,
+.vs-insight-body strong {
+  color: #F8FAFC !important;
+}
+.vs-insight-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0 0.85rem 0.75rem;
+}
+.vs-insight-metric {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 12px;
+  padding: 0.5rem 0.6rem;
+}
+.vs-insight-metric-lbl {
+  font-size: 0.68rem;
+  color: #C4B5FD;
+  margin-bottom: 0.15rem;
+}
+.vs-insight-metric-val {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #6EE7B7;
+}
+.vs-insight-takeaways {
+  padding: 0 0.85rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+.vs-insight-takeaway {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: #E2E8F0;
+}
+.vs-takeaway-check {
+  color: #10B981;
+  font-weight: 800;
+}
+.vs-insight-compliance {
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 0.45rem 0.85rem;
+  font-size: 0.72rem;
+  color: #C4B5FD;
+}
+.vs-insight-compliance summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #DDD6FE;
+}
+.vs-insight-compliance-body {
+  margin-top: 0.4rem;
+  line-height: 1.45;
+  color: #CBD5E1;
+}
+
+.st-key-floating-assistant-dock [class*="st-key-copilot-dock-prompt-"] button,
+.st-key-floating-assistant-dock [class*="st-key-copilot-wide-prompt-"] button {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 12px !important;
+  color: #FFFFFF !important;
+  font-size: 0.76rem !important;
+  font-weight: 600 !important;
+}
+.st-key-floating-assistant-dock [class*="st-key-copilot-dock-prompt-"] button *,
+.st-key-floating-assistant-dock [class*="st-key-copilot-wide-prompt-"] button * {
+  color: #FFFFFF !important;
+}
+.st-key-floating-assistant-dock .st-key-copilot-composer-pill {
+  background: #FFFFFF !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+}
+
+/* ==========================================================================
+   UNIFIED DESIGN SYSTEM ACROSS ALL BANKING TABS, SUB-TABS, TABLES & CHARTS
+   ========================================================================== */
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-testid="stVerticalBlockBorderWrapper"] {
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  background: #FFFFFF !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-testid="stMetric"] {
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 12px !important;
+  background: #FFFFFF !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-testid="stDataFrame"],
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-testid="stPlotlyChart"] {
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  background: #FFFFFF !important;
+  padding: 0.35rem !important;
+  overflow: hidden !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-baseweb="tab-list"] {
+  background: #F3F9F5 !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 14px !important;
+  padding: 4px !important;
+  gap: 4px !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-baseweb="tab"] {
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  color: var(--vs-slate-muted) !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-baseweb="tab"][aria-selected="true"] {
+  background: linear-gradient(90deg, #064E3B 0%, #4C1D95 100%) !important;
+  color: #FFFFFF !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-baseweb="tab"][aria-selected="true"] * {
+  color: #FFFFFF !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) .fin-card,
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) .acct-summary-item {
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  background: #FFFFFF !important;
+}
+
+@media (max-width: 1100px) {
+  :is(.st-key-main-nav-container-copilot-open, .st-key-main-nav-container,
+      .st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .vs-health-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   PASS 2 VISUAL FIDELITY CORRECTIONS (CLEAN SIDEBAR, NO NAV TRUNCATION,
+   HIGH-CONTRAST DARK-GLASS VAANI INSIGHT CARDS, POLISHED TX PANELS)
+   ========================================================================== */
+
+/* 1. Left Sidebar: Pure white background (~260px), no pale-purple bleed */
+[data-testid="stSidebar"],
+[data-testid="stSidebar"] > div:first-child,
+[data-testid="stSidebarContent"],
+[data-testid="stSidebarUserContent"] {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+}
+[data-testid="stSidebar"] {
+  border-right: 1px solid #E2E8F0 !important;
+}
+[data-testid="stSidebar"][aria-expanded="true"] {
+  min-width: 260px !important;
+  max-width: 260px !important;
+  width: 260px !important;
+}
+
+/* 2. Core Banking Suite: Prevent ellipsis truncation on all 5 module cards */
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] {
+  min-width: 0 !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button {
+  white-space: pre-line !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  min-height: 58px !important;
+  height: auto !important;
+  padding: 0.45rem 0.55rem !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button p,
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button span,
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button div {
+  white-space: pre-line !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  font-size: 0.76rem !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0 !important;
+}
+
+/* 3. Overview Hero balance visibility icon button */
+.st-key-toggle-balance-vis-btn button {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  color: #FFFFFF !important;
+  border-radius: 999px !important;
+  min-height: 36px !important;
+  padding: 0.2rem 0.5rem !important;
+}
+.st-key-toggle-balance-vis-btn button:hover {
+  background: rgba(255, 255, 255, 0.24) !important;
+}
+
+/* 4. Vaani AI Panel: High-contrast dark-glass Vaani Insight cards & user bubbles */
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has(.vs-insight-card) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:not(:has([data-testid="chatAvatarIcon-user"])):not([aria-label*="user" i]) {
+  background: rgba(26, 16, 60, 0.86) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #F8FAFC !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:where(:not(:has([data-testid="chatAvatarIcon-user"])):not([aria-label*="user" i])) :where(p, span, div, li, strong) {
+  color: #F8FAFC !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card {
+  background: rgba(26, 16, 60, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #F8FAFC !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-sparkle {
+  color: #064E3B !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-verified {
+  color: #6EE7B7 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-ts,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-metric-lbl {
+  color: #C4B5FD !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-metric-val {
+  color: #6EE7B7 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-takeaway-check {
+  color: #10B981 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-compliance,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-compliance summary {
+  color: #DDD6FE !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-compliance-body {
+  color: #CBD5E1 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]),
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] {
+  background: #FFFFFF !important;
+  border: 1px solid #DDD6FE !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) *,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] * {
+  color: #1E1B4B !important;
+}
+
+/* 5. Transactions Page Filter & Results Panels */
+.st-key-tx-filter-panel,
+.st-key-tx-results-panel {
+  background: #FFFFFF !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  padding: 1rem 1.1rem !important;
+  margin-bottom: 0.9rem !important;
+}
+.st-key-tx-filter-panel [data-testid="stForm"] {
+  border: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+.st-key-tx-filter-panel [data-testid="stFormSubmitButton"] button {
+  background: linear-gradient(90deg, #064E3B 0%, #4C1D95 100%) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: 12px !important;
+  font-weight: 700 !important;
+  min-height: 42px !important;
+}
+.st-key-tx-filter-panel [data-testid="stFormSubmitButton"] button * {
+  color: #FFFFFF !important;
+}
+
+/* ==========================================================================
+   PASS 3 FINISHING: INVESTIGATION DETAIL CARD, SECONDARY LANG & MSG MENU
+   ========================================================================== */
+.st-key-tx-investigation-card {
+  background: #FFFFFF !important;
+  border: 1px solid var(--vs-border) !important;
+  border-radius: 16px !important;
+  padding: 1rem 1.15rem !important;
+  margin-top: 0.9rem !important;
+  margin-bottom: 0.9rem !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+}
+.vs-inv-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.vs-severity-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.vs-sev-high {
+  background: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+}
+.vs-sev-medium {
+  background: #FFFBEB;
+  color: #B45309;
+  border: 1px solid #FDE68A;
+}
+.vs-sev-low {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+.vs-score-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.24rem 0.65rem;
+  border-radius: 999px;
+  background: #F5F3FF;
+  color: #4C1D95;
+  border: 1px solid #DDD6FE;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.vs-nature-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.65rem;
+  border-radius: 999px;
+  background: #F8FAFC;
+  color: #475569;
+  border: 1px solid #E2E8F0;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Vaani AI secondary response-language label & unobtrusive message options menu */
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-msg-lang {
+  font-size: 0.68rem !important;
+  color: rgba(221, 214, 254, 0.72) !important;
+  margin-top: 0.28rem !important;
+  padding-left: 0.25rem !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] [data-testid="stPopover"],
+.st-key-floating-assistant-panel [data-testid="stChatMessage"] [data-testid="stPopover"] {
+  display: flex !important;
+  justify-content: flex-end !important;
+  margin-top: 0 !important;
+}
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"],
+.st-key-floating-assistant-panel [class*="st-key-msg-opts-"] {
+  display: flex !important;
+  justify-content: flex-end !important;
+  margin-top: 0.45rem !important;
+  padding: 0 0.15rem !important;
+}
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button {
+  background: rgba(26, 16, 60, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 999px !important;
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 0.35rem !important;
+  color: #EDE9FE !important;
+  box-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button p,
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button span,
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button div {
+  color: #EDE9FE !important;
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+}
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button div[aria-hidden="true"],
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button svg {
+  display: none !important;
+}
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button:hover {
+  background: rgba(139, 92, 246, 0.42) !important;
+  border-color: rgba(221, 214, 254, 0.6) !important;
+  color: #FFFFFF !important;
+}
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button:hover p,
+.st-key-floating-assistant-dock [class*="st-key-msg-opts-"] button:hover span {
+  color: #FFFFFF !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) [class*="st-key-msg-opts-"] button,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] [class*="st-key-msg-opts-"] button {
+  background: rgba(76, 29, 149, 0.10) !important;
+  border: 1px solid rgba(76, 29, 149, 0.24) !important;
+  color: #3B0764 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) [class*="st-key-msg-opts-"] button p,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] [class*="st-key-msg-opts-"] button p {
+  color: #3B0764 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card {
+  margin-bottom: 0.2rem !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-body {
+  padding: 0.85rem 0.95rem !important;
+}
+
+/* ==========================================================================
+   MASTER UI/UX SPECIFICATION — GLOBAL MINT/WHITE, NO NAV TRUNCATION,
+   WHITE EDITORIAL VAANI INSIGHT CARD, VIOLET USER BUBBLE, OVERVIEW PANELS
+   ========================================================================== */
+
+/* Global soft mint-to-white workspace background (preserves Sign-In screen) */
+.stApp:has(.st-key-profile-header, .st-key-profile-header-copilot-open) {
+  background: linear-gradient(to bottom right, #F2FBF6, #FFFFFF, #E9F7F0) !important;
+  color: #0F172A !important;
+}
+
+/* Bordered overview panels & consistent slate borders */
+.st-key-overview-recent-tx-panel,
+.st-key-overview-active-accts-panel,
+.st-key-overview-kpi-cluster {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(203, 213, 225, 0.9) !important;
+  border-radius: 18px !important;
+  padding: 1rem 1.1rem !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03) !important;
+}
+.st-key-overview-kpi-cluster {
+  margin-bottom: 0.9rem !important;
+}
+
+/* Core Banking Suite: Guarantee ZERO ellipsis truncation at any desktop/laptop width */
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) [data-testid="stHorizontalBlock"] {
+  flex-wrap: wrap !important;
+  gap: 0.5rem !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] {
+  flex: 1 1 155px !important;
+  min-width: 155px !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button,
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button > div,
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button [data-testid="stMarkdownContainer"],
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button p,
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) div[data-testid="column"] button span {
+  white-space: pre-line !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  font-size: 0.76rem !important;
+  line-height: 1.28 !important;
+}
+
+/* Vaani AI User Message: Right-aligned royal-violet gradient bubble */
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]),
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] {
+  background: linear-gradient(135deg, #6D28D9 0%, #7C3AED 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16) !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) p,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) span,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) div,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) strong,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] p,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] span,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] div,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] strong {
+  color: #FFFFFF !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) [class*="st-key-msg-opts-"] button,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] [class*="st-key-msg-opts-"] button {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color: #FFFFFF !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) [class*="st-key-msg-opts-"] button p,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"][aria-label*="user" i] [class*="st-key-msg-opts-"] button p {
+  color: #FFFFFF !important;
+}
+
+/* Vaani AI Assistant Message: Crisp WHITE Editorial Insight Card inside deep-violet panel */
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has(.vs-insight-wrap) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.vs-insight-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+.vs-insight-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 0.15rem;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-wrap .vs-insight-title {
+  color: #FFFFFF !important;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-wrap .vs-insight-sparkle {
+  background: #10B981 !important;
+  color: #064E3B !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-wrap .vs-insight-verified {
+  color: #6EE7B7 !important;
+  background: rgba(16, 185, 129, 0.18) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-wrap .vs-insight-ts {
+  color: #C4B5FD !important;
+  font-size: 0.68rem !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(203, 213, 225, 0.9) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18) !important;
+  overflow: hidden !important;
+  color: #1E293B !important;
+}
+.vs-insight-top-bar {
+  height: 4px;
+  width: 100%;
+  background: linear-gradient(90deg, #10B981 0%, #7C3AED 100%);
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-body,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-body p,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-body li,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-body span,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-body strong,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-body div {
+  color: #1E293B !important;
+  font-size: 0.82rem !important;
+  line-height: 1.55 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-metric {
+  background: #F4FBF7 !important;
+  border: 1px solid #A7F3D0 !important;
+  border-radius: 12px !important;
+  padding: 0.5rem 0.65rem !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-metric-lbl {
+  color: #64748B !important;
+  font-size: 0.68rem !important;
+  font-weight: 600 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-metric-val {
+  color: #0F172A !important;
+  font-size: 0.94rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-takeaway,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-takeaway span,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-takeaway p {
+  color: #334155 !important;
+  font-size: 0.78rem !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-takeaway-check {
+  color: #10B981 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-compliance {
+  background: #F8FAFC !important;
+  border-top: 1px solid #E2E8F0 !important;
+  color: #475569 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-compliance summary,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-insight-compliance-body {
+  color: #475569 !important;
+}
+
+/* Vaani AI regression fixes: single live voice bar alignment & takeaway inline text */
+.vaani-hands-free-slot {
+  display: none !important;
+}
+.st-key-hands-free-control .vaani-compact-voice {
+  width: 100% !important;
+  justify-content: space-between !important;
+  padding: 2px 4px !important;
+}
+.st-key-hands-free-control .vaani-voice-label {
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  font-size: 0.78rem !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-takeaway-text,
+.st-key-floating-assistant-dock [data-testid="stChatMessage"] .vs-insight-card .vs-takeaway-text * {
+  color: #334155 !important;
+}
+.st-key-floating-assistant-dock [data-testid="stChatMessage"]:has(.vs-insight-wrap) {
+  margin-bottom: 0.85rem !important;
+}
+
+/* ==========================================================================
+   PHASE 3: PREMIUM UI/UX POLISH, STREAMLIT 1.66 SELECTOR PARITY & A11Y
+   ========================================================================== */
+
+/* 1. Restore Streamlit widget label flex row so help (?) tooltips stay inline */
+[data-testid="stWidgetLabel"],
+label[data-testid="stWidgetLabel"],
+.stSelectbox label[data-testid="stWidgetLabel"],
+.stTextInput label[data-testid="stWidgetLabel"],
+.stNumberInput label[data-testid="stWidgetLabel"],
+.stDateInput label[data-testid="stWidgetLabel"],
+.stTextArea label[data-testid="stWidgetLabel"],
+.stFileUploader label[data-testid="stWidgetLabel"],
+.stRadio label[data-testid="stWidgetLabel"],
+.stMultiSelect label[data-testid="stWidgetLabel"] {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 0.35rem !important;
+  margin-bottom: 0.22rem !important;
+  width: auto !important;
+  min-height: 1.3rem !important;
+}
+[data-testid="stWidgetLabel"] > div,
+[data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"],
+[data-testid="stWidgetLabel"] p {
+  display: inline !important;
+  width: auto !important;
+  margin: 0 !important;
+  line-height: 1.25 !important;
+}
+[data-testid="stWidgetLabel"] [data-testid="stTooltipIcon"],
+.stSelectbox [data-testid="stTooltipIcon"],
+.stNumberInput [data-testid="stTooltipIcon"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin: 0 !important;
+  width: auto !important;
+}
+
+/* 2. Top Header & Brand Alignment (No overlap or truncation when dock opens or closes) */
+.st-key-profile-header {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+:is(.st-key-profile-header, .st-key-profile-header-copilot-open) [data-testid="stHorizontalBlock"] {
+  align-items: center !important;
+  gap: 0.55rem !important;
+}
+.st-key-profile-header-copilot-open {
+  padding: 0.55rem 0.9rem !important;
+}
+.st-key-profile-header-copilot-open [data-testid="stVerticalBlock"] {
+  gap: 0.45rem !important;
+}
+:is(.st-key-profile-header, .st-key-profile-header-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+  min-width: 0 !important;
+}
+:is(.st-key-profile-header, .st-key-profile-header-copilot-open) [data-testid="stPopover"] button {
+  padding: 0.4rem 0.55rem !important;
+  min-height: 38px !important;
+  white-space: nowrap !important;
+}
+:is(.st-key-profile-header, .st-key-profile-header-copilot-open) [data-testid="stPopover"] button p,
+:is(.st-key-profile-header, .st-key-profile-header-copilot-open) [data-testid="stPopover"] button span {
+  white-space: nowrap !important;
+  font-size: 0.84rem !important;
+  font-weight: 700 !important;
+}
+.brand-lockup,
+.profile-identity {
+  min-width: 0 !important;
+}
+.brand-lockup b,
+.brand-lockup small,
+.profile-identity strong,
+.profile-identity span {
+  overflow-wrap: break-word !important;
+}
+.demo-badge {
+  white-space: nowrap !important;
+  font-size: 0.64rem !important;
+  padding: 0.28rem 0.62rem !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.9px !important;
+}
+.st-key-header-copilot-toggle > button,
+div[data-testid="stButton"].st-key-header-copilot-toggle > button {
+  min-width: 108px !important;
+  padding: 0.45rem 0.78rem !important;
+  white-space: nowrap !important;
+}
+
+/* 3. Core Banking Suite: 1 balanced 5-card row when closed, clean 2+2+1 grid when dock open */
+.st-key-main-nav-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-right: 0 !important;
+}
+.st-key-main-nav-container [data-testid="stHorizontalBlock"] {
+  flex-wrap: nowrap !important;
+  gap: 0.45rem !important;
+}
+.st-key-main-nav-container :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+}
+.st-key-main-nav-container-copilot-open {
+  width: calc(100% - var(--assistant-dock-reserve)) !important;
+  max-width: calc(100% - var(--assistant-dock-reserve)) !important;
+  margin-right: auto !important;
+}
+.st-key-main-nav-container-copilot-open [data-testid="stHorizontalBlock"] {
+  flex-wrap: wrap !important;
+  gap: 0.45rem !important;
+}
+.st-key-main-nav-container-copilot-open :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+  flex: 1 1 140px !important;
+  min-width: 135px !important;
+}
+@media (max-width: 1120px) {
+  .st-key-main-nav-container [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+  }
+  .st-key-main-nav-container :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+    flex: 1 1 155px !important;
+    min-width: 145px !important;
+  }
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button {
+  white-space: pre-line !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  min-height: 54px !important;
+  height: auto !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+  padding: 0.45rem 0.58rem !important;
+  border-radius: 12px !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button[kind="primary"] {
+  background: linear-gradient(90deg, #064E3B 0%, #4C1D95 100%) !important;
+  border: 1px solid rgba(6, 78, 59, 0.35) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(6, 78, 59, 0.22) !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button[kind="primary"] * {
+  color: #FFFFFF !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button[kind="secondary"] {
+  background: #FFFFFF !important;
+  border: 1px solid var(--vs-border) !important;
+  color: #0F172A !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button[kind="secondary"] * {
+  color: #0F172A !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button[kind="secondary"]:hover {
+  border-color: #10B981 !important;
+  background: #F2FBF6 !important;
+}
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button p,
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button span,
+:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) :is(div[data-testid="column"], div[data-testid="stColumn"]) button div {
+  white-space: pre-line !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  font-size: 0.74rem !important;
+  line-height: 1.28 !important;
+  font-weight: 700 !important;
+}
+
+/* 3b. Closed-dock single-line floating voice status pill (zero dot clipping) */
+.st-key-vaani-wake-host .vaani-compact-voice {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 0.55rem !important;
+  border-radius: 999px !important;
+  padding: 0.34rem 0.85rem !important;
+  width: auto !important;
+  max-width: 100% !important;
+  min-height: 36px !important;
+  box-sizing: border-box !important;
+}
+.st-key-vaani-wake-host .vaani-voice-dot {
+  flex: 0 0 8px !important;
+  margin-left: 0.1rem !important;
+}
+.st-key-vaani-wake-host .vaani-voice-label {
+  flex: 0 1 auto !important;
+  white-space: nowrap !important;
+  color: #FFFFFF !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+}
+.st-key-vaani-wake-host .vaani-compact-voice button {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+
+/* 4. Sidebar Active State: Emerald design-system parity (replaces legacy burgundy) */
+[data-testid="stSidebar"] div.stButton > button[kind="primary"] {
+  background: #ECFDF5 !important;
+  border: 1px solid #6EE7B7 !important;
+  border-left: 4px solid #059669 !important;
+  color: #064E3B !important;
+  box-shadow: 0 2px 8px rgba(6, 78, 59, 0.08) !important;
+}
+[data-testid="stSidebar"] div.stButton > button[kind="primary"] p,
+[data-testid="stSidebar"] div.stButton > button[kind="primary"] span {
+  color: #064E3B !important;
+  font-weight: 700 !important;
+}
+[data-testid="stSidebar"] div.stButton > button[kind="primary"]:hover {
+  background: #D1FAE5 !important;
+  border-color: #34D399 !important;
+  border-left: 4px solid #047857 !important;
+}
+[data-testid="stSidebar"] div.stButton > button[kind="secondary"]:hover {
+  background: #F2FBF6 !important;
+  border-color: #A7F3D0 !important;
+}
+[data-testid="stSidebar"] div.stButton > button[kind="secondary"]:hover p,
+[data-testid="stSidebar"] div.stButton > button[kind="secondary"]:hover span {
+  color: #064E3B !important;
+}
+
+/* 5. Dashboard Overview, Recent Transactions, Active Accounts & Metric Label Refinements */
+.st-key-overview-hero-shell button {
+  padding: 0.42rem 0.35rem !important;
+  font-size: 0.76rem !important;
+  white-space: nowrap !important;
+}
+.st-key-overview-hero-shell button p,
+.st-key-overview-hero-shell button span {
+  font-size: 0.76rem !important;
+  white-space: nowrap !important;
+}
+.vs-kpi-head {
+  gap: 0.45rem !important;
+}
+.vs-kpi-icon-badge {
+  flex-shrink: 0 !important;
+}
+.fintech-tx-row {
+  gap: 0.75rem !important;
+  margin-bottom: 0.55rem !important;
+}
+.tx-left {
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+.tx-details {
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+.tx-merchant-name {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #0F172A;
+}
+.tx-sub-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.74rem;
+  color: #64748B;
+}
+.tx-ref-id {
+  white-space: nowrap;
+}
+.tx-right {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+.tx-amount {
+  white-space: nowrap !important;
+  font-variant-numeric: tabular-nums !important;
+}
+.tx-amount.amount-debit {
+  color: #DC2626 !important;
+}
+.tx-amount.amount-credit {
+  color: #059669 !important;
+}
+.tx-status-pill.status-pill-success {
+  background: #ECFDF5 !important;
+  color: #065F46 !important;
+  border: 1px solid #A7F3D0 !important;
+}
+.tx-status-pill.status-pill-error {
+  background: #FEF2F2 !important;
+  color: #991B1B !important;
+  border: 1px solid #FECACA !important;
+}
+.tx-status-pill.status-pill-warning {
+  background: #FFFBEB !important;
+  color: #92400E !important;
+  border: 1px solid #FDE68A !important;
+}
+.acct-summary-item {
+  padding: 0.9rem 1rem !important;
+}
+.acct-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #4C1D95;
+}
+.acct-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.acct-status-pill.status-active,
+.acct-status-pill.status-approved {
+  background: #ECFDF5;
+  color: #065F46;
+  border: 1px solid #A7F3D0;
+}
+.acct-status-pill.status-blocked,
+.acct-status-pill.status-frozen {
+  background: #FEF2F2;
+  color: #991B1B;
+  border: 1px solid #FECACA;
+}
+.acct-status-pill.status-pending {
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+div[data-testid="stMetricLabel"],
+div[data-testid="stMetricLabel"] *,
+div[data-testid="stMetricLabel"] > div {
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
+}
+
+/* 6. Vaani AI Panel: Padded Controls, Single Aligned Voice Bar, Unclipped Welcome */
+.st-key-vaani-dock-controls {
+  padding: 0.25rem 0.85rem 0.02rem !important;
+  box-sizing: border-box !important;
+}
+.st-key-vaani-dock-controls [data-testid="stWidgetLabel"],
+.st-key-vaani-dock-controls .stSelectbox label[data-testid="stWidgetLabel"] {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 0.32rem !important;
+  margin-bottom: 0.18rem !important;
+  width: auto !important;
+}
+.st-key-vaani-dock-controls [data-testid="stTooltipIcon"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin: 0 !important;
+}
+.st-key-vaani-dock-controls [data-testid="stTooltipIcon"] svg {
+  color: #DDD6FE !important;
+  fill: #DDD6FE !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) .vaani-waveform {
+  height: 20px !important;
+  margin: 0.38rem 0.85rem 0.24rem !important;
+  border-radius: 10px !important;
+  background: radial-gradient(ellipse at center, rgba(16, 185, 129, 0.20), rgba(76, 29, 149, 0.10) 70%) !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) .vaani-waveform i {
+  height: 8px !important;
+  background: linear-gradient(180deg, #34D399, #A78BFA 65%, #DDD6FE) !important;
+}
+.st-key-hands-free-control {
+  width: calc(100% - 1.5rem) !important;
+  max-width: calc(100% - 1.5rem) !important;
+  margin: 0.08rem 0.75rem 0.25rem !important;
+  padding: 0.34rem 0.68rem !important;
+  box-sizing: border-box !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+}
+.st-key-hands-free-control > div[data-testid="stVerticalBlock"],
+.st-key-hands-free-control [data-testid="stElementContainer"] {
+  display: none !important;
+}
+.st-key-hands-free-control .vaani-compact-voice {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.5rem !important;
+  width: 100% !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+.st-key-hands-free-control .vaani-voice-label {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  color: #FFFFFF !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+.st-key-hands-free-control .vaani-compact-voice button {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.36) !important;
+  border-radius: 999px !important;
+  padding: 0.22rem 0.75rem !important;
+  font-size: 0.73rem !important;
+  font-weight: 700 !important;
+}
+.st-key-hands-free-control .vaani-compact-voice button:hover {
+  background: rgba(16, 185, 129, 0.32) !important;
+  border-color: #6EE7B7 !important;
+}
+.st-key-floating-assistant-dock div[data-testid="stExpander"],
+.st-key-floating-assistant-panel div[data-testid="stExpander"] {
+  width: calc(100% - 1.5rem) !important;
+  margin: 0.1rem 0.75rem 0.22rem !important;
+  box-sizing: border-box !important;
+}
+.st-key-floating-assistant-dock .chatgpt-welcome-container,
+.st-key-floating-assistant-panel .chatgpt-welcome-container {
+  padding: 0.65rem 0.75rem 0.4rem !important;
+  margin-bottom: 0.25rem !important;
+}
+.st-key-floating-assistant-dock .chatgpt-welcome-avatar,
+.st-key-floating-assistant-panel .chatgpt-welcome-avatar {
+  font-size: 1.75rem !important;
+  line-height: 1.3 !important;
+  padding-top: 0.1rem !important;
+  margin-bottom: 0.25rem !important;
+}
+
+/* 7. Vaani AI Messages: High-Specificity Violet User Bubbles & Crisp White Editorial Insight Cards */
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]),
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]),
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"][aria-label*="user" i],
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:not(:has(.vs-insight-wrap)):not(:has([data-testid="stChatMessageAvatarAssistant"])):not(:has([data-testid="chatAvatarIcon-assistant"])):not(:has([class*="st-key-card-workflow-"])):not(:has([class*="st-key-chat-replacement-offer-"])) {
+  background: linear-gradient(135deg, #5B21B6 0%, #7C3AED 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.30) !important;
+  border-radius: 16px 16px 4px 16px !important;
+  padding: 0.68rem 0.9rem !important;
+  margin-left: 1.15rem !important;
+  margin-bottom: 0.6rem !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22) !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageAvatarUser"],
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"]:has(.vs-insight-wrap) [data-testid="stChatMessageAvatarAssistant"] {
+  display: none !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) *,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) *,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"][aria-label*="user" i] *,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:not(:has(.vs-insight-wrap)):not(:has([data-testid="stChatMessageAvatarAssistant"])):not(:has([data-testid="chatAvatarIcon-assistant"])):not(:has([class*="st-key-card-workflow-"])):not(:has([class*="st-key-chat-replacement-offer-"])) * {
+  color: #FFFFFF !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stCaptionContainer"],
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stCaptionContainer"] p,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"][data-testid="stChatMessage"]:not(:has(.vs-insight-wrap)):not(:has([data-testid="stChatMessageAvatarAssistant"])) [data-testid="stCaptionContainer"] p {
+  color: #EDE9FE !important;
+  font-size: 0.7rem !important;
+}
+
+/* Crisp white editorial insight card in dock, floating panel, AND standalone assistant */
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [data-testid="stChatMessage"]:has(.vs-insight-wrap) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin-bottom: 0.75rem !important;
+}
+[data-testid="stChatMessage"] .vs-insight-wrap .vs-insight-card {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(203, 213, 225, 0.95) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16) !important;
+  overflow: hidden !important;
+  color: #1E293B !important;
+}
+/* High-specificity dark text inside white card (defeats legacy dark-glass strong/p rules) */
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-body,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-body *,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-takeaways,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-takeaways * {
+  color: #1E293B !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card strong,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card b {
+  color: #0F172A !important;
+  font-weight: 700 !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-takeaway-check {
+  color: #059669 !important;
+  font-weight: 800 !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-metric {
+  background: #F2FBF6 !important;
+  border: 1px solid #A7F3D0 !important;
+  border-radius: 12px !important;
+  padding: 0.5rem 0.65rem !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-metric-lbl {
+  color: #475569 !important;
+  font-size: 0.68rem !important;
+  font-weight: 700 !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-metric-val {
+  color: #064E3B !important;
+  font-size: 0.94rem !important;
+  font-weight: 800 !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-compliance,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-compliance summary,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel, .stApp) [data-testid="stChatMessage"]:not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-wrap .vs-insight-card .vs-insight-compliance-body {
+  background: #F8FAFC !important;
+  color: #475569 !important;
+}
+.vs-insight-card .chat-prose-line {
+  display: block !important;
+  margin-bottom: 0.35rem !important;
+  line-height: 1.5 !important;
+}
+.vs-insight-card .chat-prose-bullet {
+  display: block !important;
+  padding-left: 0.65rem !important;
+  margin-bottom: 0.4rem !important;
+  font-size: 0.78rem !important;
+  color: #334155 !important;
+  border-left: 2px solid #A7F3D0 !important;
+}
+.vs-insight-card .vs-insight-summary {
+  display: block !important;
+  margin-top: 0.55rem !important;
+  padding-top: 0.45rem !important;
+  border-top: 1px solid #E2E8F0 !important;
+  font-size: 0.78rem !important;
+  line-height: 1.48 !important;
+  color: #0F172A !important;
+}
+
+/* 8. Aligned Message Action Footer (Copy, Details, Options) — Zero overlap */
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] {
+  display: block !important;
+  margin-top: 0.45rem !important;
+  padding: 0 0.1rem !important;
+  width: 100% !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] [data-testid="stHorizontalBlock"] {
+  gap: 0.35rem !important;
+  align-items: center !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] [data-testid="stPopover"] {
+  justify-content: flex-start !important;
+  width: 100% !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] button {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  border-radius: 999px !important;
+  width: auto !important;
+  min-width: 32px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 0.6rem !important;
+  color: #EDE9FE !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] button p,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] button span {
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  color: #EDE9FE !important;
+  white-space: nowrap !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] button:hover {
+  background: rgba(16, 185, 129, 0.28) !important;
+  border-color: #6EE7B7 !important;
+  color: #FFFFFF !important;
+}
+
+/* 9. White Composer Pill Vertical Center Alignment */
+.st-key-copilot-composer-pill input,
+.st-key-copilot-composer-pill textarea {
+  line-height: 1.35 !important;
+  padding-top: 0.42rem !important;
+  padding-bottom: 0.42rem !important;
+  min-height: 36px !important;
+  box-sizing: border-box !important;
+}
+.st-key-copilot-composer-pill [data-testid="stMarkdownContainer"] {
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.st-key-copilot-composer-pill #vaani-manual-mic {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.st-key-copilot-composer-pill #vaani-manual-mic button {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  font-size: 1.05rem !important;
+  line-height: 1 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* 10. Accessibility: Visible Keyboard Focus & Forced Colors Mode Fallbacks */
+:where(button, a, input, textarea, select, summary, [role="tab"], [role="combobox"]):focus-visible {
+  outline: 3px solid #059669 !important;
+  outline-offset: 2px !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) :where(button, a, input, textarea, summary, [role="combobox"]):focus-visible {
+  outline: 3px solid #34D399 !important;
+  outline-offset: 2px !important;
+}
+@media (forced-colors: active) {
+  .vs-kpi-card,
+  .vs-health-card,
+  .vs-insight-card,
+  .fintech-tx-row,
+  .acct-summary-item,
+  .st-key-hands-free-control,
+  .st-key-copilot-composer-pill,
+  .vs-details-panel,
+  .vs-inv-item,
+  .vs-tl-row,
+  .vs-fact-row {
+    border: 1px solid CanvasText !important;
+  }
+  :where(button, a, input, textarea, select, summary, [role="tab"]):focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+}
+
+/* ==========================================================================
+   COMPLETE FRONTEND PRODUCT POLISH — UNIFIED DESIGN SYSTEM, VAANI AI REDESIGN,
+   CLEAN POPOVERS, STRUCTURED INVESTIGATIONS & MULTI-BREAKPOINT RESPONSIVENESS
+   (1440px / 1280px / 1024px / 768px / 390px / 360px)
+   ========================================================================== */
+
+:root {
+  --vs-bg-page: #F2FBF6;
+  --vs-bg-surface: #FFFFFF;
+  --vs-bg-mint: #E9F7F0;
+  --vs-bg-subtle: #F8FAFC;
+  --vs-emerald-900: #064E3B;
+  --vs-emerald-700: #047857;
+  --vs-emerald-600: #059669;
+  --vs-emerald-500: #10B981;
+  --vs-emerald-50: #ECFDF5;
+  --vs-violet-950: #2E1065;
+  --vs-violet-900: #3B0764;
+  --vs-violet-800: #4C1D95;
+  --vs-violet-700: #5B21B6;
+  --vs-violet-600: #6D28D9;
+  --vs-violet-50: #F5F3FF;
+  --vs-ink-primary: #0F172A;
+  --vs-ink-secondary: #334155;
+  --vs-ink-muted: #64748B;
+  --vs-border-subtle: #E2E8F0;
+  --vs-border-strong: #CBD5E1;
+  --vs-radius-sm: 10px;
+  --vs-radius-md: 14px;
+  --vs-radius-lg: 18px;
+  --vs-radius-pill: 999px;
+  --vs-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --vs-shadow-sm: 0 3px 10px rgba(15, 23, 42, 0.06);
+  --vs-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.10);
+  --vs-shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.16);
+  --vs-focus-ring: #059669;
+  --vs-focus-ring-dark: #34D399;
+  --vs-target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --vs-target-size: 44px;
+  }
+}
+
+/* Typography refinement: balance headings, prettify prose, prevent horizontal overflow */
+h1, h2, h3 {
+  text-wrap: balance;
+}
+p, li {
+  text-wrap: pretty;
+}
+body {
+  overflow-wrap: break-word;
+}
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+/* Consistent DataFrame scrolling (never hide horizontal overflow on multi-column tables) */
+div[data-testid="stDataFrame"] {
+  overflow: auto !important;
+  max-inline-size: 100% !important;
+  border-radius: var(--vs-radius-md) !important;
+  border: 1px solid var(--vs-border-subtle) !important;
+  box-shadow: var(--vs-shadow-xs) !important;
+}
+
+/* Consistent metric wrapping (fixes nowrap regression at 3907-3912 across Loans/Accounts/Cards/Support) */
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) div[data-testid="stMetric"] {
+  overflow: visible !important;
+  border-radius: var(--vs-radius-md) !important;
+  border: 1px solid var(--vs-border-subtle) !important;
+  box-shadow: var(--vs-shadow-xs) !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) div[data-testid="stMetricValue"],
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) div[data-testid="stMetricValue"] * {
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  line-height: 1.2 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Consistent page-heading rhythm & spacing */
+.page-heading {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.15rem !important;
+  margin-bottom: 0.35rem !important;
+  padding-bottom: 0.55rem !important;
+  border-bottom: 1px solid var(--vs-border-subtle) !important;
+}
+.page-heading span {
+  font-size: 0.72rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--vs-violet-700) !important;
+}
+.page-heading strong {
+  font-size: clamp(1.35rem, 2.2vw, 1.7rem) !important;
+  font-weight: 800 !important;
+  color: var(--vs-ink-primary) !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.2 !important;
+}
+.caption-muted {
+  color: var(--vs-ink-muted) !important;
+  font-size: 0.88rem !important;
+  line-height: 1.45 !important;
+  margin-bottom: 0.75rem !important;
+}
+
+/* Consistent cards, expanders & form panels across all banking modules */
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) div[data-testid="stExpander"] {
+  background: var(--vs-bg-surface) !important;
+  border: 1px solid var(--vs-border-subtle) !important;
+  border-radius: var(--vs-radius-md) !important;
+  box-shadow: var(--vs-shadow-xs) !important;
+  margin-bottom: 0.65rem !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) div[data-testid="stExpander"] summary {
+  font-weight: 700 !important;
+  color: var(--vs-ink-primary) !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) div[data-testid="stTabs"] button[role="tab"] {
+  white-space: nowrap !important;
+  font-weight: 600 !important;
+}
+:is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) div[data-testid="stTabs"] [role="tablist"] {
+  overflow-x: auto !important;
+  scrollbar-width: thin !important;
+  flex-wrap: nowrap !important;
+  gap: 0.25rem !important;
+}
+
+/* ==========================================================================
+   CLEAN POPOVER SYSTEM (Eliminates stacked double borders & 360px overflow)
+   ========================================================================== */
+div[data-baseweb="popover"],
+div[data-baseweb="popover"] > div,
+div[data-baseweb="layer"] {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+div[data-baseweb="popover"] {
+  z-index: 999999 !important;
+}
+div[data-testid="stPopoverBody"] {
+  background-color: var(--vs-bg-surface) !important;
+  color: var(--vs-ink-primary) !important;
+  border: 1px solid var(--vs-border-strong) !important;
+  border-radius: var(--vs-radius-md) !important;
+  box-shadow: var(--vs-shadow-lg) !important;
+  width: auto !important;
+  min-width: 248px !important;
+  max-width: min(340px, calc(100dvw - 1.5rem)) !important;
+  max-height: min(60dvh, 420px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  padding: 0.8rem 0.9rem !important;
+}
+div[data-testid="stPopoverContent"],
+div[data-testid="stPopover"] div[role="dialog"] {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+ul[data-baseweb="menu"],
+div[data-baseweb="menu"] {
+  background-color: var(--vs-bg-surface) !important;
+  color: var(--vs-ink-primary) !important;
+  border: 1px solid var(--vs-border-strong) !important;
+  border-radius: var(--vs-radius-sm) !important;
+  box-shadow: var(--vs-shadow-md) !important;
+}
+
+/* Structured Response Details panel inside Vaani AI Details popover */
+.vs-details-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  color: var(--vs-ink-primary);
+  font-size: 0.8rem;
+}
+.vs-det-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.42rem;
+  border-bottom: 1px solid var(--vs-border-subtle);
+}
+.vs-det-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--vs-ink-primary);
+}
+.vs-det-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.48rem;
+  border-radius: var(--vs-radius-pill);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--vs-emerald-50);
+  color: var(--vs-emerald-900);
+  border: 1px solid #A7F3D0;
+}
+.vs-det-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+}
+.vs-det-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+}
+.vs-det-k {
+  color: var(--vs-ink-muted);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.vs-det-v {
+  color: var(--vs-ink-primary);
+  font-weight: 700;
+  text-align: right;
+}
+.vs-det-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  background: var(--vs-violet-50);
+  color: var(--vs-violet-800);
+  border: 1px solid #DDD6FE;
+  border-radius: 6px;
+  padding: 0.1rem 0.42rem;
+}
+.vs-det-note {
+  font-size: 0.73rem;
+  line-height: 1.42;
+  color: var(--vs-ink-secondary);
+  background: var(--vs-bg-subtle);
+  border: 1px solid var(--vs-border-subtle);
+  border-radius: 8px;
+  padding: 0.42rem 0.55rem;
+}
+.vs-det-hint {
+  font-size: 0.68rem;
+  color: var(--vs-ink-muted);
+  text-align: right;
+}
+
+/* ==========================================================================
+   VAANI AI PANEL REDESIGN — CONTROLS, WAVEFORM, SCROLL & COMPOSER PERFECTION
+   ========================================================================== */
+.st-key-floating-assistant-dock {
+  background: linear-gradient(165deg, #2E1065 0%, #3F1B7E 48%, #2A0F5C 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.32) !important;
+}
+.st-key-vaani-dock-controls {
+  padding: 0.42rem 0.85rem 0.65rem !important;
+  box-sizing: border-box !important;
+}
+.st-key-vaani-dock-controls [data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+  min-height: 40px !important;
+  border-radius: 12px !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) .vaani-waveform {
+  height: 24px !important;
+  margin: 0.45rem 0.85rem 0.42rem !important;
+  border-radius: 12px !important;
+  background: radial-gradient(ellipse at center, rgba(16, 185, 129, 0.20), rgba(46, 16, 101, 0.16) 72%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) .vaani-waveform i {
+  height: 8px !important;
+  background: linear-gradient(180deg, #34D399, #A78BFA 65%, #DDD6FE) !important;
+}
+.st-key-copilot-chat-scroll-area {
+  scrollbar-gutter: stable !important;
+  overscroll-behavior: contain !important;
+}
+
+/* Hide redundant popover dropdown chevron in Vaani AI message action pills (both dock & panel) */
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] [data-testid="stPopoverButton"] svg,
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] [data-testid="stPopoverButton"] div[aria-hidden="true"] {
+  display: none !important;
+}
+
+/* Composer Pill: Exact BaseWeb reset + vertical centering (eliminates "Ask Vaani..." baseline clipping) */
+.st-key-floating-assistant-dock .st-key-copilot-sticky-composer,
+.st-key-floating-assistant-panel .st-key-copilot-sticky-composer {
+  padding: 0.55rem 0.7rem max(0.58rem, env(safe-area-inset-bottom, 0px)) !important;
+  background: rgba(24, 10, 52, 0.44) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+.st-key-copilot-composer-pill {
+  padding: 5px 7px !important;
+  border: 1.5px solid #D8CCF8 !important;
+  border-radius: 18px !important;
+  background: #FFFFFF !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+.st-key-copilot-composer-pill:focus-within {
+  border-color: #10B981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.26), 0 6px 18px rgba(15, 23, 42, 0.22) !important;
+}
+.st-key-copilot-composer-pill div[data-testid="stHorizontalBlock"] {
+  display: grid !important;
+  grid-template-columns: 36px minmax(0, 1fr) 40px 38px !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+  min-height: 40px !important;
+  flex-wrap: nowrap !important;
+}
+.st-key-copilot-composer-pill [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+.st-key-copilot-composer-pill [data-testid="stColumn"]:nth-child(1),
+.st-key-copilot-composer-pill [data-testid="stColumn"]:nth-child(2),
+.st-key-copilot-composer-pill [data-testid="stColumn"]:nth-child(3),
+.st-key-copilot-composer-pill [data-testid="stColumn"]:nth-child(4) {
+  width: 100% !important;
+  min-width: 0 !important;
+  flex: initial !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.st-key-copilot-composer-pill [data-testid="stTextArea"] label[data-testid="stWidgetLabel"],
+.st-key-copilot-composer-pill .stTextArea label[data-testid="stWidgetLabel"],
+.st-key-copilot-composer-pill [data-testid="stTextArea"] label {
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.st-key-copilot-composer-pill [class*="st-key-copilot_text_input_"],
+.st-key-copilot-composer-pill [class*="st-key-copilot_text_input_"] [data-testid="stTextArea"],
+.st-key-copilot-composer-pill [data-testid="stTextAreaRootElement"],
+.st-key-copilot-composer-pill [data-testid="stTextArea"] [data-baseweb="textarea"],
+.st-key-copilot-composer-pill [data-testid="stTextArea"] [data-baseweb="base-input"] {
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  display: block !important;
+  overflow: hidden !important;
+}
+.st-key-copilot-composer-pill [class*="st-key-copilot_text_input_"] [data-testid="stTextArea"] textarea {
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  padding: 8px 8px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #0F172A !important;
+  font-size: 0.88rem !important;
+  line-height: 22px !important;
+  resize: none !important;
+  overflow-y: auto !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+  outline: none !important;
+  display: block !important;
+}
+.st-key-copilot-composer-pill [class*="st-key-copilot_text_input_"] [data-testid="stTextArea"] textarea::placeholder {
+  color: #64748B !important;
+  opacity: 1 !important;
+  line-height: 22px !important;
+}
+.st-key-copilot-composer-pill [data-testid="stPopoverButton"] {
+  width: 34px !important;
+  min-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  border-radius: 10px !important;
+}
+.st-key-floating-assistant-dock .st-key-copilot_send_button button,
+.st-key-floating-assistant-panel .st-key-copilot_send_button button {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 50% !important;
+  background: linear-gradient(135deg, #059669 0%, #6D28D9 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 3px 10px rgba(76, 29, 149, 0.28) !important;
+}
+.st-key-floating-assistant-dock .st-key-copilot_send_button button:hover,
+.st-key-floating-assistant-panel .st-key-copilot_send_button button:hover {
+  filter: brightness(1.08) !important;
+}
+
+/* ==========================================================================
+   TRANSACTION INVESTIGATION STRUCTURED DIAGNOSTICS UI
+   ========================================================================== */
+.vs-inv-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.55rem 0 0.85rem;
+}
+.vs-score-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.26rem 0.65rem;
+  border-radius: var(--vs-radius-pill);
+  background: var(--vs-bg-subtle);
+  border: 1px solid var(--vs-border-strong);
+  color: var(--vs-ink-primary);
+  font-size: 0.76rem;
+}
+.vs-score-track {
+  display: inline-block;
+  width: 56px;
+  height: 6px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+}
+.vs-score-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+.vs-score-fill.vs-sev-high { background: #DC2626; }
+.vs-score-fill.vs-sev-medium { background: #D97706; }
+.vs-score-fill.vs-sev-low { background: #059669; }
+.vs-screening-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.24rem 0.62rem;
+  border-radius: var(--vs-radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+.vs-inv-list,
+.vs-tl-list,
+.vs-fact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+  margin: 0.35rem 0 0.75rem;
+}
+.vs-inv-item {
+  background: var(--vs-bg-subtle);
+  border: 1px solid var(--vs-border-subtle);
+  border-left: 3px solid var(--vs-violet-700);
+  border-radius: var(--vs-radius-sm);
+  padding: 0.58rem 0.78rem;
+}
+.vs-inv-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.22rem;
+}
+.vs-inv-code {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--vs-ink-primary);
+}
+.vs-inv-raw-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  color: var(--vs-violet-800);
+  background: var(--vs-violet-50);
+  border: 1px solid #DDD6FE;
+  border-radius: 6px;
+  padding: 0.06rem 0.38rem;
+}
+.vs-inv-wt {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #991B1B;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 999px;
+  padding: 0.06rem 0.42rem;
+}
+.vs-inv-item-body {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--vs-ink-secondary);
+}
+.vs-tl-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.48rem 0.7rem;
+  background: var(--vs-bg-surface);
+  border: 1px solid var(--vs-border-subtle);
+  border-radius: var(--vs-radius-sm);
+}
+.vs-tl-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-top: 0.32rem;
+  flex: 0 0 9px;
+  background: linear-gradient(135deg, #059669, #6D28D9);
+}
+.vs-tl-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.vs-tl-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--vs-emerald-900);
+  background: var(--vs-emerald-50);
+  border: 1px solid #A7F3D0;
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  white-space: nowrap;
+}
+.vs-tl-meta {
+  font-size: 0.8rem;
+  color: var(--vs-ink-secondary);
+  overflow-wrap: break-word;
+}
+.vs-fact-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.44rem 0.68rem;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--vs-ink-secondary);
+  background: var(--vs-bg-subtle);
+  border: 1px solid var(--vs-border-subtle);
+}
+.vs-fact-row.fact-observed { border-left: 3px solid var(--vs-emerald-600); }
+.vs-fact-row.fact-inferred { border-left: 3px solid var(--vs-violet-600); }
+.vs-fact-row.fact-unknown  { border-left: 3px solid #D97706; }
+.vs-fact-ico {
+  flex: 0 0 auto;
+  font-weight: 800;
+}
+.vs-ref-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  margin: 0.25rem 0 0.6rem;
+}
+.vs-ref-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 6px;
+  background: var(--vs-bg-subtle);
+  border: 1px solid var(--vs-border-strong);
+  color: var(--vs-ink-primary);
+}
+
+/* ==========================================================================
+   MULTI-BREAKPOINT RESPONSIVE ARCHITECTURE
+   (1440px Desktop / 1280px Laptop / 1024px Tablet / 768px Tablet / 390px & 360px Mobile)
+   ========================================================================== */
+
+/* Streamlit 1.66 stColumn parity when Copilot dock is open on desktop (1281px-1520px) */
+.st-key-banking-workspace-copilot-open [data-testid="stHorizontalBlock"] {
+  flex-wrap: wrap !important;
+  gap: 0.65rem !important;
+}
+.st-key-banking-workspace-copilot-open :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+  min-width: 0 !important;
+}
+.st-key-banking-workspace-copilot-open .st-key-tx-filter-panel :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+  flex: 1 1 200px !important;
+}
+
+/* 1280px Laptop & 1024px Tablet: Right-anchored overlay Copilot drawer + clean 2-row header */
+.security-banner {
+  background: linear-gradient(135deg, #064E3B 0%, #3B0764 100%) !important;
+  border: 1px solid rgba(167, 139, 250, 0.28) !important;
+  border-radius: var(--vs-radius-md) !important;
+  padding: 0.9rem 1.15rem !important;
+  box-shadow: 0 6px 20px rgba(46, 16, 101, 0.16) !important;
+}
+.vs-auth-topbar {
+  padding-top: 2.2rem !important;
+}
+.st-key-view-all-tx-link button {
+  white-space: nowrap !important;
+  padding: 0.36rem 0.65rem !important;
+}
+div[data-testid="stMetricLabel"] p {
+  font-size: 0.78rem !important;
+  line-height: 1.25 !important;
+}
+
+/* Remove legacy ghost outer wrapper box around ✨ Vaani AI header button */
+:is(.st-key-profile-header, .st-key-profile-header-copilot-open) .st-key-header-copilot-toggle {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+
+@media (max-width: 1280px) {
+  .st-key-main-nav-container-copilot-open,
+  .st-key-banking-workspace-copilot-open,
+  .st-key-profile-header-copilot-open {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-right: 0 !important;
+  }
+  .st-key-main-nav-container [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+  }
+  .st-key-main-nav-container :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+    flex: 1 1 175px !important;
+    min-width: 165px !important;
+  }
+  .st-key-assistant-responsive-open .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-dock {
+    inset: 0.75rem 0.75rem 0.75rem auto !important;
+    left: auto !important;
+    right: 0.75rem !important;
+    width: min(410px, calc(100dvw - 1.5rem)) !important;
+    max-width: calc(100dvw - 1.5rem) !important;
+    height: calc(100dvh - 1.5rem) !important;
+    max-height: calc(100dvh - 1.5rem) !important;
+    z-index: 1050 !important;
+  }
+  .st-key-floating-assistant-dock .vaani-waveform {
+    margin: 0.5rem 0.85rem 0.5rem !important;
+    flex-shrink: 0 !important;
+  }
+}
+
+/* 1024px–1200px Tablet Landscape: Clean 2-row header, stack dense side-by-side panels, 2-col filter grids */
+@media (max-width: 1200px) {
+  :is(.st-key-profile-header, .st-key-profile-header-copilot-open) [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+    row-gap: 0.5rem !important;
+    column-gap: 0.55rem !important;
+    align-items: center !important;
+  }
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(1) {
+    flex: 1 1 200px !important;
+    min-width: 180px !important;
+  }
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(2) {
+    flex: 1 1 220px !important;
+    min-width: 200px !important;
+  }
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(3),
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(4),
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(5) {
+    flex: 0 1 auto !important;
+    width: auto !important;
+    min-width: fit-content !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  :is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+  }
+  .st-key-tx-filter-panel :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+    flex: 1 1 calc(50% - 0.5rem) !important;
+    min-width: 190px !important;
+  }
+  .vs-health-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* 768px Tablet Portrait & Mobile: Full-width stacked layout + clean Vaani AI drawer + zero overflow */
+@media (max-width: 768px) {
+  .block-container {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    padding-top: 3.35rem !important;
+    max-width: 100dvw !important;
+    box-sizing: border-box !important;
+  }
+  .st-key-profile-header,
+  .st-key-profile-header-copilot-open {
+    padding: 0.75rem 0.8rem !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+  .st-key-profile-header [data-testid="stHorizontalBlock"],
+  .st-key-profile-header-copilot-open [data-testid="stHorizontalBlock"] {
+    row-gap: 0.75rem !important;
+    column-gap: 0.5rem !important;
+    align-items: center !important;
+  }
+  .st-key-profile-header [data-testid="stElementContainer"],
+  .st-key-profile-header-copilot-open [data-testid="stElementContainer"] {
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+  }
+  .st-key-profile-header .brand-lockup {
+    min-height: 44px !important;
+    margin: 0 !important;
+  }
+  .st-key-profile-header .profile-identity {
+    border-left: none !important;
+    padding-left: 0 !important;
+    padding-top: 0.45rem !important;
+    border-top: 1px solid var(--vs-border-subtle) !important;
+  }
+  .st-key-assistant-responsive-open .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-dock {
+    inset: 0.5rem !important;
+    width: calc(100dvw - 1rem) !important;
+    max-width: calc(100dvw - 1rem) !important;
+    height: calc(100dvh - 1rem) !important;
+    max-height: calc(100dvh - 1rem) !important;
+    border-radius: 16px !important;
+  }
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(1),
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(2) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(3),
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(4),
+  .st-key-profile-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(5) {
+    flex: 0 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  .st-key-profile-header .demo-badge {
+    font-size: 0.6rem !important;
+    padding: 0.24rem 0.5rem !important;
+    letter-spacing: 0.05em !important;
+  }
+  .st-key-profile-header .st-key-header-copilot-toggle > button,
+  .st-key-profile-header div[data-testid="stButton"].st-key-header-copilot-toggle > button {
+    min-width: 96px !important;
+    padding: 0.38rem 0.68rem !important;
+    font-size: 0.8rem !important;
+  }
+  .st-key-main-nav-container :is(div[data-testid="column"], div[data-testid="stColumn"]),
+  .st-key-main-nav-container-copilot-open :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+    flex: 1 1 calc(50% - 0.45rem) !important;
+    min-width: 140px !important;
+  }
+  :is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed)
+    [data-testid="stHorizontalBlock"]:not(:has(.st-key-copilot-composer-pill))
+    > :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  :is(.st-key-banking-workspace-copilot-open, .st-key-banking-workspace-copilot-closed) .loan-details-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .st-key-overview-hero-shell [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+  }
+  .st-key-overview-hero-shell [data-testid="stColumn"] {
+    flex: 1 1 auto !important;
+    min-width: 96px !important;
+  }
+  .st-key-floating-assistant-dock {
+    width: calc(100dvw - 1rem) !important;
+    max-width: calc(100dvw - 1rem) !important;
+    height: calc(100dvh - 1rem) !important;
+    max-height: calc(100dvh - 1rem) !important;
+    top: 0.5rem !important;
+    right: 0.5rem !important;
+    left: 0.5rem !important;
+    border-radius: 16px !important;
+  }
+  /* Keep Vaani AI drawer header (brand + X close button) on ONE row on mobile */
+  .st-key-floating-assistant-header [data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.4rem !important;
+  }
+  .st-key-floating-assistant-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(1) {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+  }
+  .st-key-floating-assistant-header :is(div[data-testid="column"], div[data-testid="stColumn"]):nth-child(2) {
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    min-width: 40px !important;
+  }
+  /* Keep Vaani AI waveform cleanly separated from Paused/Resume bar on mobile */
+  .st-key-floating-assistant-dock .vaani-waveform {
+    height: 22px !important;
+    margin: 0.5rem 0.85rem 0.55rem !important;
+    flex-shrink: 0 !important;
+  }
+  .st-key-floating-assistant-dock .st-key-hands-free-control {
+    margin-top: 0.2rem !important;
+    flex-shrink: 0 !important;
+  }
+  /* Keep Copy / Details / ... action pills on ONE horizontal row on mobile */
+  :is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] [data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important;
+    gap: 0.35rem !important;
+    align-items: center !important;
+  }
+  :is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-msg-opts-"] :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+    flex: 0 1 auto !important;
+    width: auto !important;
+    min-width: fit-content !important;
+  }
+  .st-key-copilot-composer-pill div[data-testid="stHorizontalBlock"] {
+    grid-template-columns: 34px minmax(0, 1fr) 36px 36px !important;
+    gap: 4px !important;
+  }
+  .st-key-vaani-wake-host .vaani-compact-voice {
+    flex-wrap: wrap !important;
+    border-radius: 14px !important;
+  }
+}
+
+/* 390px & 360px Narrow Mobile: Zero clipping, zero horizontal overflow */
+@media (max-width: 440px) {
+  .block-container {
+    padding-left: 0.55rem !important;
+    padding-right: 0.55rem !important;
+    padding-top: 3.35rem !important;
+  }
+  .st-key-profile-header [data-testid="stHorizontalBlock"] {
+    gap: 0.35rem !important;
+  }
+  .st-key-profile-header .demo-badge {
+    font-size: 0.56rem !important;
+    padding: 0.2rem 0.44rem !important;
+  }
+  .st-key-profile-header .st-key-header-copilot-toggle > button,
+  .st-key-profile-header div[data-testid="stButton"].st-key-header-copilot-toggle > button {
+    min-width: 88px !important;
+    padding: 0.34rem 0.58rem !important;
+    font-size: 0.76rem !important;
+  }
+  .st-key-main-nav-container :is(div[data-testid="column"], div[data-testid="stColumn"]),
+  .st-key-main-nav-container-copilot-open :is(div[data-testid="column"], div[data-testid="stColumn"]) {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+  }
+  .fintech-tx-row {
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+    padding: 0.72rem 0.78rem !important;
+  }
+  .tx-right {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding-top: 0.35rem !important;
+    border-top: 1px dashed var(--vs-border-subtle) !important;
+  }
+  .vs-verify-segmented {
+    grid-template-columns: 1fr !important;
+    gap: 0.35rem !important;
+  }
+  .vs-hero-amount,
+  .hero-balance-amount {
+    font-size: clamp(1.45rem, 6.5vw, 1.85rem) !important;
+  }
+  div[data-testid="stPopoverBody"] {
+    min-width: 220px !important;
+    max-width: calc(100dvw - 1rem) !important;
+  }
+}
+
+/* ==========================================================================
+   CARD REPLACEMENT & WORKFLOW CONTROLS — HIGH-CONTRAST BUTTONS & FORM STATES
+   Fixes pale white-on-white button labels caused by inherited dock/chat white
+   text rules and low-contrast disabled button opacity across all viewports.
+   ========================================================================== */
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:not([kind="primary"]):not([kind="primaryFormSubmit"]):not([data-testid="stBaseButton-primary"]):not([data-testid="stBaseButton-primaryFormSubmit"]):not(:disabled) {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  color: #35205E !important;
+  border: 1.5px solid #B79FF2 !important;
+  border-radius: 10px !important;
+  min-height: 44px !important;
+  padding: 0.55rem 0.95rem !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  box-shadow: 0 2px 6px rgba(46, 16, 101, 0.10) !important;
+  opacity: 1 !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:not([kind="primary"]):not([kind="primaryFormSubmit"]):not([data-testid="stBaseButton-primary"]):not([data-testid="stBaseButton-primaryFormSubmit"]):not(:disabled) :is(*, p, span, div) {
+  color: #35205E !important;
+  background: transparent !important;
+  opacity: 1 !important;
+}
+
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:not([kind="primary"]):not([kind="primaryFormSubmit"]):not([data-testid="stBaseButton-primary"]):not([data-testid="stBaseButton-primaryFormSubmit"]):not(:disabled):hover {
+  background: #F3EEFF !important;
+  background-color: #F3EEFF !important;
+  border-color: #7C5CE6 !important;
+  color: #241247 !important;
+  box-shadow: 0 4px 12px rgba(85, 48, 146, 0.18) !important;
+}
+
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:not([kind="primary"]):not([kind="primaryFormSubmit"]):not([data-testid="stBaseButton-primary"]):not([data-testid="stBaseButton-primaryFormSubmit"]):not(:disabled):hover :is(*, p, span, div) {
+  color: #241247 !important;
+}
+
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:not([kind="primary"]):not([kind="primaryFormSubmit"]):not([data-testid="stBaseButton-primary"]):not([data-testid="stBaseButton-primaryFormSubmit"]):not(:disabled):active {
+  background: #E7DCFF !important;
+  background-color: #E7DCFF !important;
+  border-color: #553092 !important;
+  color: #1E0F3B !important;
+}
+
+/* Primary workflow action buttons: deep VaaniShield purple with crisp white labels */
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) :is(
+  button[kind="primary"],
+  button[kind="primaryFormSubmit"],
+  button[data-testid="stBaseButton-primary"],
+  button[data-testid="stBaseButton-primaryFormSubmit"]
+):not(:disabled) {
+  background: #553092 !important;
+  background-color: #553092 !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid #43227A !important;
+  border-radius: 10px !important;
+  min-height: 44px !important;
+  padding: 0.55rem 0.95rem !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  box-shadow: 0 4px 12px rgba(46, 16, 101, 0.28) !important;
+  opacity: 1 !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) :is(
+  button[kind="primary"],
+  button[kind="primaryFormSubmit"],
+  button[data-testid="stBaseButton-primary"],
+  button[data-testid="stBaseButton-primaryFormSubmit"]
+):not(:disabled) :is(*, p, span, div) {
+  color: #FFFFFF !important;
+  background: transparent !important;
+  opacity: 1 !important;
+}
+
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"]
+) :is(
+  button[kind="primary"],
+  button[kind="primaryFormSubmit"],
+  button[data-testid="stBaseButton-primary"],
+  button[data-testid="stBaseButton-primaryFormSubmit"]
+):not(:disabled):hover {
+  background: #45247C !important;
+  background-color: #45247C !important;
+  border-color: #351965 !important;
+  box-shadow: 0 6px 16px rgba(46, 16, 101, 0.36) !important;
+}
+
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"]
+) :is(
+  button[kind="primary"],
+  button[kind="primaryFormSubmit"],
+  button[data-testid="stBaseButton-primary"],
+  button[data-testid="stBaseButton-primaryFormSubmit"]
+):not(:disabled):active {
+  background: #371B66 !important;
+  background-color: #371B66 !important;
+}
+
+/* Disabled workflow buttons: clearly muted yet high-contrast (>= 7:1) and never bleached */
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:disabled,
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) [data-testid="stChatMessage"] :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:disabled,
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"]
+) button[disabled] {
+  background: #EDE9FE !important;
+  background-color: #EDE9FE !important;
+  color: #4A3B69 !important;
+  border: 1.5px dashed #A794D4 !important;
+  border-radius: 10px !important;
+  min-height: 44px !important;
+  padding: 0.55rem 0.95rem !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  cursor: not-allowed !important;
+}
+
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:disabled :is(*, p, span, div),
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) [data-testid="stChatMessage"] :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"],
+  [class*="st-key-workflow-incident-"],
+  [class*="st-key-workflow-replacement-"]
+) button:disabled :is(*, p, span, div),
+:is(
+  .st-key-floating-assistant-dock,
+  .st-key-floating-assistant-panel,
+  .stApp,
+  body
+) :is(
+  [class*="st-key-card-workflow-"],
+  [class*="st-key-chat-replacement-offer-"]
+) button[disabled] :is(*, p, span, div) {
+  color: #4A3B69 !important;
+  background: transparent !important;
+  opacity: 1 !important;
+}
+
+/* Loading / busy & keyboard focus states for card workflow buttons */
+:is([class*="st-key-card-workflow-"], [class*="st-key-chat-replacement-offer-"]) button[aria-busy="true"] {
+  cursor: progress !important;
+  border-style: solid !important;
+  opacity: 0.92 !important;
+}
+:is([class*="st-key-card-workflow-"], [class*="st-key-chat-replacement-offer-"]) button:focus-visible {
+  outline: 3px solid #7C3AED !important;
+  outline-offset: 2px !important;
+}
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) :is([class*="st-key-card-workflow-"], [class*="st-key-chat-replacement-offer-"]) button:focus-visible {
+  outline: 3px solid #34D399 !important;
+  outline-offset: 2px !important;
+}
+
+/* Private delivery address form inputs inside dark purple Vaani AI dock remain legible */
+:is(.st-key-floating-assistant-dock, .st-key-floating-assistant-panel) [class*="st-key-card-workflow-"] [data-testid="stTextInput"] input {
+  background: #FFFFFF !important;
+  color: #1E1B4B !important;
+  border: 1.5px solid #C4B5FD !important;
+  border-radius: 8px !important;
+}
+
+@media (max-width: 768px) {
+  :is([class*="st-key-card-workflow-"], [class*="st-key-chat-replacement-offer-"]) button {
+    width: 100% !important;
+    min-height: 44px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+}
+
+/* =====================================================================
+   VaaniShield 3.0 design layer
+   One calm visual language on top of the legacy layers: neutral canvas,
+   a single indigo brand accent, white surfaces, readable chat.
+   ===================================================================== */
+:root {
+  --vs3-ink: #0F172A;
+  --vs3-muted: #64748B;
+  --vs3-line: #E6E8EF;
+  --vs3-canvas: #F5F6FA;
+  --vs3-surface: #FFFFFF;
+  --vs3-brand: #4F46E5;
+  --vs3-brand-deep: #312E81;
+  --vs3-brand-soft: #EEF0FF;
+  --vs3-ok: #047857;
+  --vs3-warn: #B45309;
+  --vs3-radius: 14px;
+  --vs3-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -12px rgba(15, 23, 42, .12);
+}
+
+html body [data-testid="stAppViewContainer"],
+html body [data-testid="stMain"] {
+  background: var(--vs3-canvas) !important;
+}
+
+/* ---------- Header ---------- */
+html body :is(.st-key-profile-header, .st-key-profile-header-copilot-open) {
+  background: var(--vs3-surface) !important;
+  border: 1px solid var(--vs3-line) !important;
+  border-radius: var(--vs3-radius) !important;
+  box-shadow: var(--vs3-shadow) !important;
+  padding: .55rem .9rem !important;
+}
+html body .vs3-header-brand .brand-mark {
+  display: inline-grid; place-items: center;
+  width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--vs3-brand), #7C3AED) !important;
+  color: #fff !important; font-weight: 800; font-size: 1rem;
+  border: none !important;
+}
+html body .vs3-header-brand b { color: var(--vs3-ink) !important; font-size: 1.05rem; letter-spacing: -.01em; }
+html body .vs3-header-brand small { color: var(--vs3-muted) !important; letter-spacing: 0 !important; text-transform: none !important; font-weight: 500 !important; }
+html body .profile-identity strong { color: var(--vs3-ink) !important; font-size: .98rem !important; }
+html body .profile-identity span { color: var(--vs3-muted) !important; }
+html body .demo-badge {
+  background: #FFF7ED !important; color: #9A3412 !important; border: 1px solid #FED7AA !important;
+  font-size: .72rem !important; font-weight: 600 !important; letter-spacing: .02em !important;
+  border-radius: 999px !important; padding: .2rem .6rem !important; text-transform: none !important;
+}
+html body .st-key-header-copilot-toggle button {
+  background: var(--vs3-brand) !important; color: #fff !important;
+  border: none !important; border-radius: 999px !important; font-weight: 600 !important;
+  box-shadow: 0 6px 16px -6px rgba(79, 70, 229, .55) !important;
+}
+html body .st-key-header-copilot-toggle button * { color: #fff !important; }
+
+/* ---------- Module navigation: a quiet segmented control ---------- */
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) {
+  background: var(--vs3-surface) !important;
+  border: 1px solid var(--vs3-line) !important;
+  border-radius: 999px !important;
+  padding: .3rem !important;
+  box-shadow: none !important;
+}
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) [data-testid="stHorizontalBlock"] {
+  flex-wrap: nowrap !important; gap: .25rem !important;
+}
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) [data-testid="stColumn"] {
+  min-width: 0 !important; flex: 1 1 0 !important; width: auto !important;
+}
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) button {
+  min-height: 38px !important; height: 38px !important;
+  border-radius: 999px !important; border: none !important;
+  background: transparent !important; box-shadow: none !important;
+  padding: 0 .6rem !important;
+}
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) button p {
+  color: var(--vs3-muted) !important; font-weight: 600 !important; font-size: .86rem !important;
+  white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis;
+}
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) button[kind="primary"] {
+  background: var(--vs3-ink) !important;
+}
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) button[kind="primary"] p { color: #fff !important; }
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) button:not([kind="primary"]):hover {
+  background: var(--vs3-canvas) !important;
+}
+
+/* ---------- Sidebar ---------- */
+html body [data-testid="stSidebar"] { background: var(--vs3-surface) !important; border-right: 1px solid var(--vs3-line) !important; }
+html body [data-testid="stSidebar"] .sidebar-sections-heading { color: var(--vs3-muted) !important; letter-spacing: .08em !important; }
+html body [data-testid="stSidebar"] button[kind="primary"] {
+  background: var(--vs3-brand-soft) !important; border: none !important; box-shadow: none !important;
+}
+html body [data-testid="stSidebar"] button[kind="primary"] p { color: var(--vs3-brand-deep) !important; font-weight: 700 !important; }
+
+/* ---------- Page heading ---------- */
+html body .page-heading span { color: var(--vs3-muted) !important; letter-spacing: .06em !important; }
+html body .page-heading strong { color: var(--vs3-ink) !important; letter-spacing: -.02em !important; }
+
+/* ---------- Vaani dock: light, readable chat ---------- */
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) {
+  background: var(--vs3-surface) !important;
+  border: 1px solid var(--vs3-line) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, .28) !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) :is(p, span, li, label, strong, b, small, h1, h2, h3, h4, td, th) {
+  color: var(--vs3-ink);
+}
+html body [class*="st-key-floating-assistant-header"] {
+  background: var(--vs3-surface) !important;
+  border-bottom: 1px solid var(--vs3-line) !important;
+}
+html body [class*="st-key-floating-assistant-header"] .chatgpt-avatar-icon {
+  background: linear-gradient(135deg, var(--vs3-brand), #7C3AED) !important;
+  color: #fff !important; border: none !important; border-radius: 10px !important;
+}
+html body [class*="st-key-floating-assistant-header"] .chatgpt-header-title { color: var(--vs3-ink) !important; font-weight: 700 !important; }
+html body [class*="st-key-floating-assistant-header"] .chatgpt-header-subtitle { color: var(--vs3-muted) !important; font-size: .72rem !important; }
+html body [class*="st-key-floating-assistant-header"] .chatgpt-online-status { color: var(--vs3-ok) !important; }
+html body [class*="st-key-floating-assistant-header"] button {
+  background: transparent !important; border: 1px solid var(--vs3-line) !important; border-radius: 10px !important;
+  min-height: 34px !important; padding: 0 !important; box-shadow: none !important;
+}
+html body [class*="st-key-floating-assistant-header"] button :is(p, span, div) { color: var(--vs3-muted) !important; }
+html body [class*="st-key-floating-assistant-header"] [data-testid="stPopover"] button svg { display: none !important; }
+
+/* Hands-free bar and history: subdued */
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .st-key-hands-free-control {
+  background: var(--vs3-canvas) !important; border: 1px solid var(--vs3-line) !important;
+  border-radius: 12px !important; box-shadow: none !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) [data-testid="stExpander"] {
+  background: transparent !important; border: 1px solid var(--vs3-line) !important; border-radius: 12px !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) [data-testid="stExpander"] summary :is(p, span) {
+  color: var(--vs3-muted) !important; font-weight: 600 !important; font-size: .82rem !important;
+}
+
+/* Chat messages */
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) [data-testid="stChatMessage"] {
+  background: #F7F8FB !important; border: 1px solid #EEF0F5 !important; border-radius: 16px !important;
+  box-shadow: none !important; padding: .7rem .85rem !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
+  background: var(--vs3-brand) !important; border-color: var(--vs3-brand) !important;
+  margin-left: 12% !important; border-bottom-right-radius: 6px !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) :is(p, span, li, div, strong, b, small) {
+  color: #fff !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) [data-testid="stChatMessage"] :is(p, li) {
+  font-size: .9rem !important; line-height: 1.55 !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .stCaption :is(p, span) {
+  color: var(--vs3-muted) !important;
+}
+
+/* Welcome + quick actions */
+html body .chatgpt-welcome-avatar {
+  width: 52px !important; height: 52px !important; border-radius: 16px !important;
+  display: grid !important; place-items: center !important; margin: 0 auto .6rem !important;
+  background: linear-gradient(135deg, var(--vs3-brand), #7C3AED) !important; color: #fff !important;
+  font-size: 1.4rem !important;
+}
+html body .chatgpt-welcome-title { color: var(--vs3-ink) !important; font-size: 1.3rem !important; letter-spacing: -.02em !important; }
+html body .chatgpt-welcome-subtitle { color: var(--vs3-muted) !important; font-size: .85rem !important; line-height: 1.5 !important; }
+html body :is([class*="st-key-copilot-dock-prompt-"], [class*="st-key-copilot-wide-prompt-"]) button {
+  background: var(--vs3-surface) !important; border: 1px solid var(--vs3-line) !important;
+  border-radius: 12px !important; min-height: 44px !important; box-shadow: none !important;
+  justify-content: flex-start !important;
+}
+html body :is([class*="st-key-copilot-dock-prompt-"], [class*="st-key-copilot-wide-prompt-"]) button p {
+  color: var(--vs3-ink) !important; font-weight: 600 !important; font-size: .84rem !important;
+}
+html body :is([class*="st-key-copilot-dock-prompt-"], [class*="st-key-copilot-wide-prompt-"]) button:hover {
+  border-color: var(--vs3-brand) !important; background: var(--vs3-brand-soft) !important;
+}
+
+/* Generic buttons inside the dock */
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) button[kind="primary"] {
+  background: var(--vs3-brand) !important; border: none !important; border-radius: 10px !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) button[kind="primary"] :is(p, span, div) { color: #fff !important; }
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) button[kind="secondary"] {
+  background: var(--vs3-surface) !important; border: 1px solid var(--vs3-line) !important; border-radius: 10px !important;
+}
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) button[kind="secondary"] :is(p, span, div) { color: var(--vs3-ink) !important; }
+
+/* Composer */
+html body :is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) :is(textarea, input[type="text"]) {
+  background: var(--vs3-surface) !important; color: var(--vs3-ink) !important;
+}
+
+/* ---------- Agent form card ---------- */
+html body .vs-form-card {
+  background: var(--vs3-surface); border: 1px solid var(--vs3-line); border-radius: 16px;
+  overflow: hidden; margin: .35rem 0 .55rem; box-shadow: var(--vs3-shadow);
+}
+html body .vs-form-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem;
+  padding: .75rem .9rem; background: linear-gradient(135deg, var(--vs3-brand-soft), #F5F3FF);
+  border-bottom: 1px solid var(--vs3-line);
+}
+html body .vs-form-kicker { font-size: .68rem !important; font-weight: 600; letter-spacing: .04em; color: var(--vs3-brand) !important; text-transform: uppercase; }
+html body .vs-form-title { font-size: 1rem !important; font-weight: 700; color: var(--vs3-ink) !important; margin-top: .1rem; }
+html body .vs-form-status { font-size: .7rem !important; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; white-space: nowrap; }
+html body .vs-form-status.wait { background: #FEF3C7; color: var(--vs3-warn) !important; }
+html body .vs-form-status.ok { background: #D1FAE5; color: var(--vs3-ok) !important; }
+html body .vs-form-status.err { background: #FEE2E2; color: #B91C1C !important; }
+html body .vs-form-status.muted { background: #F1F5F9; color: var(--vs3-muted) !important; }
+html body .vs-form-body { padding: .35rem .9rem .5rem; }
+html body .vs-form-row {
+  display: flex; justify-content: space-between; gap: 1rem; padding: .42rem 0;
+  border-bottom: 1px dashed #EEF0F5; font-size: .84rem;
+}
+html body .vs-form-row:last-child { border-bottom: none; }
+html body .vs-form-row span { color: var(--vs3-muted) !important; }
+html body .vs-form-row b { color: var(--vs3-ink) !important; text-align: right; font-weight: 600; }
+html body .vs-form-notes { margin: 0; padding: .55rem .9rem .7rem 1.9rem; background: #FAFAFC; border-top: 1px solid var(--vs3-line); }
+html body .vs-form-notes li { font-size: .78rem !important; color: #475569 !important; margin: .12rem 0; }
+
+/* vs3: higher-specificity overrides for legacy rules */
+html body div:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) [data-testid="stColumn"] [data-testid="stButton"] button {
+  min-height: 38px !important; height: 38px !important; border-radius: 999px !important;
+  border: none !important; background: transparent !important; background-image: none !important;
+  box-shadow: none !important; padding: 0 .5rem !important;
+}
+html body div:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) [data-testid="stColumn"] [data-testid="stButton"] button :is(p, span) {
+  color: var(--vs3-muted) !important; font-weight: 600 !important; font-size: .85rem !important; white-space: nowrap !important;
+}
+html body div:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) [data-testid="stColumn"] [data-testid="stButton"] button[kind="primary"] {
+  background: var(--vs3-ink) !important;
+}
+html body div:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) [data-testid="stColumn"] [data-testid="stButton"] button[kind="primary"] :is(p, span) { color: #FFFFFF !important; }
+html body div:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open) [data-testid="stColumn"] [data-testid="stButton"] button:not([kind="primary"]):hover { background: var(--vs3-canvas) !important; }
+
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .chatgpt-welcome-title { color: var(--vs3-ink) !important; }
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .chatgpt-welcome-subtitle { color: var(--vs3-muted) !important; }
+html body div.st-key-hands-free-control :is(p, span, div, small) { color: var(--vs3-ink) !important; }
+html body .sidebar-brand { display: none !important; }
+
+/* vs3: agent reply card - light, in-order, no "verified" stamp */
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-wrap {
+  background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;
+}
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-meta-row {
+  background: transparent !important; border: none !important; padding: 0 0 .3rem !important; margin: 0 !important;
+}
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-meta-row :is(span, div) {
+  color: var(--vs3-muted) !important; background: transparent !important; font-size: .72rem !important; font-weight: 600 !important;
+}
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-sparkle { color: var(--vs3-brand) !important; }
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-card {
+  background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;
+}
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-top-bar { display: none !important; }
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-body :is(.chat-prose-line, .chat-prose-bullet) {
+  color: var(--vs3-ink) !important; font-size: .9rem !important; line-height: 1.55 !important; margin: .12rem 0 !important;
+}
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-body .chat-prose-bullet { padding-left: .5rem !important; }
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]) .vs-insight-body strong { color: var(--vs3-ink) !important; font-weight: 700 !important; }
+
+/* vs3: chat bubbles (beats legacy dark/gradient bubble rules) */
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3)[data-testid="stChatMessage"] {
+  background: #F7F8FB !important; background-image: none !important;
+  border: 1px solid #ECEEF4 !important; border-radius: 16px !important; box-shadow: none !important;
+  padding: .7rem .85rem !important; gap: 0 !important;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3)[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+  background: var(--vs3-brand) !important; background-image: none !important; border-color: var(--vs3-brand) !important;
+  margin-left: 14% !important; border-bottom-right-radius: 6px !important;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3)[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) :is(p, span, li, strong, b, small) {
+  color: #FFFFFF !important;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3) [data-testid^="stChatMessageAvatar"] { display: none !important; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3):has([data-testid="stChatMessageAvatarUser"]) [data-testid="stPopoverButton"] {
+  background: rgba(255, 255, 255, .16) !important; border: 1px solid rgba(255, 255, 255, .35) !important;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3):has([data-testid="stChatMessageAvatarUser"]) [data-testid="stPopoverButton"] :is(p, span, div) { color: #FFFFFF !important; }
+html body div[class*="st-key-floating-assistant-"] .vs-insight-top-bar { display: none !important; }
+html body div[class*="st-key-floating-assistant-"] .vs-insight-sparkle { background: transparent !important; color: var(--vs3-brand) !important; }
+html body div[class*="st-key-floating-assistant-"] h2.chatgpt-welcome-title { color: var(--vs3-ink) !important; -webkit-text-fill-color: var(--vs3-ink) !important; background: none !important; }
+
+/* =====================================================================
+   vs3.1 — calmer dashboard scale + command-centre Vaani panel
+   ===================================================================== */
+html { font-size: 14px !important; }
+
+/* Dashboard typography caps */
+html body [data-testid="stMain"] .page-heading strong { font-size: 1.55rem !important; }
+html body [data-testid="stMain"] .page-heading span { font-size: .72rem !important; }
+html body [data-testid="stMain"] :is(h1, h2, h3) { font-size: 1.2rem !important; line-height: 1.3 !important; letter-spacing: -.01em !important; }
+html body [data-testid="stMain"] .vs-hero-bal-value { font-size: 2rem !important; }
+html body [data-testid="stMain"] .tx-icon-badge { font-size: 1rem !important; }
+html body .profile-identity strong { font-size: .95rem !important; }
+html body .vs3-header-brand b { font-size: 1rem !important; }
+html body [data-testid="stSidebar"] button { min-height: 36px !important; }
+html body [data-testid="stSidebar"] button p { font-size: .9rem !important; }
+html body [data-testid="stSidebar"] .sidebar-user-card { padding: .6rem !important; }
+
+/* ---------- Vaani: command-centre header ---------- */
+html body div[class*="st-key-floating-assistant-"] div[class*="st-key-floating-assistant-header"]:not(#vs3) {
+  background: linear-gradient(135deg, #1E1B4B 0%, #312E81 55%, #4F46E5 100%) !important;
+  border-bottom: none !important;
+  border-radius: 20px 20px 0 0 !important;
+  padding: .8rem .9rem !important;
+}
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) .chatgpt-header-title { color: #FFFFFF !important; font-size: 16px !important; letter-spacing: -.01em; }
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) .chatgpt-header-subtitle { color: #C7D2FE !important; font-size: 11.5px !important; }
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) .chatgpt-online-status { color: #6EE7B7 !important; font-size: 11px !important; }
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) .chatgpt-avatar-icon {
+  background: rgba(255, 255, 255, .14) !important; border: 1px solid rgba(255, 255, 255, .28) !important;
+  box-shadow: 0 0 0 4px rgba(129, 140, 248, .25) !important;
+}
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) button {
+  background: rgba(255, 255, 255, .10) !important; border: 1px solid rgba(255, 255, 255, .25) !important;
+}
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) button :is(p, span, div) { color: #FFFFFF !important; }
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) button:hover { background: rgba(255, 255, 255, .2) !important; }
+
+/* Panel body text: fixed pixel sizes so the dashboard scale does not shrink chat */
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .vs-insight-body :is(.chat-prose-line, .chat-prose-bullet) { font-size: 14px !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) div.stChatMessage :is(p, li) { font-size: 14px !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .vs-insight-meta-row .vs-insight-title { color: var(--vs3-ink) !important; font-size: 12px !important; font-weight: 700 !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .vs-insight-meta-row .vs-insight-ts { color: var(--vs3-muted) !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .vs-insight-sparkle {
+  display: inline-grid !important; place-items: center !important; width: 20px !important; height: 20px !important;
+  border-radius: 6px !important; background: var(--vs3-brand) !important; color: #FFFFFF !important; font-size: 11px !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .chatgpt-welcome-title { font-size: 20px !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .chatgpt-welcome-subtitle { font-size: 13px !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) [class*="st-key-copilot-dock-prompt-"] button p { font-size: 13px !important; }
+
+/* Voice ("Hey Vaani") status bar: readable pill */
+html body div[class*="st-key-floating-assistant-"] .st-key-hands-free-control:not(#vs3) {
+  background: #F5F7FF !important; border: 1px solid #E0E4FF !important; border-radius: 12px !important;
+}
+html body div[class*="st-key-floating-assistant-"] .st-key-hands-free-control:not(#vs3) .vaani-compact-voice :is(span, label) {
+  color: var(--vs3-brand-deep) !important; font-size: 12.5px !important; font-weight: 600 !important; opacity: 1 !important;
+}
+html body div[class*="st-key-floating-assistant-"] .st-key-hands-free-control:not(#vs3) .vaani-compact-voice button {
+  background: #FFFFFF !important; color: var(--vs3-brand-deep) !important; border: 1px solid #C7D2FE !important;
+  border-radius: 999px !important; font-size: 12px !important; font-weight: 600 !important; padding: .15rem .65rem !important;
+  opacity: 1 !important; box-shadow: none !important;
+}
+html body div[class*="st-key-floating-assistant-"] .st-key-hands-free-control:not(#vs3) .vaani-compact-voice button:hover {
+  background: var(--vs3-brand) !important; color: #FFFFFF !important; border-color: var(--vs3-brand) !important;
+}
+
+/* Composer: stronger presence + busy state on the send button */
+html body .st-key-copilot-composer-pill:not(#vs3) {
+  background: #FFFFFF !important; border: 1.5px solid #C7D2FE !important; border-radius: 16px !important;
+  box-shadow: 0 8px 24px -14px rgba(49, 46, 129, .45) !important;
+}
+html body .st-key-copilot-composer-pill:not(#vs3):focus-within { border-color: var(--vs3-brand) !important; box-shadow: 0 0 0 3px rgba(79, 70, 229, .15) !important; }
+html body .st-key-copilot-composer-pill:not(#vs3) textarea { font-size: 14px !important; }
+html body .st-key-copilot-composer-pill.vs-busy:not(#vs3) textarea { opacity: .45 !important; }
+html body .st-key-copilot-composer-pill.vs-busy:not(#vs3) .st-key-copilot_send_button button {
+  background: #312E81 !important; pointer-events: none !important; position: relative !important;
+}
+html body .st-key-copilot-composer-pill.vs-busy:not(#vs3) .st-key-copilot_send_button button :is(p, span, div) { visibility: hidden !important; }
+html body .st-key-copilot-composer-pill.vs-busy:not(#vs3) .st-key-copilot_send_button button::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .35); border-top-color: #FFFFFF; animation: vs3-spin .8s linear infinite;
+}
+@keyframes vs3-spin { to { transform: rotate(360deg); } }
+
+/* Progress banners are intentionally hidden inside the Vaani panel */
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) [data-testid="stSpinner"] { display: none !important; }
+
+/* vs3.1: bold text in agent replies keeps the reply's size */
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .vs-insight-body strong { font-size: inherit !important; }
+
+/* vs3.1: account-opening steps nested under "Open an Account" in the Banking sidebar */
+html body [data-testid="stSidebar"] .st-key-sidebar-account-steps:not(#vs3) {
+  margin: -.15rem 0 .35rem 1.1rem !important; padding-left: .55rem !important;
+  border-left: 2px solid #E0E4FF !important; gap: .2rem !important;
+}
+html body [data-testid="stSidebar"] .st-key-sidebar-account-steps:not(#vs3) button { min-height: 30px !important; }
+html body [data-testid="stSidebar"] .st-key-sidebar-account-steps:not(#vs3) button p { font-size: .8rem !important; font-weight: 600 !important; }
+
+/* =====================================================================
+   vs3.2 — composer "+" action sheet, cards page, data notes, tx list
+   ===================================================================== */
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) {
+  width: 300px !important; max-width: 300px !important; padding: .7rem .75rem !important;
+  border-radius: 16px !important; border: 1px solid var(--vs3-line) !important;
+  box-shadow: 0 24px 48px -16px rgba(15, 23, 42, .35) !important; background: #FFFFFF !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) [data-testid="stVerticalBlock"] { gap: .4rem !important; }
+html body div[data-testid="stPopoverBody"]:not(#vs3) .popover-action-title {
+  font-size: 10.5px !important; font-weight: 700 !important; letter-spacing: .08em !important;
+  text-transform: uppercase !important; color: var(--vs3-muted) !important; margin: .1rem 0 .1rem !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) button {
+  justify-content: flex-start !important; text-align: left !important; min-height: 38px !important;
+  border-radius: 10px !important; border: 1px solid var(--vs3-line) !important; background: #FFFFFF !important; box-shadow: none !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) button:hover { background: var(--vs3-brand-soft) !important; border-color: #C7D2FE !important; }
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) button p { font-size: 13px !important; font-weight: 600 !important; color: var(--vs3-ink) !important; }
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) hr { margin: .35rem 0 !important; border-color: var(--vs3-line) !important; }
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) [data-testid="stExpander"] {
+  border: 1px solid var(--vs3-line) !important; border-radius: 10px !important; box-shadow: none !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) [data-testid="stExpander"] summary p { font-size: 13px !important; font-weight: 600 !important; }
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) [data-testid="stFileUploaderDropzone"] {
+  padding: .45rem .6rem !important; min-height: 0 !important; border-radius: 10px !important;
+  border: 1.5px dashed #C7D2FE !important; background: #F8F9FF !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) [data-testid="stFileUploaderDropzoneInstructions"] small { font-size: 11px !important; }
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) [data-testid="stFileUploaderDropzone"] button { min-height: 30px !important; width: auto !important; }
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#vs3) [data-testid="stWidgetLabel"] { display: none !important; }
+
+/* Cards page: tab strip scrolls instead of clipping; metric values never wrap */
+html body [data-testid="stMain"] [data-testid="stTabs"] [role="tablist"]:not(#vs3) { overflow-x: auto !important; scrollbar-width: thin; gap: .25rem !important; }
+html body [data-testid="stMain"] [data-testid="stTabs"] [role="tab"]:not(#vs3) { white-space: nowrap !important; flex: 0 0 auto !important; padding: .35rem .7rem !important; }
+html body [data-testid="stMain"] [data-testid="stTabs"] [role="tab"]:not(#vs3) p { font-size: .85rem !important; white-space: nowrap !important; }
+html body [data-testid="stMain"] [data-testid="stMetric"]:not(#vs3) {
+  background: #FFFFFF; border: 1px solid var(--vs3-line); border-radius: 12px; padding: .65rem .75rem; min-width: 0;
+}
+html body [data-testid="stMain"] [data-testid="stMetricValue"]:not(#vs3) > div {
+  font-size: clamp(1rem, 1.6vw, 1.35rem) !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis;
+}
+html body [data-testid="stMain"] [data-testid="stMetricLabel"]:not(#vs3) p { font-size: .78rem !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; }
+
+/* Readable data notes (replaces raw JSON) and transaction list */
+html body .vs-data-notes { background: #F8FAFC; border: 1px solid var(--vs3-line); border-radius: 12px; padding: .7rem .9rem; }
+html body .vs-data-notes p { color: var(--vs3-muted) !important; font-size: .85rem !important; margin: 0 0 .35rem !important; }
+html body .vs-data-notes li { color: var(--vs3-ink) !important; font-size: .88rem !important; margin: .2rem 0 !important; }
+html body .st-key-accounts-tx-list:not(#vs3) { gap: 0 !important; background: #FFFFFF; border: 1px solid var(--vs3-line); border-radius: 14px; padding: .25rem .9rem; box-shadow: var(--vs3-shadow); }
+
+/* Notification center: tidier list */
+html body .notif-item:not(#vs3) { border-radius: 12px !important; padding: .55rem .7rem !important; }
+html body .notif-item:not(#vs3) .notif-title { font-size: .85rem !important; }
+html body .notif-item:not(#vs3) .notif-msg { font-size: .8rem !important; color: #475569 !important; }
+html body .notif-group-signin { background: #F8FAFC; border: 1px dashed var(--vs3-line); border-radius: 12px; padding: .55rem .7rem; font-size: .82rem; color: #475569; }
+html body .notif-group-signin b { color: var(--vs3-ink); }
+
+/* vs3.2: alert text inside the Vaani panel stays dark (legacy rules whitened bold text) */
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) [data-testid="stAlert"] :is(strong, b, code, p, li) { color: #064E3B !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) [data-testid="stAlertContentInfo"] :is(strong, b, p) { color: #1E3A8A !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) [data-testid="stAlertContentError"] :is(strong, b, p) { color: #7F1D1D !important; }
+
+/* =====================================================================
+   vs3.3 — Vaani as the hero: aurora ring, living orb, glowing launcher;
+   calmer, rounder dashboard surfaces (Revolut-style ink pills, glass card)
+   ===================================================================== */
+@property --vs3-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes vs3-rotate { to { --vs3-angle: 360deg; } }
+@keyframes vs3-breathe { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(129, 140, 248, .55); }
+                         50% { transform: scale(1.06); box-shadow: 0 0 0 8px rgba(129, 140, 248, 0); } }
+@keyframes vs3-glow { 0%, 100% { box-shadow: 0 8px 24px -8px rgba(79, 70, 229, .6), 0 0 0 0 rgba(124, 58, 237, .35); }
+                      50% { box-shadow: 0 10px 30px -6px rgba(124, 58, 237, .75), 0 0 0 6px rgba(124, 58, 237, 0); } }
+@keyframes vs3-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* --- The panel: aurora gradient ring that slowly rotates --- */
+html body div[class*="st-key-floating-assistant-dock"]:not(#vs3),
+html body div[class*="st-key-floating-assistant-panel"]:not(#vs3) {
+  border: 2px solid transparent !important;
+  background:
+    linear-gradient(#FFFFFF, #FFFFFF) padding-box,
+    conic-gradient(from var(--vs3-angle), #6366F1, #A855F7, #EC4899, #22D3EE, #6366F1) border-box !important;
+  animation: vs3-rotate 8s linear infinite !important;
+  box-shadow: 0 30px 70px -24px rgba(79, 70, 229, .45), 0 12px 24px -12px rgba(15, 23, 42, .25) !important;
+}
+
+/* --- Header: deep night gradient with a soft aurora glow --- */
+html body div[class*="st-key-floating-assistant-"] div[class*="st-key-floating-assistant-header"]:not(#vs3) {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(236, 72, 153, .35) 0%, rgba(236, 72, 153, 0) 45%),
+    radial-gradient(120% 160% at 0% 100%, rgba(34, 211, 238, .25) 0%, rgba(34, 211, 238, 0) 50%),
+    linear-gradient(135deg, #0B1026 0%, #1E1B4B 50%, #3730A3 100%) !important;
+}
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) .chatgpt-avatar-icon {
+  background: radial-gradient(circle at 30% 30%, #C4B5FD 0%, #818CF8 35%, #6366F1 60%, #4338CA 100%) !important;
+  border: none !important; border-radius: 50% !important; color: #FFFFFF !important;
+  animation: vs3-breathe 3.2s ease-in-out infinite !important;
+}
+html body div[class*="st-key-floating-assistant-header"]:not(#vs3) .chatgpt-header-title {
+  background: linear-gradient(90deg, #FFFFFF 0%, #E0E7FF 60%, #F5D0FE 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  font-size: 17px !important; font-weight: 800 !important;
+}
+
+/* --- Welcome: orb hero --- */
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .chatgpt-welcome-avatar {
+  width: 64px !important; height: 64px !important; border-radius: 50% !important;
+  background: radial-gradient(circle at 30% 30%, #E9D5FF 0%, #A78BFA 30%, #6366F1 60%, #312E81 100%) !important;
+  animation: vs3-breathe 3.2s ease-in-out infinite !important; font-size: 1.6rem !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) .chatgpt-welcome-title {
+  background: linear-gradient(90deg, #1E1B4B, #4F46E5 55%, #9333EA);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent !important;
+  font-weight: 800 !important;
+}
+
+/* --- Quick actions: chips with a tinted icon well --- */
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) [class*="st-key-copilot-dock-prompt-"] button {
+  background: linear-gradient(180deg, #FFFFFF, #F8F9FF) !important; border: 1px solid #E4E7FB !important;
+  border-radius: 14px !important; min-height: 48px !important; transition: transform .15s ease, box-shadow .15s ease !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) [class*="st-key-copilot-dock-prompt-"] button:hover {
+  transform: translateY(-2px); box-shadow: 0 10px 20px -12px rgba(79, 70, 229, .55) !important; border-color: #A5B4FC !important;
+}
+
+/* --- Vaani replies: accent bar + gentle entrance --- */
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3) { animation: vs3-rise .25s ease-out both; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3):not(:has([data-testid="stChatMessageAvatarUser"])) {
+  border-left: 3px solid transparent !important;
+  background:
+    linear-gradient(#F7F8FB, #F7F8FB) padding-box,
+    linear-gradient(180deg, #6366F1, #A855F7) border-box !important;
+  border-top-left-radius: 6px !important;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs3):has([data-testid="stChatMessageAvatarUser"]) {
+  background: linear-gradient(135deg, #4F46E5, #7C3AED) !important;
+  box-shadow: 0 10px 20px -12px rgba(79, 70, 229, .7) !important;
+}
+
+/* --- Composer: glowing ring when focused --- */
+html body .st-key-copilot-composer-pill:not(#vs3):focus-within {
+  border-color: transparent !important;
+  background: linear-gradient(#FFFFFF, #FFFFFF) padding-box,
+              linear-gradient(90deg, #6366F1, #A855F7, #EC4899) border-box !important;
+  box-shadow: 0 0 0 4px rgba(129, 140, 248, .18) !important;
+}
+html body .st-key-copilot-composer-pill:not(#vs3) .st-key-copilot_send_button button {
+  background: linear-gradient(135deg, #4F46E5, #9333EA) !important; border-radius: 12px !important;
+}
+
+/* --- Launcher in the header: glowing aurora pill --- */
+html body .st-key-header-copilot-toggle:not(#vs3) button {
+  background: linear-gradient(110deg, #312E81 0%, #4F46E5 40%, #9333EA 75%, #DB2777 100%) !important;
+  background-size: 200% 100% !important; animation: vs3-glow 2.8s ease-in-out infinite !important;
+  border-radius: 999px !important; font-weight: 700 !important; letter-spacing: .01em !important;
+}
+html body .st-key-header-copilot-toggle:not(#vs3) button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+/* --- Dashboard surfaces: rounder, airier; ink pills for primary actions --- */
+html body [data-testid="stMain"] :is(.fintech-kpi-card, .vs-kpi-card, [class*="st-key-overview-"]):not(#vs3) { border-radius: 20px !important; }
+html body [data-testid="stMain"] [data-testid="stMetric"]:not(#vs3) { border-radius: 16px !important; }
+html body [data-testid="stMain"] [class*="st-key-overview-hero-shell"]:not(#vs3) > div {
+  border-radius: 24px !important;
+}
+html body [data-testid="stMain"] .vs-hero-card:not(#vs3), html body [data-testid="stMain"] [class*="vs-hero"]:not(#vs3):not(span):not(div[class*="val"]) {
+  border-radius: 24px !important;
+}
+html body [data-testid="stMain"] button[kind="primary"]:not(#vs3) {
+  border-radius: 999px !important;
+}
+html body :is(.st-key-profile-header, .st-key-profile-header-copilot-open):not(#vs3) { border-radius: 20px !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  html body div[class*="st-key-floating-assistant-"]:not(#vs3),
+  html body div[class*="st-key-floating-assistant-"] *:not(#vs3),
+  html body .st-key-header-copilot-toggle:not(#vs3) button { animation: none !important; }
+}
+
+/* vs3.3: gradient welcome heading (beats the earlier solid-colour override) */
+html body div[class*="st-key-floating-assistant-"]:not(#vs3) h2.chatgpt-welcome-title:not(#vs3) {
+  background-image: linear-gradient(90deg, #1E1B4B, #4F46E5 55%, #9333EA) !important;
+  -webkit-background-clip: text !important; background-clip: text !important;
+  -webkit-text-fill-color: transparent !important; color: #312E81 !important;
+}
+
+/* =====================================================================
+   vs4 — full polish pass
+   Dashboard: no dead header band, a real left-aligned sidebar with one icon
+   set, compact header controls. Vaani: single-surface replies, quiet message
+   menus, history behind a header button, voice chip, unified ticket card.
+   ===================================================================== */
+
+/* ---------- Page frame ---------- */
+html body header[data-testid="stHeader"]:not(#vs4) { background: transparent !important; height: 0 !important; min-height: 0 !important; }
+html body [data-testid="stMainBlockContainer"]:not(#vs4) { padding-top: 1.1rem !important; }
+html body [data-testid="stSidebarHeader"]:not(#vs4) { height: .5rem !important; min-height: 0 !important; padding: 0 !important; }
+
+/* ---------- Sidebar: left-aligned nav with Material icons ---------- */
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stSidebarUserContent"] { padding: .6rem .75rem 1rem !important; }
+html body [data-testid="stSidebar"]:not(#vs4) .sidebar-user-card {
+  display: flex !important; flex-direction: row !important; align-items: center !important; gap: .65rem !important;
+  text-align: left !important; padding: .65rem .75rem !important; border-radius: 14px !important;
+  border: 1px solid var(--vs3-line) !important; background: #FFFFFF !important; box-shadow: none !important;
+}
+html body [data-testid="stSidebar"]:not(#vs4) .sidebar-avatar { width: 36px !important; height: 36px !important; font-size: .8rem !important; margin: 0 !important; flex: 0 0 36px !important; }
+html body [data-testid="stSidebar"]:not(#vs4) .sidebar-user-meta { align-items: flex-start !important; text-align: left !important; }
+html body [data-testid="stSidebar"]:not(#vs4) .sidebar-sections-heading { margin: 1rem 0 .35rem .35rem !important; font-size: .68rem !important; }
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button {
+  justify-content: flex-start !important; gap: .6rem !important; min-height: 40px !important; height: 40px !important;
+  padding: 0 .8rem !important; border-radius: 10px !important; border: none !important;
+  background: transparent !important; box-shadow: none !important;
+}
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button :is(p, span) {
+  color: #334155 !important; font-weight: 600 !important; font-size: .88rem !important; text-align: left !important;
+}
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button [data-testid="stIconMaterial"] { color: #64748B !important; font-size: 1.15rem !important; }
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button:hover { background: #F1F5F9 !important; }
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button[kind="primary"] {
+  background: var(--vs3-brand-soft) !important; box-shadow: inset 3px 0 0 var(--vs3-brand) !important;
+}
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button[kind="primary"] :is(p, span, [data-testid="stIconMaterial"]) { color: var(--vs3-brand-deep) !important; }
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stVerticalBlock"] { gap: .15rem !important; }
+
+/* ---------- Header controls ---------- */
+html body :is(.st-key-profile-header, .st-key-profile-header-copilot-open):not(#vs4) [data-testid="stPopover"] button {
+  border-radius: 999px !important; min-height: 36px !important; padding: 0 .85rem !important;
+  border: 1px solid var(--vs3-line) !important; background: #FFFFFF !important; box-shadow: none !important;
+}
+/* The wake-word permission chip on the page: small and out of the way */
+html body [data-testid="stMain"] > div .vaani-compact-voice:not(#vs4) {
+  transform: scale(.88); transform-origin: left center; opacity: .9;
+}
+
+/* ---------- Vaani panel header: four equal icon buttons ---------- */
+html body div[class*="st-key-floating-assistant-header"]:not(#vs4) :is([data-testid="stPopover"] button, [data-testid="stButton"] button) {
+  width: 34px !important; min-width: 34px !important; height: 34px !important; min-height: 34px !important;
+  padding: 0 !important; border-radius: 10px !important; justify-content: center !important;
+}
+html body div[class*="st-key-floating-assistant-header"]:not(#vs4) [data-testid="stPopover"] button [data-testid="stIconMaterial"] { display: none !important; }
+html body div[class*="st-key-floating-assistant-header"]:not(#vs4) .chatgpt-header-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 230px; }
+
+/* ---------- Replies: one surface, no box-in-a-box ---------- */
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) .vs-insight-wrap,
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) .vs-insight-card,
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) .vs-insight-body {
+  background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) .vs-insight-meta-row { margin-bottom: .25rem !important; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs4) { padding: .75rem .9rem .55rem !important; }
+
+/* ---------- Message "⋯" menu: tiny, quiet, top-right ---------- */
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) [class*="st-key-msg-opts-"] {
+  position: absolute !important; top: .45rem; right: .5rem; width: auto !important; z-index: 2;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs4) { position: relative !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) [class*="st-key-msg-opts-"] [data-testid="stPopover"] button {
+  width: 26px !important; min-width: 26px !important; height: 22px !important; min-height: 22px !important;
+  padding: 0 !important; border: none !important; background: transparent !important; box-shadow: none !important;
+  opacity: .35; transition: opacity .15s ease;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) [class*="st-key-msg-opts-"] [data-testid="stPopover"] button [data-testid="stIconMaterial"] { display: none !important; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs4):hover [class*="st-key-msg-opts-"] [data-testid="stPopover"] button { opacity: 1; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#vs4):has([data-testid="stChatMessageAvatarUser"]) [class*="st-key-msg-opts-"] button :is(p, span) { color: #FFFFFF !important; }
+/* leave room so the menu never covers the meta line */
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) .vs-insight-meta-row { padding-right: 1.6rem !important; }
+
+/* ---------- Voice message chip in the user's bubble ---------- */
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) .vs-voice-chip {
+  display: inline-flex; align-items: center; gap: .3rem; font-size: 11px !important; font-weight: 700;
+  letter-spacing: .02em; padding: .12rem .5rem; border-radius: 999px; background: rgba(255, 255, 255, .18);
+  color: #FFFFFF !important; margin-bottom: .2rem;
+}
+
+/* ---------- Compact audio player ---------- */
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) [data-testid="stAudio"] { margin: .35rem 0 0 !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#vs4) [data-testid="stAudio"] audio { height: 36px !important; width: 100% !important; }
+
+/* ---------- Support ticket card uses the form-card look ---------- */
+html body div[class*="st-key-ticket-card-"]:not(#vs4) { gap: .5rem !important; }
+html body .vs-form-desc { list-style: none; padding: .6rem .9rem .7rem !important; font-size: .82rem !important; color: #475569 !important; }
+
+/* ---------- History popover list ---------- */
+html body div[data-testid="stPopoverBody"]:has([class*="st-key-floating-history-"]):not(#vs4) { width: 320px !important; }
+html body div[data-testid="stPopoverBody"]:not(#vs4) [class*="st-key-floating-history-"] button {
+  justify-content: flex-start !important; text-align: left !important; min-height: 34px !important; border-radius: 10px !important;
+}
+html body div[data-testid="stPopoverBody"]:not(#vs4) [class*="st-key-floating-history-"] button p {
+  font-size: 12.5px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+
+/* vs4: Material icons must keep their icon font (legacy rules force a text font on every element) */
+html body [data-testid="stIconMaterial"]:not(#vs4),
+html body [data-testid="stSidebar"] [data-testid="stIconMaterial"]:not(#vs4) {
+  font-family: "Material Symbols Rounded" !important; font-weight: 400 !important; font-style: normal !important;
+  letter-spacing: normal !important; text-transform: none !important; white-space: nowrap !important;
+  font-feature-settings: "liga" !important; -webkit-font-feature-settings: "liga" !important;
+  overflow: hidden !important; width: 1.2em !important; display: inline-block !important; line-height: 1 !important;
+}
+
+/* vs4: sidebar items read left-to-right like a real nav */
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button > div,
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button > span,
+html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button [data-testid="stMarkdownContainer"] {
+  justify-content: flex-start !important; width: 100% !important; text-align: left !important; gap: .65rem !important;
+}
+html body [data-testid="stSidebar"]:not(#vs4) .sidebar-sections-heading { margin-top: 1.25rem !important; display: block !important; }
+html body [data-testid="stSidebar"]:not(#vs4) .sidebar-user-card { margin-bottom: 1rem !important; position: relative !important; }

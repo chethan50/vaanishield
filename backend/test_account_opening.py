@@ -57,6 +57,7 @@ from services.assistant_service import (
 from services.llm_adapters import MockLLMProvider
 from services.llm_interfaces import LLMResponse, LLMToolCall
 from services.principal import CustomerPrincipal
+from backend.kyc_test_fixtures import document_bytes
 from services.speech_interfaces import Transcription
 
 
@@ -157,11 +158,11 @@ class AccountOpeningTests(unittest.TestCase):
         )
 
     def _upload_required_docs(self, application_ref: str, account_type: str = "SAVINGS"):
-        store_document(self.arjun, application_ref, "AADHAAR_DEMO", VALID_PDF, "application/pdf")
-        out = store_document(self.arjun, application_ref, "PAN_DEMO", VALID_PNG, "image/png")
+        store_document(self.arjun, application_ref, "AADHAAR_DEMO", document_bytes(self.arjun, application_ref, "AADHAAR_DEMO"), "application/pdf")
+        out = store_document(self.arjun, application_ref, "PAN_DEMO", document_bytes(self.arjun, application_ref, "PAN_DEMO", "image/png"), "image/png")
         if account_type == "CURRENT":
             out = store_document(
-                self.arjun, application_ref, "ADDRESS_PROOF_DEMO", VALID_JPEG, "image/jpeg"
+                self.arjun, application_ref, "ADDRESS_PROOF_DEMO", document_bytes(self.arjun, application_ref, "ADDRESS_PROOF_DEMO", "image/jpeg"), "image/jpeg"
             )
         return out
 
@@ -299,7 +300,7 @@ class AccountOpeningTests(unittest.TestCase):
         self.assertEqual(updated["validation"]["missing_documents"], [])
 
         raw_bytes, media_type = open_document(self.arjun, ref, "AADHAAR_DEMO")
-        self.assertEqual(raw_bytes, VALID_PDF)
+        self.assertEqual(raw_bytes, document_bytes(self.arjun, ref, "AADHAAR_DEMO"))
         self.assertEqual(media_type, "application/pdf")
 
         # Tool projection must never contain document bytes, storage paths, or personal fields
@@ -309,9 +310,9 @@ class AccountOpeningTests(unittest.TestCase):
         self.assertNotIn("Arjun Sharma", str(tool_proj))
 
         # Replacing or deleting a document updates validation state cleanly
-        store_document(self.arjun, ref, "AADHAAR_DEMO", VALID_PNG, "image/png")
+        store_document(self.arjun, ref, "AADHAAR_DEMO", document_bytes(self.arjun, ref, "AADHAAR_DEMO", "image/png"), "image/png")
         new_bytes, new_media = open_document(self.arjun, ref, "AADHAAR_DEMO")
-        self.assertEqual(new_bytes, VALID_PNG)
+        self.assertEqual(new_bytes, document_bytes(self.arjun, ref, "AADHAAR_DEMO", "image/png"))
         self.assertEqual(new_media, "image/png")
         after_delete = delete_document(self.arjun, ref, "AADHAAR_DEMO")
         self.assertIn("AADHAAR_DEMO", after_delete["validation"]["missing_documents"])
@@ -349,7 +350,7 @@ class AccountOpeningTests(unittest.TestCase):
     def test_09_customer_ownership_prevents_cross_customer_access(self):
         arjun_app = start_application(self.arjun, "SAVINGS")
         ref = arjun_app["application_ref"]
-        store_document(self.arjun, ref, "AADHAAR_DEMO", VALID_PDF, "application/pdf")
+        store_document(self.arjun, ref, "AADHAAR_DEMO", document_bytes(self.arjun, ref, "AADHAAR_DEMO"), "application/pdf")
 
         with self.assertRaises(ApplicationNotFound):
             get_application(self.priya, ref)
@@ -567,7 +568,8 @@ class AccountOpeningTests(unittest.TestCase):
                 return stop.value
             raise AssertionError("Coroutine did not complete synchronously")
 
-        up1_file = _StubUpload(VALID_PDF, "application/pdf")
+        up1_bytes = document_bytes(self.arjun, ref, "AADHAAR_DEMO")
+        up1_file = _StubUpload(up1_bytes, "application/pdf")
         up1 = _run_coro(
             account_application_routes.upload_document_endpoint(
                 document_type="AADHAAR_DEMO",
@@ -584,7 +586,7 @@ class AccountOpeningTests(unittest.TestCase):
             )
         )
 
-        up2_file = _StubUpload(VALID_PNG, "image/png")
+        up2_file = _StubUpload(document_bytes(self.arjun, ref, "PAN_DEMO", "image/png"), "image/png")
         up2 = _run_coro(
             account_application_routes.upload_document_endpoint(
                 document_type="PAN_DEMO",
@@ -607,7 +609,7 @@ class AccountOpeningTests(unittest.TestCase):
         own_doc_resp = account_application_routes.get_document_content_endpoint(
             document_type="AADHAAR_DEMO", application_ref=ref, principal=principal
         )
-        self.assertEqual(own_doc_resp.body, VALID_PDF)
+        self.assertEqual(own_doc_resp.body, up1_bytes)
         self.assertEqual(own_doc_resp.media_type, "application/pdf")
 
         sub = account_application_routes.submit_application_endpoint(

@@ -139,7 +139,7 @@ class SpeechIntegrationTests(unittest.TestCase):
         self.assertEqual(response.transcript, "ನನ್ನ balance")
         self.assertEqual([item.language for item in response.detected_languages], ["kn-IN", "en-IN"])
         self.assertTrue(response.is_code_mixed)
-        self.assertEqual(response.response_language, "en-IN")
+        self.assertEqual(response.response_language, "kn-IN")
         self.assertFalse(observed_paths[0].exists())
         history = get_conversation_history(self.arjun, response.conversation_id)
         self.assertEqual(history["items"][0]["user_text_or_transcript"], "ನನ್ನ balance")

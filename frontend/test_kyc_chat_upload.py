@@ -18,6 +18,7 @@ from frontend.components.account_application_chat import render_kyc_upload, rend
 from frontend.pages.account_opening import _render_kyc_documents
 from services import account_application_service as applications, database
 from services.principal import CustomerPrincipal
+from backend.kyc_test_fixtures import document_bytes
 
 
 PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF"
@@ -68,8 +69,14 @@ class KycChatUploadTests(unittest.TestCase):
         st.file_uploader.return_value = file
         return st
 
-    @staticmethod
-    def pdf(content=PDF):
+    def pdf(self, content=None):
+        if content is None:
+            try:
+                ref = applications.get_current_application(self.owner)["application_ref"]
+                content = document_bytes(self.owner, ref, "AADHAAR_DEMO")
+            except applications.ApplicationNotFound:
+                from services.kyc_document_validation import synthetic_pdf
+                content = synthetic_pdf("AADHAAR_DEMO", {"full_name": "Arjun Demo"})
         file = io.BytesIO(content)
         file.type = "application/pdf"
         return file
@@ -97,7 +104,7 @@ class KycChatUploadTests(unittest.TestCase):
         self.assertTrue(document["uploaded"])
         self.assertEqual(document["verification_status"], "NOT_VERIFIED")
         self.assertNotIn("AADHAAR_DEMO", current["validation"]["missing_documents"])
-        self.assertEqual(applications.open_document(self.owner, ref, "AADHAAR_DEMO")[0], PDF)
+        self.assertEqual(applications.open_document(self.owner, ref, "AADHAAR_DEMO")[0], self.pdf().getvalue())
 
         page_ui = self.ui()
         column1, column2 = MagicMock(), MagicMock()
@@ -107,7 +114,7 @@ class KycChatUploadTests(unittest.TestCase):
             _render_kyc_documents(page_ui, self.api, self.state, current)
         markup = " ".join(str(call.args[0]) for call in page_ui.markdown.call_args_list if call.args)
         self.assertIn(document["label"], markup)
-        self.assertIn("Uploaded</span>", markup)
+        self.assertIn("Format Validated</span>", markup)
 
         self.app.dependency_overrides[get_authenticated_principal] = lambda: self.other
         with self.assertRaises(APIError) as failure:
@@ -168,8 +175,8 @@ class KycChatUploadTests(unittest.TestCase):
             "date_of_birth": "1996-05-14", "address_line": "42 Example Road",
             "city": "Bengaluru", "state": "Karnataka", "postal_code": "560038",
         })
-        applications.store_document(self.owner, ref, "AADHAAR_DEMO", PDF, "application/pdf")
-        applications.store_document(self.owner, ref, "PAN_DEMO", PDF + b"other", "application/pdf")
+        applications.store_document(self.owner, ref, "AADHAAR_DEMO", document_bytes(self.owner, ref, "AADHAAR_DEMO"), "application/pdf")
+        applications.store_document(self.owner, ref, "PAN_DEMO", document_bytes(self.owner, ref, "PAN_DEMO"), "application/pdf")
         digest = applications.prepare_submission(self.owner, ref)["review_digest"]
         render_kyc_upload(self.ui(load=True), self.api, self.state)
         render_kyc_upload(self.ui(save=True, file=self.pdf()), self.api, self.state)
@@ -177,7 +184,8 @@ class KycChatUploadTests(unittest.TestCase):
         self.assertEqual(unchanged["status"], "PENDING_CONFIRMATION")
         self.assertEqual(unchanged["review_digest"], digest)
 
-        render_kyc_upload(self.ui(save=True, file=self.pdf(PDF + b"replacement")), self.api, self.state)
+        replacement = document_bytes(self.owner, ref, "AADHAAR_DEMO", overrides={"holder_name": "ARJUN DEMO"})
+        render_kyc_upload(self.ui(save=True, file=self.pdf(replacement)), self.api, self.state)
         self.assertEqual(self.api.get_account_application(ref)["status"], "DRAFT")
         with self.assertRaises(APIError) as failure:
             self.api.submit_account_application(ref, confirmed=True, review_digest=digest)
@@ -193,15 +201,15 @@ class KycChatUploadTests(unittest.TestCase):
         st.columns.return_value = (left, right)
         with patch("frontend.pages.account_opening._render_validation_checklist"):
             _render_kyc_documents(st, self.api, self.state, current)
-        self.assertIn("has not been verified", st.success.call_args.args[0])
+        self.assertIn("validation and verification status", self.state["kyc_chat_notice"])
 
     def test_ready_chat_application_link_navigates_without_submission(self):
         ref = applications.start_application(self.owner, "SAVINGS")["application_ref"]
         applications.update_application(self.owner, ref, {
             "date_of_birth":"1996-05-14", "address_line":"42 Example Road", "city":"Bengaluru", "state":"Karnataka", "postal_code":"560038",
         })
-        applications.store_document(self.owner, ref, "AADHAAR_DEMO", PDF, "application/pdf")
-        applications.store_document(self.owner, ref, "PAN_DEMO", PDF + b"pan", "application/pdf")
+        applications.store_document(self.owner, ref, "AADHAAR_DEMO", document_bytes(self.owner, ref, "AADHAAR_DEMO"), "application/pdf")
+        applications.store_document(self.owner, ref, "PAN_DEMO", document_bytes(self.owner, ref, "PAN_DEMO"), "application/pdf")
         st = MagicMock()
         st.button.return_value = True
         render_application_review(st, self.api, self.state, ref, "test")

@@ -3,13 +3,14 @@
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from backend.api_models import AudioUploadResponse
 from backend.auth import get_authenticated_principal
 from services.principal import CustomerPrincipal
+from services.rate_limiter import enforce_rate_limit
 from services.speech_storage import (
     MAX_AUDIO_SIZE,
     AudioTooLargeError,
@@ -28,7 +29,9 @@ router = APIRouter(prefix="/api/v1/voice", tags=["Assistant Voice"])
 async def upload_assistant_audio(
     file: UploadFile = File(...),
     principal: CustomerPrincipal = Depends(get_authenticated_principal),
+    request: Request = None,
 ):
+    enforce_rate_limit("voice_upload", request, subject=principal.customer_key)
     try:
         content = await file.read(MAX_AUDIO_SIZE + 1)
         return store_audio_upload(

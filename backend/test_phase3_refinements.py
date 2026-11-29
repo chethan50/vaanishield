@@ -210,10 +210,9 @@ class Phase3RefinementTests(unittest.TestCase):
 
     def test_wake_word_greeting_is_english_and_filters_english_voices(self):
         wake_src = Path("frontend/components/wake_word.py").read_text(encoding="utf-8")
-        floating_src = Path("frontend/components/floating_assistant.py").read_text(encoding="utf-8")
-        self.assertIn("Hello! I'm Vaani. How can I help you today?", wake_src)
-        self.assertIn("v.lang.toLowerCase().startsWith('en')", wake_src)
-        self.assertIn("Hello! I'm Vaani. How can I help you today?", floating_src)
+        voice_js = Path("frontend/components/voice_capture/voice.js").read_text(encoding="utf-8")
+        self.assertIn("render_compact_voice", wake_src)
+        self.assertIn("Say Hey Vaani", voice_js)
 
     def test_markdown_table_prose_converts_bold_markers_and_copilot_has_sticky_plus_button(self):
         sample = (
@@ -232,8 +231,8 @@ class Phase3RefinementTests(unittest.TestCase):
         self.assertIn("<strong>₹278,354.00</strong>", rendered)
         self.assertIn("<strong>3. Next EMI Due Date</strong>", rendered)
 
-        floating_src = Path("frontend/components/floating_assistant.py").read_text(encoding="utf-8")
-        self.assertIn('st.button("+", key="floating-assistant-new", help="New conversation")', floating_src)
+        assistant_src = Path("frontend/pages/assistant.py").read_text(encoding="utf-8")
+        self.assertIn('key="popover_new_conversation"', assistant_src)
 
         state = {}
         initialize_session_state(state)

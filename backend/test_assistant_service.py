@@ -315,15 +315,27 @@ class AssistantOrchestrationTests(unittest.TestCase):
         self.assertEqual(len(history["items"]), 2)
 
     def test_state_changing_request_never_executes_without_confirmation(self):
-        with patch("services.assistant_service.execute_tool") as execute:
+        from services.agent_tools import execute_tool as actual_execute_tool
+        conn=database.get_connection()
+        try:
+            conn.execute("INSERT INTO accounts(customer_id,account_number,account_type,balance,status) VALUES(1,'VS-CARD-TEST','SAVINGS',0,'ACTIVE')")
+            conn.execute("INSERT INTO cards(account_id,card_type,last_four,status) VALUES(1,'CREDIT','4321','ACTIVE')")
+            conn.commit()
+        finally:
+            conn.close()
+        with patch("services.assistant_service.execute_tool",wraps=actual_execute_tool) as execute:
             response = self.orchestrator.process_turn(
                 self.principal, turn_request("Please block my card")
             )
-        execute.assert_not_called()
-        self.assertEqual(
-            response.tool_results[0].error_code, "CONFIRMATION_FLOW_UNAVAILABLE"
-        )
-        self.assertIn("No action was taken", response.assistant_text)
+        self.assertEqual([call.args[0] for call in execute.call_args_list],["get_card_details","propose_card_operation"])
+        self.assertEqual(response.pending_action.action.action_type,"block_card")
+        self.assertIn("No change has been made",response.assistant_text)
+        conn=database.get_connection()
+        try:
+            self.assertEqual(conn.execute("SELECT status FROM cards").fetchone()[0],"ACTIVE")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action = 'CARD_BLOCK_CONFIRMED'").fetchone()[0],0)
+        finally:
+            conn.close()
 
     def test_support_ticket_creation_routing_precedes_banking_lookups(self):
         creation_prompts = (

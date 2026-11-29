@@ -2,6 +2,13 @@
 .env
 .env.*
 !.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
 
 # Python virtual environments and caches
 .venv/
@@ -43,5 +50,9 @@ android-companion/local.properties
 data/audio/*test*
 data/audio/response_*.wav
 data/audio/assistant_*.wav
+# Keep bundled warning audio; exclude locally generated or recorded audio.
+data/audio/*
+!data/audio/vaanishield_warning.wav
+!data/audio/warning_kn.wav
 
 data/kyc_documents/

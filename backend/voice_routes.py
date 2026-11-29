@@ -1,20 +1,25 @@
+"""Legacy voice routes hardened behind session authentication and rate limiting.
 
-
+Prefer the versioned /api/v1/voice/* endpoints for unified assistant voice flows.
+"""
 
 import tempfile
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from backend.auth import get_authenticated_principal
 from services.gnani_speech import (
     transcribe_audio,
     synthesize_speech,
 )
+from services.principal import CustomerPrincipal
+from services.rate_limiter import enforce_rate_limit
 
-router = APIRouter(prefix="/api/voice", tags=["Gnani Voice"])
+router = APIRouter(prefix="/api/voice", tags=["Gnani Voice (Deprecated)"])
 
 MAX_AUDIO_SIZE = 15 * 1024 * 1024
 
@@ -26,8 +31,13 @@ class SpeechRequest(BaseModel):
 
 
 @router.post("/transcribe")
-async def voice_transcription(audio: UploadFile = File(...)):
-    """Receive customer audio and transcribe using Gnani Prisma."""
+async def voice_transcription(
+    request: Request,
+    audio: UploadFile = File(...),
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    """Receive authenticated customer audio and transcribe using Gnani Prisma."""
+    enforce_rate_limit("voice_legacy", request, subject=principal.customer_key)
 
     content = await audio.read(MAX_AUDIO_SIZE + 1)
 
@@ -62,24 +72,29 @@ async def voice_transcription(audio: UploadFile = File(...)):
             "model": result["model"],
         }
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=502,
-            detail=f"Prisma transcription failed: {exc}",
-        )
+            detail="Prisma transcription failed.",
+        ) from None
 
 
 @router.post("/speak")
-def generate_speech(request: SpeechRequest):
-    """Generate spoken response using Gnani Timbre."""
+def generate_speech(
+    speech_request: SpeechRequest,
+    request: Request,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    """Generate spoken response for an authenticated customer using Gnani Timbre."""
+    enforce_rate_limit("voice_legacy", request, subject=principal.customer_key)
 
     filename = f"response_{uuid.uuid4().hex}.wav"
 
     try:
         result = synthesize_speech(
-            request.text,
-            language=request.language,
-            voice=request.voice,
+            speech_request.text,
+            language=speech_request.language,
+            voice=speech_request.voice,
             filename=filename,
         )
 
@@ -89,8 +104,8 @@ def generate_speech(request: SpeechRequest):
             filename="vaanishield_response.wav",
         )
 
-    except Exception as exc:
+    except Exception:
         raise HTTPException(
             status_code=502,
-            detail=f"Timbre speech generation failed: {exc}",
-        )
+            detail="Timbre speech generation failed.",
+        ) from None

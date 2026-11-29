@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from backend.test_account_opening import AccountOpeningTests, make_turn_request, VALID_PDF
 from frontend.components.account_application_chat import upload_kyc, render_application_review
+from backend.kyc_test_fixtures import document_bytes
 from services import account_application_service as apps
 from services.assistant_service import AssistantOrchestrator
 from services.llm_adapters import MockLLMProvider
@@ -78,7 +79,7 @@ class UnifiedAgentTests(unittest.TestCase):
         api.upload_account_application_document.side_effect = lambda ref, kind, data, media: apps.store_document(self.arjun, ref, kind, data, media)
         state = {}
         for kind in ("AADHAAR_DEMO", "PAN_DEMO", "ADDRESS_PROOF_DEMO"):
-            file = io.BytesIO(VALID_PDF + kind.encode()); file.type = "application/pdf"
+            file = io.BytesIO(document_bytes(self.arjun, ref, kind)); file.type = "application/pdf"
             app = upload_kyc(api, state, app, kind, file)
         self.assertTrue(all(doc["uploaded"] for doc in apps.get_document_status(self.arjun, ref)["documents"]))
         review = self.turn(agent, "Review my application", cid, voice=True)
@@ -91,7 +92,7 @@ class UnifiedAgentTests(unittest.TestCase):
         for doc in prepared["documents"]:
             self.assertEqual(doc["verification_status"], "NOT_VERIFIED")
         before = list(apps.DOCUMENT_ROOT.iterdir())
-        duplicate = apps.store_document(self.arjun, ref, "PAN_DEMO", VALID_PDF + b"PAN_DEMO", "application/pdf")
+        duplicate = apps.store_document(self.arjun, ref, "PAN_DEMO", document_bytes(self.arjun, ref, "PAN_DEMO"), "application/pdf")
         self.assertEqual(duplicate["review_digest"], prepared["review_digest"])
         self.assertEqual(set(apps.DOCUMENT_ROOT.iterdir()), set(before))
         self.turn(agent, "Submit my application", cid, voice=True)

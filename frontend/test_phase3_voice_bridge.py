@@ -48,6 +48,28 @@ class VoiceBridgeTests(unittest.TestCase):
         self.assertEqual(self.state["voice_component_response"]["audio"], base64.b64encode(b"tts").decode())
         self.assertIsNone(self.state["autoplay_audio_id"])
 
+    def test_first_wake_opens_panel_and_survives_conversation_creation(self):
+        self.state["conversation_id"] = None
+        self.state["assistant_open"] = False
+        self.api.create_conversation.return_value = {"conversation_id": str(uuid4())}
+        event = {"id": str(uuid4()), "kind": "wake", "hands_free": True}
+        _handle_voice_event(self.api, self.st, self.state, event)
+        self.assertTrue(self.state["assistant_open"])
+        self.assertEqual(self.state["voice_component_response"]["id"], event["id"])
+        self.api.create_conversation.assert_called_once()
+        self.api.upload_audio.assert_not_called()
+        self.assertEqual(self.api.send_assistant_turn.call_args.args[0]["client_turn_id"], event["id"])
+
+    def test_hands_free_has_speech_and_text_while_manual_mode_is_preserved(self):
+        self.state.update(response_mode="text", response_mode_explicit=True)
+        event = self.recording()
+        event["hands_free"] = True
+        _handle_voice_event(self.api, self.st, self.state, event)
+        self.assertEqual(self.api.send_assistant_turn.call_args.args[0]["output_mode"], "speech_and_text")
+        self.assertEqual(self.state["response_mode"], "text")
+        _handle_voice_event(self.api, self.st, self.state, self.recording())
+        self.assertEqual(self.api.send_assistant_turn.call_args.args[0]["output_mode"], "text")
+
     def test_voice_diagnostics_identify_stages_without_audio_or_transcripts(self):
         event = self.recording()
         with self.assertLogs("frontend.pages.assistant.voice", level="INFO") as logs:
@@ -160,7 +182,7 @@ class VoiceBridgeTests(unittest.TestCase):
         reset_conversation_state(self.state)
         for key in ("kyc_chat_application", "account_chat_confirmation", "voice_component_response"):
             self.assertNotIn(key, self.state)
-        self.assertFalse(self.state["wake_word_enabled"])
+        self.assertTrue(self.state["wake_word_enabled"])
 
 
 if __name__ == "__main__":

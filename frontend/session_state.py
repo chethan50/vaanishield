@@ -1,10 +1,11 @@
 """Streamlit session defaults for authenticated VaaniShield UI state."""
 
 from datetime import datetime, timezone
+from uuid import uuid4
 import streamlit as st
 from streamlit.errors import StreamlitWidgetAlreadyInstantiatedError
 
-from frontend.api_client import VaaniShieldAPI
+from frontend.api_client import APIError, VaaniShieldAPI
 
 RESPONSE_LANGUAGE_OPTIONS_FULL = ["Automatic", "English", "Kannada", "Hindi"]
 RESPONSE_LANGUAGE_OPTIONS_SHORT = ["Auto", "English", "Kannada", "Hindi"]
@@ -81,6 +82,12 @@ DEFAULTS = {
     "response_language_display": "Automatic",
     "session_validated_at": None,
     "last_api_error": None,
+    "pending_card_block": {},
+    "pending_card_actions": {},
+    "pending_card_workflows": {},
+    "card_workflow_notice": None,
+    "card_action_outcomes": {},
+    "card_operation_notice": None,
     "assistant_retry_payload": None,
     "assistant_failed_turn": None,
     "pending_scam_assessment_id": None,
@@ -129,8 +136,15 @@ DEFAULTS = {
     "account_application_cache": None,
     "account_application_selected_ref": None,
     "account_application_last_submitted": None,
+    "account_application_timeline_ref": None,
+    "account_application_cancel_ref": None,
+    "account_application_cancel_prep": None,
+    "account_application_dev_otp": None,
+    "account_application_include_archived": False,
     "pending_navigation": None,
     "wake_word_enabled": False,
+    "wake_word_auto_enabled": True,
+    "wake_pref_epoch": 0,
     "wake_recognition_mode": "on_device",
     "wake_browser_consent": False,
     "voice_component_response": None,
@@ -140,6 +154,10 @@ DEFAULTS = {
 
 
 def initialize_session_state(state, api_factory=VaaniShieldAPI):
+    # Expiry handlers can sign out after widgets have rendered. Apply their
+    # preference reset at the start of the next run, before creating widgets.
+    if state.pop("_reset_wake_preference", False):
+        state["wake_word_auto_enabled"] = DEFAULTS["wake_word_auto_enabled"]
     if "api_client" not in state:
         state["api_client"] = api_factory()
     for key, value in DEFAULTS.items():
@@ -212,7 +230,6 @@ def reset_conversation_state(state):
             if key in {"voice_component_processed_ids", "voice_component_event_id"}:
                 continue
             state.pop(key, None)
-    state["wake_word_enabled"] = False
     state.pop("voice_retry_audio", None)
     state["conversation_id"] = None
     state["conversation_messages"] = []
@@ -229,11 +246,28 @@ def reset_conversation_state(state):
 
 
 def sign_out(state, api_factory=VaaniShieldAPI):
+    """Clear local identity immediately; defer widget assignments until initialization."""
     old_client = state.get("api_client")
     if old_client:
         old_client.close()
     state["api_client"] = api_factory()
     state["authenticated"] = False
+    state["assistant_open"] = False
+    state["assistant_conversations"] = []
+    state["pending_attachments"] = []
+    state.pop("uploaded_attachment_hashes", None)
+    state.pop("autoplay_audio_id", None)
+    state.pop("last_audio_submission_key", None)
+    state["assistant_submission_in_progress"] = False
+    state["pending_card_block"] = {}
+    state["pending_card_actions"] = {}
+    state["pending_card_workflows"] = {}
+    state["card_workflow_notice"] = None
+    state["card_action_outcomes"] = {}
+    state["card_operation_notice"] = None
+    state["last_api_error"] = None
+    state["last_audio_hash"] = None
+    state.pop("voice_session_scope", None)
     state["customer"] = None
     state["session_validated_at"] = None
     state["latest_scam_assessment"] = None
@@ -245,10 +279,34 @@ def sign_out(state, api_factory=VaaniShieldAPI):
     state.pop("voice_component_processed_ids", None)
     state.pop("voice_component_event_id", None)
     state.pop("voice_diagnostics", None)
+    state["_reset_wake_preference"] = True
+    state["wake_pref_epoch"] = 0
+    state["wake_word_enabled"] = False
+    state["wake_activated"] = False
+    for key in ("login_email", "signin_email_field", "signin_password_field", "sign_out_error"):
+        state.pop(key, None)
+    # Do not repopulate a signed-out password from the demo environment default.
+    state["login_password"] = ""
     clear_support_ticket_cache(state)
     clear_transaction_risk_cache(state)
     clear_investigation_cache(state)
     clear_account_application_cache(state)
+
+
+def on_sign_out():
+    """Revoke using the authenticated client before replacing it and clearing state.
+
+    Used as a button callback so cleanup runs before this run's widgets exist.
+    Retain the client on API failure so the user can retry server revocation.
+    """
+    state = st.session_state
+    try:
+        state["api_client"].delete_demo_session()
+    except APIError:
+        state["sign_out_error"] = "Sign out could not be completed. Please try again."
+        return
+    sign_out(state)
+    state["sign_out_notice"] = "You have been signed out securely."
 
 
 def mark_session_valid(state, customer):
@@ -259,6 +317,12 @@ def mark_session_valid(state, customer):
         clear_investigation_cache(state)
         clear_account_application_cache(state)
         reset_conversation_state(state)
+    if not state.get("authenticated") or previous.get("customer_key") != customer.get("customer_key"):
+        state["assistant_open"] = False
+        state["main_feature"] = "Banking Information"
+        state["voice_session_scope"] = str(uuid4())
+        state["wake_word_auto_enabled"] = True
+        state["wake_pref_epoch"] = 0
     state["authenticated"] = True
     state["customer"] = customer
     state["session_validated_at"] = datetime.now(timezone.utc)
@@ -372,4 +436,9 @@ def on_assistant_response_mode_change():
         st.session_state.get("assistant_response_mode", "Text"),
         "assistant_response_mode",
     )
+
+
+def on_wake_preference_change():
+    """Increment preference epoch when the user toggles automatic wake-word listening."""
+    st.session_state["wake_pref_epoch"] = int(st.session_state.get("wake_pref_epoch", 0)) + 1
 

@@ -203,7 +203,6 @@ def _render_ticket_detail(st, api, state, ticket_ref):
 
 
 def render(st, subfeature="Ask Support Assistant", api=None, state=None):
-    st.title("Customer Support")
     st.caption("Authenticated self-service for synthetic VaaniShield demo tickets.")
     if api is None or state is None:
         st.info("Sign in to view and manage your demo support tickets.")

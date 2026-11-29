@@ -606,7 +606,7 @@ class CustomerSupportAssistantTests(unittest.TestCase):
                     "action_type": "create_support_ticket",
                 },
             ).status_code,
-            409,
+            200,
         )
         self.assertEqual(self.ticket_count(), 1)
         self.assertEqual(len(list_support_cases(self.arjun)["items"]), 1)

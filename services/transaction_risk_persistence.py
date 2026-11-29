@@ -8,6 +8,7 @@ import json
 import re
 import secrets
 import sqlite3
+import threading
 from uuid import UUID, uuid4
 
 from services import database
@@ -18,6 +19,7 @@ from services.transaction_risk_service import assess_customer_transaction_with_f
 PAGE_MAX = 100
 PUBLIC_REF_PREFIX = "TR-"
 PUBLIC_REF_HEX_LENGTH = 48
+_PUBLIC_REF_LOCK = threading.RLock()
 
 
 class InvalidTransactionRiskRequest(ValueError):
@@ -63,44 +65,45 @@ def ensure_transaction_public_refs(
             continue
         normalized_ids.append(value)
 
-    conn = database.get_connection()
-    result: dict[int, str] = {}
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        for transaction_id in dict.fromkeys(normalized_ids):
-            owned = conn.execute(
-                """SELECT t.transaction_id
-                   FROM transactions t
-                   JOIN accounts a ON a.account_id = t.account_id
-                   JOIN customers c ON c.customer_id = a.customer_id
-                   WHERE t.transaction_id = ? AND c.customer_key = ?""",
-                (transaction_id, customer_key),
-            ).fetchone()
-            if owned is None:
-                continue
-            row = conn.execute(
-                "SELECT transaction_ref FROM transaction_public_refs WHERE transaction_id = ?",
-                (transaction_id,),
-            ).fetchone()
-            while row is None:
-                public_ref = PUBLIC_REF_PREFIX + secrets.token_hex(PUBLIC_REF_HEX_LENGTH // 2).upper()
-                conn.execute(
-                    "INSERT OR IGNORE INTO transaction_public_refs "
-                    "(transaction_ref, transaction_id, created_at) VALUES (?, ?, ?)",
-                    (public_ref, transaction_id, datetime.now(timezone.utc).isoformat()),
-                )
+    with _PUBLIC_REF_LOCK:
+        conn = database.get_connection()
+        result: dict[int, str] = {}
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            for transaction_id in dict.fromkeys(normalized_ids):
+                owned = conn.execute(
+                    """SELECT t.transaction_id
+                       FROM transactions t
+                       JOIN accounts a ON a.account_id = t.account_id
+                       JOIN customers c ON c.customer_id = a.customer_id
+                       WHERE t.transaction_id = ? AND c.customer_key = ?""",
+                    (transaction_id, customer_key),
+                ).fetchone()
+                if owned is None:
+                    continue
                 row = conn.execute(
                     "SELECT transaction_ref FROM transaction_public_refs WHERE transaction_id = ?",
                     (transaction_id,),
                 ).fetchone()
-            result[transaction_id] = row["transaction_ref"]
-        conn.commit()
-        return result
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+                while row is None:
+                    public_ref = PUBLIC_REF_PREFIX + secrets.token_hex(PUBLIC_REF_HEX_LENGTH // 2).upper()
+                    conn.execute(
+                        "INSERT OR IGNORE INTO transaction_public_refs "
+                        "(transaction_ref, transaction_id, created_at) VALUES (?, ?, ?)",
+                        (public_ref, transaction_id, datetime.now(timezone.utc).isoformat()),
+                    )
+                    row = conn.execute(
+                        "SELECT transaction_ref FROM transaction_public_refs WHERE transaction_id = ?",
+                        (transaction_id,),
+                    ).fetchone()
+                result[transaction_id] = row["transaction_ref"]
+            conn.commit()
+            return result
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
 
 def _decode_cursor(cursor: str | None) -> int:

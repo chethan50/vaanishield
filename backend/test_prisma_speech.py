@@ -2,6 +2,8 @@
 
 from contextlib import contextmanager
 import json
+import io
+import wave
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,6 +16,14 @@ import requests
 from services import gnani_speech
 from services.speech_adapters import GnaniPrismaTranscriber
 from services.speech_interfaces import InputProcessingUnavailable
+
+
+def valid_wav():
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as recording:
+        recording.setnchannels(1); recording.setsampwidth(2); recording.setframerate(16000)
+        recording.writeframes(b"\x00\x00" * 1600)
+    return buffer.getvalue()
 
 
 class GnaniPrismaTranscriberTests(unittest.TestCase):
@@ -141,7 +151,7 @@ class GnaniPrismaRestRequestTests(unittest.TestCase):
     def test_wrapper_uses_documented_prisma_v3_multipart_contract(self):
         with TemporaryDirectory() as directory:
             audio_path = Path(directory) / "sample.wav"
-            audio_path.write_bytes(b"mock audio")
+            audio_path.write_bytes(valid_wav())
             response = Mock()
             response.json.return_value = {
                 "success": True,
@@ -168,7 +178,7 @@ class GnaniPrismaRestRequestTests(unittest.TestCase):
         response.json.return_value = {"success": True, "transcript": "Hello"}
         with TemporaryDirectory() as directory:
             audio_path = Path(directory) / "sample.wav"
-            audio_path.write_bytes(b"mock audio")
+            audio_path.write_bytes(valid_wav())
             with patch.object(gnani_speech, "API_KEY", "mock-key"):
                 with patch.object(gnani_speech.requests, "post", return_value=response) as post:
                     gnani_speech.transcribe_audio(
@@ -195,7 +205,7 @@ class GnaniPrismaRestRequestTests(unittest.TestCase):
         }
         with TemporaryDirectory() as directory:
             audio_path = Path(directory) / "sample.wav"
-            audio_path.write_bytes(b"mock audio")
+            audio_path.write_bytes(valid_wav())
             with patch.object(gnani_speech, "API_KEY", "mock-key"):
                 with patch.object(gnani_speech.requests, "post", return_value=response):
                     with self.assertRaises(RuntimeError) as failure:

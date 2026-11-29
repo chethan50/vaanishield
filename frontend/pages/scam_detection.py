@@ -280,6 +280,28 @@ def _pairing_error_message(status_code):
     return messages.get(status_code, "A pairing code could not be generated. Please try again.")
 
 
+def _lan_backend_url():
+    """The address a phone on the same Wi-Fi should use to reach this backend."""
+    import os
+    import socket
+    from urllib.parse import urlparse
+
+    base = urlparse(os.getenv("VAANISHIELD_API_BASE", "http://127.0.0.1:8000"))
+    port = base.port or 8000
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.connect(("10.255.255.255", 1))  # no packet is sent; picks the LAN interface
+            ip = probe.getsockname()[0]
+        finally:
+            probe.close()
+    except OSError:
+        return None
+    if ip.startswith("127.") or ip.startswith("169.254."):
+        return None
+    return f"http://{ip}:{port}"
+
+
 def _render_android_sms_pairing(st, api, state):
     """Render pairing controls; ownership is always resolved from the API session."""
     st.subheader("Android SMS Companion")
@@ -317,7 +339,11 @@ def _render_android_sms_pairing(st, api, state):
     if not isinstance(pairing, dict):
         return
 
-    st.markdown("**Enter this code in the Android companion**")
+    st.markdown("**On your phone, in the VaaniShield companion app:**")
+    server_url = _lan_backend_url()
+    if server_url:
+        st.markdown(f"1. Server address: `{server_url}` (phone and laptop on the same Wi-Fi)")
+    st.markdown("2. Pairing code:")
     st.code(pairing["pairing_code"], language=None)
     try:
         expires = datetime.fromisoformat(pairing["expires_at"].replace("Z", "+00:00"))
@@ -937,11 +963,13 @@ def _risk_badge(st, risk):
         "MEDIUM": ("#854d0e", "#fef9c3"), "LOW": ("#166534", "#dcfce7"),
         "UNKNOWN": ("#475569", "#e2e8f0"),
     }
+    import html as _html
     risk = str(risk or "UNKNOWN").upper()
     foreground, background = colors.get(risk, colors["UNKNOWN"])
+    safe_risk = _html.escape(risk)
     st.markdown(
         f'<span style="display:inline-block;padding:.2rem .6rem;border-radius:999px;'
-        f'font-size:.78rem;font-weight:700;color:{foreground};background:{background};">{risk}</span>',
+        f'font-size:.78rem;font-weight:700;color:{foreground};background:{background};">{safe_risk}</span>',
         unsafe_allow_html=True,
     )
 
@@ -1005,7 +1033,6 @@ def _render_report_detail(st, detail):
 
 
 def _render_analysis_reports(st, api, state):
-    st.markdown("## Analysis Reports")
     st.caption("Authenticated history of manual message, incoming SMS, and call analysis. Historical reports are displayed without rerunning analysis.")
     if "analysis_reports_filters" not in state:
         state["analysis_reports_filters"] = {"source_type": None, "risk_level": None, "date_from": None, "date_to": None, "search": ""}

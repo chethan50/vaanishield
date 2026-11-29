@@ -94,7 +94,10 @@ class SelfServiceCustomerRouteTests(unittest.TestCase):
     def test_self_service_routes_scope_identity_and_mask_sensitive_fields(self):
         accounts = self.client.get("/api/v1/me/accounts?customer_key=demo-priya")
         self.assertEqual(accounts.status_code, 200)
-        self.assertEqual(accounts.json(), [{
+        account_rows = accounts.json()
+        self.assertEqual(len(account_rows), 1)
+        self.assertTrue(str(account_rows[0].pop("account_ref", "")).startswith("VSA-"))
+        self.assertEqual(account_rows, [{
             "account_type": "SAVINGS", "account_number": "••••3456",
             "balance": 777.25, "status": "ACTIVE",
         }])

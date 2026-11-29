@@ -55,7 +55,11 @@ def _dict(row):
 
 def _conversation_title(text):
     """Create a concise first-request title without retaining obvious secrets."""
-    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    raw = str(text or "")
+    marker = "\n\nCustomer Message:\n"
+    if raw.startswith("[UNTRUSTED CUSTOMER ATTACHMENT START:") and marker in raw:
+        raw = raw.split(marker, 1)[1]
+    value = re.sub(r"\s+", " ", raw).strip()
     value = re.sub(r"\b(otp|one[- ]time password|pin|password|cvv)\s*[:#-]?\s*[A-Za-z0-9-]+", r"\1 [redacted]", value, flags=re.I)
     value = re.sub(r"\b\d{7,}\b", "[number]", value)
     value = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[email]", value, flags=re.I)
@@ -159,6 +163,11 @@ def get_conversation(principal: CustomerPrincipal, conversation_id: UUID | str):
     return _conversation_response(result, include_turn_count=True)
 
 
+def _has_response_metadata_column(conn) -> bool:
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(conversation_turns)").fetchall()}
+    return "response_metadata_json" in cols
+
+
 def _save_turn(
     principal: CustomerPrincipal,
     conversation_id: UUID | str,
@@ -172,6 +181,7 @@ def _save_turn(
     requested_output_mode: str | None,
     processing_status: str,
     client_turn_id: str | None = None,
+    response_metadata_json: str | None = None,
 ):
     turn_id = str(uuid4())
     conversation_id = str(conversation_id)
@@ -183,16 +193,30 @@ def _save_turn(
             "SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM conversation_turns WHERE conversation_id = ?",
             (conversation_id,),
         ).fetchone()[0]
-        conn.execute(
-            """INSERT INTO conversation_turns (
-                   turn_id, conversation_id, sequence_number, role, input_type,
-                   user_text_or_transcript, input_language, assistant_response_text,
-                   response_language, requested_output_mode, client_turn_id, processing_status
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (turn_id, conversation_id, sequence, role, input_type,
-             user_text_or_transcript, input_language, assistant_response_text,
-              response_language, requested_output_mode, client_turn_id, processing_status),
-        )
+        if _has_response_metadata_column(conn):
+            conn.execute(
+                """INSERT INTO conversation_turns (
+                       turn_id, conversation_id, sequence_number, role, input_type,
+                       user_text_or_transcript, input_language, assistant_response_text,
+                       response_language, requested_output_mode, client_turn_id,
+                       processing_status, response_metadata_json
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (turn_id, conversation_id, sequence, role, input_type,
+                 user_text_or_transcript, input_language, assistant_response_text,
+                 response_language, requested_output_mode, client_turn_id,
+                 processing_status, response_metadata_json),
+            )
+        else:
+            conn.execute(
+                """INSERT INTO conversation_turns (
+                       turn_id, conversation_id, sequence_number, role, input_type,
+                       user_text_or_transcript, input_language, assistant_response_text,
+                       response_language, requested_output_mode, client_turn_id, processing_status
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (turn_id, conversation_id, sequence, role, input_type,
+                 user_text_or_transcript, input_language, assistant_response_text,
+                 response_language, requested_output_mode, client_turn_id, processing_status),
+            )
         conn.execute(
             "UPDATE conversations SET updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE conversation_id = ?",
             (conversation_id,),
@@ -332,6 +356,7 @@ def save_assistant_turn(
     input_type: str | None = None,
     processing_status: str = "completed",
     for_user_turn_id: UUID | str | None = None,
+    response_metadata_json: str | None = None,
 ):
     if for_user_turn_id is not None:
         conversation_id = str(conversation_id)
@@ -355,13 +380,22 @@ def save_assistant_turn(
                 (conversation_id, user["sequence_number"] + 1),
             ).fetchone()
             if assistant is not None:
-                conn.execute(
-                    "UPDATE conversation_turns SET assistant_response_text = ?, "
-                    "response_language = ?, requested_output_mode = ?, input_type = ?, "
-                    "processing_status = ? WHERE turn_id = ?",
-                    (response_text, response_language, requested_output_mode, input_type,
-                     processing_status, assistant["turn_id"]),
-                )
+                if _has_response_metadata_column(conn):
+                    conn.execute(
+                        "UPDATE conversation_turns SET assistant_response_text = ?, "
+                        "response_language = ?, requested_output_mode = ?, input_type = ?, "
+                        "processing_status = ?, response_metadata_json = ? WHERE turn_id = ?",
+                        (response_text, response_language, requested_output_mode, input_type,
+                         processing_status, response_metadata_json, assistant["turn_id"]),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE conversation_turns SET assistant_response_text = ?, "
+                        "response_language = ?, requested_output_mode = ?, input_type = ?, "
+                        "processing_status = ? WHERE turn_id = ?",
+                        (response_text, response_language, requested_output_mode, input_type,
+                         processing_status, assistant["turn_id"]),
+                    )
                 conn.execute(
                     "UPDATE conversations SET updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') "
                     "WHERE conversation_id = ? AND customer_key = ?",
@@ -381,6 +415,7 @@ def save_assistant_turn(
         assistant_response_text=response_text, response_language=response_language,
         requested_output_mode=requested_output_mode,
         processing_status=processing_status,
+        response_metadata_json=response_metadata_json,
     )
 
 
@@ -463,6 +498,7 @@ def get_conversation_history(
             item["detected_languages"] = []
         item["is_code_mixed"] = bool(item.get("is_code_mixed"))
         item.pop("deleted_at", None)
+        item.pop("response_metadata_json", None)
         items.append(item)
     return {
         "items": items,
@@ -603,13 +639,23 @@ def delete_conversation_turn(principal: CustomerPrincipal, conversation_id, turn
             "consumed_at = ? WHERE original_turn_id = ? AND status = 'pending'",
             (now, origin_turn_id),
         )
-        conn.execute(
-            "UPDATE conversation_turns SET user_text_or_transcript = NULL, "
-            "input_language = NULL, detected_languages_json = '[]', is_code_mixed = 0, "
-            "assistant_response_text = NULL, response_language = NULL, deleted_at = ? "
-            "WHERE turn_id = ? AND conversation_id = ?",
-            (now, turn_id, conversation_id),
-        )
+        if _has_response_metadata_column(conn):
+            conn.execute(
+                "UPDATE conversation_turns SET user_text_or_transcript = NULL, "
+                "input_language = NULL, detected_languages_json = '[]', is_code_mixed = 0, "
+                "assistant_response_text = NULL, response_language = NULL, "
+                "response_metadata_json = NULL, deleted_at = ? "
+                "WHERE turn_id = ? AND conversation_id = ?",
+                (now, turn_id, conversation_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE conversation_turns SET user_text_or_transcript = NULL, "
+                "input_language = NULL, detected_languages_json = '[]', is_code_mixed = 0, "
+                "assistant_response_text = NULL, response_language = NULL, deleted_at = ? "
+                "WHERE turn_id = ? AND conversation_id = ?",
+                (now, turn_id, conversation_id),
+            )
         conn.execute(
             "UPDATE conversations SET updated_at = ?, context_summary_json = NULL, "
             "context_summary_through_sequence = 0 "

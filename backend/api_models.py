@@ -20,6 +20,19 @@ SupportTicketStatus = Literal[
     "OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "RESOLVED", "CLOSED"
 ]
 SupportTicketOrigin = Literal["customer_form", "assistant_confirmed", "legacy_import"]
+# Supported payment rails / methods stored in transaction_payment_metadata.
+# Primary enriched demo methods: UPI, IMPS, NEFT, DEBIT_CARD, CREDIT_CARD.
+PaymentMethod = Literal[
+    "UPI",
+    "IMPS",
+    "NEFT",
+    "DEBIT_CARD",
+    "CREDIT_CARD",
+    "CARD",
+    "RTGS",
+    "NETBANKING",
+    "UNKNOWN",
+]
 
 
 class ContractModel(BaseModel):
@@ -105,11 +118,19 @@ class AudioUploadResponse(ContractModel):
 
 
 class DocumentAttachment(ContractModel):
-    attachment_id: str | None = None
-    file_name: str
-    file_type: str
-    file_size_bytes: int = 0
-    extracted_text: str = ""
+    """Client attachment reference.
+
+    Only `attachment_id` is authoritative. Client-supplied metadata or
+    `extracted_text` fields are accepted for backward wire compatibility but
+    are strictly ignored by the server, which resolves verified document
+    content exclusively from `uploaded_attachments`.
+    """
+
+    attachment_id: str = Field(min_length=1, max_length=128)
+    file_name: str = Field(default="uploaded_document", min_length=1, max_length=255)
+    file_type: str = Field(default="document", min_length=1, max_length=32)
+    file_size_bytes: int = Field(default=0, ge=0, le=10 * 1024 * 1024)
+    extracted_text: str = Field(default="", max_length=12000)
     summary_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -130,7 +151,7 @@ class AssistantTurnRequest(ContractModel):
     audio_upload_id: UUID | None = None
     language_hint: LanguageHint = "auto"
     response_language: LanguageCode | None = None
-    attachments: list[DocumentAttachment] = Field(default_factory=list)
+    attachments: list[DocumentAttachment] = Field(default_factory=list, max_length=5)
     account_review: AccountReviewBinding | None = None
 
     @model_validator(mode="after")
@@ -169,10 +190,24 @@ class ToolExecutionResult(ContractModel):
     error_code: str | None = None
 
 
-class CardBlockAction(ContractModel):
-    action_type: Literal["block_card"]
-    card_id: str
-    reason: str | None = Field(default=None, max_length=500)
+CardIncidentCategory = Literal["LOST", "STOLEN", "DAMAGED", "EXPIRED"]
+CardOperation = Literal[
+    "freeze_card", "unfreeze_card", "block_card", "report_card_incident",
+    "submit_card_replacement", "cancel_card_replacement", "approve_card_replacement",
+    "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement",
+]
+
+
+class CardOperationAction(ContractModel):
+    action_type: CardOperation
+    card_ref: str = Field(pattern=r"^VSC-[A-F0-9]{24}$")
+    expected_status: Literal["ACTIVE", "FROZEN", "BLOCKED", "EXPIRED"]
+    state_version: int = Field(ge=0)
+    incident_category: CardIncidentCategory | None = None
+    incident_ref: str | None = Field(default=None, pattern=r"^CIR-[A-F0-9]{24}$")
+    replacement_ref: str | None = Field(default=None, pattern=r"^CRR-[A-F0-9]{24}$")
+    replacement_version: int | None = Field(default=None, ge=0)
+    address_digest: str | None = None
 
 
 class TransactionInvestigationAction(ContractModel):
@@ -189,6 +224,21 @@ class SupportTicketCreateAction(ContractModel):
     description: str | None = Field(default=None, max_length=4000)
     language: LanguageCode | None = None
     amount: float | None = None
+
+
+class LoanEmiPaymentAction(ContractModel):
+    action_type: Literal["pay_loan_emi"]
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    schedule_ref: str = Field(pattern=r"^VSS-[A-F0-9]{24}$")
+    repayment_ref: str = Field(pattern=r"^VSR-[A-F0-9]{24}$")
+    account_ref: str = Field(pattern=r"^VSA-[A-F0-9]{24}$")
+    schedule_version: int = Field(ge=1)
+    installment_number: int = Field(ge=1)
+    due_date: str
+    emi_amount: str
+    expected_installment_status: Literal["SCHEDULED", "OVERDUE"]
+    expected_account_balance: str
+    expected_account_status: Literal["ACTIVE"] = "ACTIVE"
 
 
 InvestigationStatus = Literal[
@@ -260,9 +310,36 @@ class SupportTicketCloseConfirmation(ContractModel):
     confirmation_method: Literal["button"] = "button"
 
 
+class AccountOperationAction(ContractModel):
+    action_type: Literal["freeze_account", "unfreeze_account"]
+    account_ref: str = Field(pattern=r"^VSA-[A-F0-9]{24}$")
+    expected_status: Literal["ACTIVE", "FROZEN"]
+    state_version: int = Field(ge=0)
+    reason: str = Field(min_length=5, max_length=240)
+    is_synthetic_demo: bool = True
+
+
+class ServiceRequestField(ContractModel):
+    label: str = Field(min_length=1, max_length=80)
+    value: str = Field(max_length=200)
+
+
+class ServiceRequestAction(ContractModel):
+    """An agent-filled service form awaiting the customer's explicit confirmation."""
+
+    action_type: Literal["submit_service_request"]
+    request_ref: str = Field(pattern=r"^SR-[A-F0-9]{16}$")
+    service: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=120)
+    fields: list[ServiceRequestField] = Field(default_factory=list, max_length=30)
+    notes: list[str] = Field(default_factory=list, max_length=8)
+    is_synthetic_demo: bool = True
+
+
 ActionProposal = Annotated[
     Union[
-        CardBlockAction, TransactionInvestigationAction, SupportTicketCreateAction,
+        CardOperationAction, AccountOperationAction, TransactionInvestigationAction, SupportTicketCreateAction,
+        LoanEmiPaymentAction, ServiceRequestAction,
         CreateInvestigationAction, LinkInvestigationEvidenceAction,
         AddInvestigationNoteAction, ChangeInvestigationStatusAction,
         CloseInvestigationAction,
@@ -292,6 +369,7 @@ class AssistantTurnResponse(ContractModel):
     assistant_text: str
     response_language: LanguageCode | None = None
     speech_output: SpeechOutput | None = None
+    speech_error_code: str | None = None
     tool_results: list[ToolExecutionResult] = Field(default_factory=list)
     scam_assessment: "ScamAssessmentDetail | None" = None
     transaction_risk_assessment: "TransactionRiskAssessmentDetail | None" = None
@@ -313,7 +391,34 @@ class ConfirmationRequest(ContractModel):
     confirmation_method: Literal["button", "voice"] = "button"
     conversation_id: UUID
     original_turn_id: UUID
-    action_type: Literal["create_support_ticket"]
+    action_type: Literal["create_support_ticket", "freeze_card", "unfreeze_card", "block_card",
+        "report_card_incident", "submit_card_replacement", "cancel_card_replacement",
+        "approve_card_replacement", "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement",
+        "pay_loan_emi", "freeze_account", "unfreeze_account", "submit_service_request"]
+    card_ref: str | None = Field(default=None, pattern=r"^VSC-[A-F0-9]{24}$")
+    request_ref: str | None = Field(default=None, pattern=r"^SR-[A-F0-9]{16}$")
+    account_ref: str | None = Field(default=None, pattern=r"^VSA-[A-F0-9]{24}$")
+    loan_ref: str | None = Field(default=None, pattern=r"^VSL-[A-F0-9]{24}$")
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=128)
+    address_confirmed: bool = False
+
+    @model_validator(mode="after")
+    def require_card_binding(self):
+        if self.action_type == "submit_service_request":
+            if self.request_ref is None:
+                raise ValueError("A service request confirmation requires its exact request reference.")
+            return self
+        if self.action_type == "pay_loan_emi":
+            if self.loan_ref is None:
+                raise ValueError("An EMI payment confirmation requires its exact loan reference.")
+            return self
+        if self.action_type in {"freeze_account", "unfreeze_account"}:
+            if self.account_ref is None:
+                raise ValueError("An account security confirmation requires its exact account reference.")
+            return self
+        if self.action_type != "create_support_ticket" and self.card_ref is None:
+            raise ValueError("A card confirmation requires its exact card reference.")
+        return self
 
 
 class ConfirmationResponse(ContractModel):
@@ -384,15 +489,112 @@ class TransactionFilters(DatePeriod, PageQuery):
 
 
 class SelfServiceAccount(ContractModel):
+    account_ref: str | None = None
     account_type: str
     account_number: str  # Masked value; full account numbers are never returned.
     balance: float
     status: str
+    opened_at: str | None = None
+    source_application_ref: str | None = None
 
 
 class SelfServiceBalance(ContractModel):
     total_balance: float
     currency: str = "INR"
+
+
+class SelfServiceProfile(ContractModel):
+    name: str
+    email: str | None = None
+    phone: str | None = None
+    monthly_income: float = 0.0
+    address_line_1: str | None = None
+    address_line_2: str | None = None
+    city: str | None = None
+    state: str | None = None
+    postal_code: str | None = None
+    country: str | None = None
+    profile_updated_at: str | None = None
+    verification_note: str | None = None
+
+
+class SelfServiceProfileUpdateRequest(ContractModel):
+    phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=160)
+    address_line_1: str | None = Field(default=None, max_length=160)
+    address_line_2: str | None = Field(default=None, max_length=160)
+    city: str | None = Field(default=None, max_length=80)
+    state: str | None = Field(default=None, max_length=80)
+    postal_code: str | None = Field(default=None, max_length=16)
+    country: str | None = Field(default=None, max_length=80)
+    confirmed: bool = False
+    current_password: str | None = Field(default=None, max_length=128)
+
+
+class SelfServiceProfileUpdateResponse(SelfServiceProfile):
+    changed_fields: list[str] = Field(default_factory=list)
+    verification_method: str
+    audit_id: int | None = None
+
+
+class ProfileAuditEvent(ContractModel):
+    audit_id: int
+    action: str
+    changed_fields: list[str] = Field(default_factory=list)
+    verification_method: str
+    created_at: str
+
+
+class AccountFreezeProposalRequest(ContractModel):
+    reason: str = Field(min_length=1, max_length=240)
+
+
+class AccountFreezeProposalResponse(ContractModel):
+    confirmation_id: str
+    account_ref: str
+    account_type: str
+    account_number: str
+    status: Literal["ACTIVE", "FROZEN"]
+    target_status: Literal["ACTIVE", "FROZEN"]
+    operation: Literal["freeze_account", "unfreeze_account"]
+    reason: str
+    expires_at: str
+    is_synthetic_demo: bool = True
+    message: str
+
+
+class AccountFreezeConfirmRequest(ContractModel):
+    confirmation_id: UUID
+    confirmed: bool
+
+
+class AccountFreezeConfirmResponse(ContractModel):
+    account_ref: str
+    account_type: str
+    account_number: str
+    status: Literal["ACTIVE", "FROZEN"]
+    previous_status: Literal["ACTIVE", "FROZEN"]
+    changed: bool
+    operation: Literal["freeze_account", "unfreeze_account"]
+    confirmation_id: str
+    audit_ref: str | None = None
+    success: bool
+    is_synthetic_demo: bool = True
+    message: str
+
+
+class AccountSecurityAuditEvent(ContractModel):
+    audit_id: str
+    account_ref: str
+    operation: Literal["FREEZE", "UNFREEZE", "CLOSE_BLOCKED"]
+    previous_status: str | None = None
+    new_status: str | None = None
+    reason: str | None = None
+    actor_type: str
+    verification_method: str
+    outcome: Literal["succeeded", "failed", "declined", "expired"]
+    error_code: str | None = None
+    created_at: str
 
 
 class SelfServiceTransaction(ContractModel):
@@ -407,9 +609,12 @@ class SelfServiceTransaction(ContractModel):
     transaction_ref: str | None = Field(default=None, pattern=r"^TR-[A-F0-9]{48}$")
     transaction_date: str
     description: str | None = None
+    # Optional payment method from transaction_payment_metadata (None for legacy rows without metadata).
+    payment_method: PaymentMethod | None = None
 
 
 class SelfServiceCard(ContractModel):
+    card_ref: str | None = Field(default=None, pattern=r"^VSC-[A-F0-9]{24}$")
     card_type: str
     last_four: str = Field(pattern=r"^\d{4}$")
     status: str
@@ -424,7 +629,110 @@ class SelfServiceCard(ContractModel):
     account_balance: float | None = Field(default=None, ge=0)
 
 
+class CardFreezeRequest(ContractModel):
+    freeze: bool
+    confirmed: bool
+    confirmation_id: UUID
+
+
+class CardFreezeProposalRequest(ContractModel):
+    freeze: bool
+
+
+class CardFreezeResponse(ContractModel):
+    card_ref: str = Field(pattern=r"^VSC-[A-F0-9]{24}$")
+    card_type: str
+    last_four: str = Field(pattern=r"^\d{4}$")
+    status: str
+    message: str
+    success: bool
+    confirmation_id: str
+    previous_status: str
+    changed: bool
+    operation: CardOperation
+
+
+class CardBlockRequestPayload(ContractModel):
+    reason: str | None = Field(default=None, max_length=160)
+
+
+class CardBlockRequestResponse(ContractModel):
+    confirmation_id: str = Field(min_length=8, max_length=64)
+    card_ref: str = Field(pattern=r"^VSC-[A-F0-9]{24}$")
+    card_type: str
+    last_four: str = Field(pattern=r"^\d{4}$")
+    status: str
+    reason: str | None = None
+    expires_at: str
+    message: str
+
+
+class CardBlockConfirmPayload(ContractModel):
+    confirmation_id: str = Field(min_length=8, max_length=64)
+    confirmed: bool
+    reason: str | None = Field(default=None, max_length=160)
+
+
+class CardBlockConfirmResponse(ContractModel):
+    card_ref: str = Field(pattern=r"^VSC-[A-F0-9]{24}$")
+    card_type: str
+    last_four: str = Field(pattern=r"^\d{4}$")
+    status: str
+    confirmation_id: str = Field(min_length=8, max_length=64)
+    reason: str | None = None
+    success: bool
+    message: str
+    previous_status: str
+    changed: bool
+    operation: CardOperation
+    incident_ref: str | None = None
+
+
+class DeliveryAddress(ContractModel):
+    address_line: str = Field(min_length=5, max_length=160)
+    city: str = Field(min_length=2, max_length=80)
+    state: str = Field(min_length=2, max_length=80)
+    postal_code: str = Field(pattern=r"^[1-9][0-9]{5}$")
+
+    @model_validator(mode="after")
+    def safe_address(self):
+        from services.card_privacy import has_card_number, SECRET
+        for value in (self.address_line, self.city, self.state):
+            if not value.strip() or any(ord(c) < 32 for c in value) or has_card_number(value) or SECRET.search(value):
+                raise ValueError("Use an address without card credentials or control characters.")
+        if len(self.address_line.strip()) < 5 or len(self.city.strip()) < 2 or len(self.state.strip()) < 2:
+            raise ValueError("Complete the delivery address, city and state.")
+        return self
+
+
+class CardIncidentRequest(ContractModel):
+    category: CardIncidentCategory
+
+
+class CardReplacementCreate(ContractModel):
+    reason: CardIncidentCategory
+    idempotency_key: UUID
+    delivery_address: DeliveryAddress | None = None
+
+
+class CardReplacementAddressUpdate(ContractModel):
+    delivery_address: DeliveryAddress
+
+
+class CardWorkflowPrepare(ContractModel):
+    operation: Literal["submit_card_replacement", "cancel_card_replacement", "approve_card_replacement",
+        "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement"]
+
+
+class CardWorkflowConfirmation(ContractModel):
+    confirmation_id: UUID
+    operation: CardOperation
+    confirmed: bool
+    address_confirmed: bool = False
+
+
 class SelfServiceLoan(ContractModel):
+    loan_ref: str | None = Field(default=None, pattern=r"^VSL-[A-F0-9]{24}$")
     loan_type: str
     principal_amount: float = Field(ge=0)
     interest_rate: float = Field(ge=0)
@@ -435,6 +743,141 @@ class SelfServiceLoan(ContractModel):
     remaining_tenure_months: int | None = Field(default=None, ge=0)
     next_emi_date: str | None = None
     completion_date: str | None = None
+
+
+class LoanRepaymentInstallment(ContractModel):
+    repayment_ref: str = Field(pattern=r"^VSR-[A-F0-9]{24}$")
+    installment_number: int = Field(gt=0)
+    due_date: str
+    opening_principal: str
+    emi_amount: str
+    interest_component: str
+    principal_component: str
+    closing_principal: str
+    status: Literal["SCHEDULED", "PAID", "OVERDUE"]
+    is_projected: bool = True
+    paid_amount: str | None = None
+    paid_at: str | None = None
+    payment_ref: str | None = None
+    payment_transaction_ref: str | None = None
+
+
+class LoanRepaymentScheduleSummary(ContractModel):
+    total_installments: int = Field(ge=0)
+    paid_installments: int = Field(ge=0)
+    scheduled_installments: int = Field(ge=0)
+    overdue_installments: int = Field(ge=0)
+
+
+class LoanRepaymentSchedule(ContractModel):
+    schedule_ref: str = Field(pattern=r"^VSS-[A-F0-9]{24}$")
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    loan_type: str
+    schedule_version: int = Field(gt=0)
+    schedule_status: Literal["ACTIVE", "SUPERSEDED", "COMPLETED"]
+    is_stale: bool
+    created: bool = False
+    is_projection: bool = True
+    principal_amount: str
+    interest_rate: str
+    monthly_emi: str
+    remaining_tenure_months: int = Field(gt=0)
+    first_due_date: str
+    frequency: Literal["MONTHLY"]
+    calculation_version: str
+    rounding_mode: str
+    generated_at: str
+    total_interest_payable: str
+    total_amount_payable: str
+    summary: LoanRepaymentScheduleSummary
+    installments: list[LoanRepaymentInstallment] = Field(default_factory=list)
+
+
+class LoanRepaymentScheduleStateResponse(ContractModel):
+    has_schedule: bool
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    can_generate: bool
+    unavailable_reason: str | None = None
+    schedule: LoanRepaymentSchedule | None = None
+
+
+class LoanScheduleGenerateRequest(ContractModel):
+    regenerate: bool = False
+
+
+class LoanRepaymentLedgerResponse(ContractModel):
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    schedule_ref: str | None = Field(default=None, pattern=r"^VSS-[A-F0-9]{24}$")
+    schedule_version: int | None = None
+    total_items: int = Field(ge=0)
+    limit: int = Field(ge=1, le=120)
+    offset: int = Field(ge=0)
+    items: list[LoanRepaymentInstallment] = Field(default_factory=list)
+
+
+class LoanEmiPaymentChallengeRequest(ContractModel):
+    schedule_ref: str | None = Field(default=None, pattern=r"^VSS-[A-F0-9]{24}$")
+    repayment_ref: str = Field(pattern=r"^VSR-[A-F0-9]{24}$")
+    account_ref: str = Field(pattern=r"^VSA-[A-F0-9]{24}$")
+    amount: str | None = None
+
+
+class LoanEmiPaymentChallengeResponse(ContractModel):
+    confirmation_id: str
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    schedule_ref: str = Field(pattern=r"^VSS-[A-F0-9]{24}$")
+    repayment_ref: str = Field(pattern=r"^VSR-[A-F0-9]{24}$")
+    account_ref: str = Field(pattern=r"^VSA-[A-F0-9]{24}$")
+    masked_account_number: str
+    account_type: str
+    loan_type: str
+    schedule_version: int = Field(ge=1)
+    installment_number: int = Field(ge=1)
+    due_date: str
+    emi_amount: str
+    account_balance_before: str
+    projected_account_balance_after: str
+    expires_at: str
+    message: str
+
+
+class LoanEmiPaymentConfirmRequest(ContractModel):
+    confirmation_id: UUID
+    confirmed: bool
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class LoanEmiPaymentRecord(ContractModel):
+    payment_ref: str = Field(pattern=r"^VSP-[A-F0-9]{24}$")
+    transaction_ref: str = Field(pattern=r"^TR-[A-F0-9]{48}$")
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    schedule_ref: str = Field(pattern=r"^VSS-[A-F0-9]{24}$")
+    repayment_ref: str = Field(pattern=r"^VSR-[A-F0-9]{24}$")
+    account_ref: str = Field(pattern=r"^VSA-[A-F0-9]{24}$")
+    masked_account_number: str
+    account_type: str
+    installment_number: int = Field(ge=1)
+    due_date: str
+    amount: str
+    status: Literal["SUCCEEDED"] = "SUCCEEDED"
+    created_at: str
+    account_balance_after: str | None = None
+
+
+class LoanEmiPaymentConfirmResponse(ContractModel):
+    confirmation_id: UUID
+    status: Literal["executed", "declined", "expired"]
+    idempotent_replay: bool = False
+    payment: LoanEmiPaymentRecord | None = None
+    message: str
+
+
+class LoanEmiPaymentHistoryResponse(ContractModel):
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    total_items: int = Field(ge=0)
+    limit: int = Field(ge=1, le=120)
+    offset: int = Field(ge=0)
+    items: list[LoanEmiPaymentRecord] = Field(default_factory=list)
 
 
 class SelfServiceFinancialSummary(ContractModel):
@@ -462,6 +905,7 @@ class TransactionRecord(ContractModel):
     category: str | None = None
     status: str
     transaction_date: datetime
+    payment_method: PaymentMethod | None = None
     description: str | None = None
 
 
@@ -545,6 +989,7 @@ class TransactionRiskTransactionProjection(ContractModel):
     category: str | None = None
     status: str
     transaction_date: str | None = None
+    payment_method: PaymentMethod | None = None
 
 
 class TransactionRiskAssessmentResponse(ContractModel):
@@ -872,6 +1317,29 @@ AccountApplicationEmploymentCategory = Literal[
 AccountApplicationDocumentType = Literal[
     "AADHAAR_DEMO", "PAN_DEMO", "ADDRESS_PROOF_DEMO",
 ]
+AccountApplicationExtendedDocumentType = Literal[
+    "AADHAAR_DEMO",
+    "PASSPORT_DEMO",
+    "DRIVING_LICENCE_DEMO",
+    "VOTER_ID_DEMO",
+    "NREGA_JOB_CARD_DEMO",
+    "NPR_LETTER_DEMO",
+    "PAN_DEMO",
+    "FORM60_DEMO",
+    "ADDRESS_PROOF_DEMO",
+    "PHOTOGRAPH_DEMO",
+    "EMPLOYMENT_PROOF_DEMO",
+    "BUSINESS_REG_DEMO",
+]
+AccountApplicationOvdType = Literal[
+    "AADHAAR_DEMO",
+    "PASSPORT_DEMO",
+    "DRIVING_LICENCE_DEMO",
+    "VOTER_ID_DEMO",
+    "NREGA_JOB_CARD_DEMO",
+    "NPR_LETTER_DEMO",
+]
+AccountApplicationTaxMode = Literal["PAN", "FORM_60"]
 
 
 class AccountApplicationStartRequest(ContractModel):
@@ -889,12 +1357,52 @@ class AccountApplicationUpdateRequest(ContractModel):
     employment_category: AccountApplicationEmploymentCategory | None = None
     nominee_name: str | None = Field(default=None, max_length=120)
     nominee_relationship: str | None = Field(default=None, max_length=80)
+    selected_ovd_type: AccountApplicationOvdType | None = None
+    ovd_has_current_address: bool | None = None
+    tax_declaration_type: AccountApplicationTaxMode | None = None
+    pan_reference: str | None = Field(default=None, max_length=16)
+    form60_data: dict[str, Any] | None = None
+    supplementary_address_proof_type: str | None = Field(default=None, max_length=64)
+    photograph_required: bool | None = None
+    employer_name: str | None = Field(default=None, max_length=120)
+    employment_status: str | None = Field(default=None, max_length=40)
+    employee_identifier: str | None = Field(default=None, max_length=48)
+    declared_monthly_income: str | int | float | None = None
+    business_name: str | None = Field(default=None, max_length=140)
+    business_type: str | None = Field(default=None, max_length=64)
+    business_address: str | None = Field(default=None, max_length=200)
+    nature_of_business: str | None = Field(default=None, max_length=120)
+    business_registration_type: str | None = Field(default=None, max_length=64)
+    annual_turnover_band: str | None = Field(default=None, max_length=40)
+    initial_deposit_amount: str | int | float | None = None
+    consent_accepted: bool | None = None
 
 
 class AccountApplicationSubmitRequest(ContractModel):
     confirmed: bool
     confirmation_method: Literal["button"]
     review_digest: str = Field(min_length=64, max_length=64)
+
+
+class AccountApplicationLifecycleRequest(ContractModel):
+    confirmed: bool = Field(strict=True)
+    confirmation_method: Literal["button"]
+
+
+class AccountApplicationCancelPrepRequest(ContractModel):
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class AccountApplicationCancelRequest(ContractModel):
+    confirmed: bool = Field(strict=True)
+    confirmation_method: Literal["button"]
+    reason: str | None = Field(default=None, max_length=300)
+    cancellation_digest: str | None = Field(default=None, min_length=64, max_length=64)
+    archive_draft: bool | None = None
+
+
+class AccountApplicationMobileOtpVerifyRequest(ContractModel):
+    otp_code: str = Field(min_length=4, max_length=12)
 
 
 DeviceStatus = Literal["PENDING", "ACTIVE", "PAUSED", "REVOKED"]
@@ -1047,6 +1555,260 @@ class ApiError(ContractModel):
 
 class ErrorResponse(ContractModel):
     error: ApiError
+
+
+LoanHealthClassification = Literal["HEALTHY", "ATTENTION_REQUIRED", "AT_RISK", "INSUFFICIENT_DATA"]
+
+
+class LoanHealthOverview(ContractModel):
+    loan_type: str
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    original_principal: str | None = None
+    current_outstanding_principal: str | None = None
+    annual_interest_rate: str | None = None
+    original_tenure_months: int | None = None
+    remaining_tenure_months: int | None = None
+    monthly_emi: str | None = None
+    loan_status: str
+    loan_start_date: str | None = None
+    next_emi_due_date: str | None = None
+    completion_date: str | None = None
+    repayment_schedule_status: str
+    schedule_ref: str | None = None
+
+
+class LoanHealthRepaymentProgress(ContractModel):
+    total_installments: int = Field(ge=0)
+    paid_installments: int = Field(ge=0)
+    remaining_scheduled_installments: int = Field(ge=0)
+    overdue_installments: int = Field(ge=0)
+    waived_installments: int = Field(ge=0)
+    repayment_completion_pct: str
+    principal_repaid: str
+    principal_repaid_basis: Literal["historical_actual"]
+    principal_outstanding: str | None = None
+    principal_outstanding_basis: Literal["current_outstanding"]
+    interest_paid: str
+    interest_paid_basis: Literal["historical_actual"]
+    scheduled_future_interest: str | None = None
+    scheduled_future_interest_basis: Literal["scheduled_projection"]
+
+
+class LoanHealthInterestBurden(ContractModel):
+    original_estimated_total_interest: str | None = None
+    original_estimated_total_interest_basis: Literal["estimated_scenario"] | None = None
+    interest_paid_to_date: str
+    interest_paid_to_date_basis: Literal["historical_actual"]
+    remaining_projected_interest: str | None = None
+    remaining_projected_interest_basis: Literal["scheduled_projection"]
+    total_estimated_interest_remaining_schedule: str | None = None
+    total_estimated_interest_remaining_schedule_basis: Literal["scheduled_projection"]
+    interest_to_principal_ratio_pct: str | None = None
+
+
+class LoanHealthUpcomingObligations(ContractModel):
+    next_due_installment_number: int | None = None
+    next_due_date: str | None = None
+    next_emi_amount: str | None = None
+    upcoming_emis_count: int = Field(ge=0)
+    next_30_days_obligation: str
+    next_90_days_obligation: str
+    overdue_amount: str
+    upcoming_due_dates: list[str] = Field(default_factory=list)
+    obligations_basis: Literal["scheduled_projection"]
+
+
+class LoanHealthReliability(ContractModel):
+    status: str
+    summary: str
+    paid_installments_observed: int = Field(ge=0)
+    overdue_installments_observed: int = Field(ge=0)
+
+
+class LoanHealthClassificationDetail(ContractModel):
+    classification: LoanHealthClassification
+    reasons: list[str] = Field(default_factory=list)
+    supporting_metrics: dict[str, Any] = Field(default_factory=dict)
+    data_limitations: list[str] = Field(default_factory=list)
+    data_quality_warnings: list[str] = Field(default_factory=list)
+    recommended_next_action: str
+
+
+class LoanHealthAnalysisItem(ContractModel):
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    loan_type: str
+    loan_status: str
+    overview: LoanHealthOverview
+    repayment_progress: LoanHealthRepaymentProgress
+    interest_burden: LoanHealthInterestBurden
+    upcoming_obligations: LoanHealthUpcomingObligations
+    repayment_reliability: LoanHealthReliability
+    health: LoanHealthClassificationDetail
+
+
+class MultiLoanHealthOverview(ContractModel):
+    total_loans: int = Field(ge=0)
+    active_loans: int = Field(ge=0)
+    total_outstanding_principal: str
+    total_monthly_emi_commitments: str
+    total_overdue_amount: str
+    total_principal_repaid: str
+    total_interest_paid: str
+    total_remaining_projected_interest: str | None = None
+    combined_repayment_completion_pct: str
+    total_projected_next_30_days: str
+    total_projected_next_90_days: str
+
+
+class LoanAffordabilityIndicator(ContractModel):
+    status: LoanHealthClassification
+    verified_monthly_income: str | None = None
+    total_monthly_emi_commitments: str
+    emi_to_income_ratio_pct: str | None = None
+    disclaimer: str
+
+
+class SingleLoanHealthResponse(ContractModel):
+    as_of_date: str
+    loan: LoanHealthAnalysisItem
+
+
+class PortfolioLoanHealthResponse(ContractModel):
+    as_of_date: str
+    overall_classification: LoanHealthClassification
+    reasons: list[str] = Field(default_factory=list)
+    recommended_next_action: str
+    data_quality_warnings: list[str] = Field(default_factory=list)
+    multi_loan_overview: MultiLoanHealthOverview
+    affordability_indicator: LoanAffordabilityIndicator
+    loans: list[LoanHealthAnalysisItem] = Field(default_factory=list)
+
+
+class RepaymentLoanEmiItem(ContractModel):
+    loan_ref: str = Field(pattern=r"^VSL-[A-F0-9]{24}$")
+    loan_type: str
+    status: str
+    monthly_emi: str
+    emi_source: Literal["active_schedule", "loan_record_fallback", "missing", "none"]
+
+
+class MonthlyEmiBurden(ContractModel):
+    active_loan_count: int = Field(ge=0)
+    closed_loan_count: int = Field(ge=0)
+    total_loans: int = Field(ge=0)
+    total_monthly_emi: str
+    schedule_backed_loans: int = Field(ge=0)
+    fallback_estimated_loans: int = Field(ge=0)
+    missing_emi_loans: int = Field(ge=0)
+    is_estimate: bool
+    per_loan_emi: list[RepaymentLoanEmiItem] = Field(default_factory=list)
+
+
+class UpcomingRepaymentObligations(ContractModel):
+    due_30_days_count: int = Field(ge=0)
+    due_30_days_amount: str
+    due_60_days_count: int = Field(ge=0)
+    due_60_days_amount: str
+    due_90_days_count: int = Field(ge=0)
+    due_90_days_amount: str
+    next_due_date: str | None = None
+    next_due_amount: str | None = None
+
+
+class RepaymentClusterItem(ContractModel):
+    window_start: str
+    window_end: str
+    installment_count: int = Field(ge=0)
+    distinct_loan_count: int = Field(ge=0)
+    loan_refs: list[str] = Field(default_factory=list)
+    total_amount: str
+
+
+class MonthlyRepaymentBreakdownItem(ContractModel):
+    month: str
+    installment_count: int = Field(ge=0)
+    total_amount: str
+    share_of_90d_pct: str
+
+
+class RepaymentConcentration(ContractModel):
+    concentration_level: Literal["NONE", "LOW", "MODERATE", "HIGH"]
+    cluster_window_days: int = Field(gt=0)
+    cluster_count: int = Field(ge=0)
+    emi_clusters: list[RepaymentClusterItem] = Field(default_factory=list)
+    monthly_breakdown: list[MonthlyRepaymentBreakdownItem] = Field(default_factory=list)
+    largest_loan_ref: str | None = None
+    largest_loan_emi_share_pct: str
+
+
+class RepaymentOverdueSummary(ContractModel):
+    overdue_installment_count: int = Field(ge=0)
+    accumulated_overdue_amount: str
+    affected_loan_refs: list[str] = Field(default_factory=list)
+    oldest_overdue_due_date: str | None = None
+    max_days_overdue: int = Field(ge=0)
+
+
+class RepaymentReliabilityMetrics(ContractModel):
+    rate_status: Literal["VERIFIED", "INSUFFICIENT_DATA"]
+    on_time_repayment_rate_pct: str | None = None
+    verified_paid_count: int = Field(ge=0)
+    on_time_paid_count: int = Field(ge=0)
+    late_paid_count: int = Field(ge=0)
+    unverified_paid_timestamp_count: int = Field(ge=0)
+    currently_overdue_count: int = Field(ge=0)
+    credit_score_generated: bool = False
+    default_probability_generated: bool = False
+
+
+class HistoricalRepaymentConsistency(ContractModel):
+    consistency_status: Literal["CONSISTENT", "IRREGULAR", "DELINQUENT", "INSUFFICIENT_DATA"]
+    consecutive_on_time_streak: int = Field(ge=0)
+    total_verified_paid_amount: str
+    summary: str
+
+
+class FinancialPressureAssessment(ContractModel):
+    pressure_level: Literal["LOW", "MODERATE", "HIGH", "CRITICAL", "INSUFFICIENT_DATA"]
+    reasons: list[str] = Field(default_factory=list)
+
+
+class ExplicitIncomeRatios(ContractModel):
+    status: Literal["AVAILABLE", "INSUFFICIENT_DATA"]
+    provided_monthly_income: str | None = None
+    emi_to_income_pct: str | None = None
+    due_30d_to_income_pct: str | None = None
+    overdue_to_income_pct: str | None = None
+    income_inferred_from_balances: bool = False
+    note: str | None = None
+
+
+class RepaymentRecommendation(ContractModel):
+    code: str
+    priority: Literal["LOW", "MEDIUM", "HIGH"]
+    category: str
+    title: str
+    rationale: str
+    based_on: Literal["VERIFIED_FACTS", "VERIFIED_FACTS_AND_ESTIMATES"]
+
+
+class RepaymentIntelligenceResponse(ContractModel):
+    scope: Literal["PORTFOLIO", "SINGLE_LOAN"]
+    loan_ref: str | None = None
+    as_of_date: str
+    monthly_emi_burden: MonthlyEmiBurden
+    upcoming_obligations: UpcomingRepaymentObligations
+    repayment_concentration: RepaymentConcentration
+    overdue_summary: RepaymentOverdueSummary
+    repayment_reliability: RepaymentReliabilityMetrics
+    historical_consistency: HistoricalRepaymentConsistency
+    financial_pressure: FinancialPressureAssessment
+    income_ratios: ExplicitIncomeRatios
+    data_quality_warnings: list[str] = Field(default_factory=list)
+    verified_facts: list[str] = Field(default_factory=list)
+    estimates: list[str] = Field(default_factory=list)
+    recommendations: list[RepaymentRecommendation] = Field(default_factory=list)
+    disclaimer: str
 
 
 # Resolve the response's forward reference after all feature contracts have

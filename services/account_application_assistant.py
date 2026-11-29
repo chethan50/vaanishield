@@ -34,12 +34,37 @@ _GLOBAL_BLOCK = re.compile(
     r"\b(?:tickets?|complaints?|investigat\w*|scam\w*|fraud\w*|otp|phishing|suspicious|"
     r"loans?|emi|clos(?:e|ing)|block\w*|delete)\b"
 )
+_SECURITY_OR_OTHER_BLOCK = re.compile(
+    r"\b(?:tickets?|complaints?|investigat\w*|scam\w*|fraud\w*|phishing|suspicious|"
+    r"loans?|emi|cards?|clos(?:e|ing)\s+(?:my\s+)?(?:bank\s+|savings?\s+|salary\s+|current\s+)?account\b)\b"
+)
 _GLOBAL_BLOCK_NATIVE = (
     "शिकायत", "टिकट", "धोखा", "ठगी", "स्कैम", "लोन", "ऋण", "बंद",
     "ದೂರು", "ಟಿಕೆಟ್", "ವಂಚನೆ", "ಮೋಸ", "ಸಾಲ", "ಮುಚ್ಚ",
 )
 _OPEN_BLOCK = re.compile(r"\b(?:statement|balance|passbook|transactions?|history|number)\b")
 _OPEN_BLOCK_NATIVE = ("शेष", "बैलेंस", "ಬ್ಯಾಲೆನ್ಸ್")
+_REF_PATTERN = re.compile(r"\b(VSA-[A-F0-9]{16})\b", re.I)
+_TIMELINE_EN = re.compile(
+    r"\b(?:audit\s+(?:timeline|trail|log|history|events?)|(?:application|draft)\s+(?:timeline|history|events?|audit)|"
+    r"(?:timeline|history|events?)\s+(?:of|for)\s+(?:my\s+)?(?:account\s+)?application)\b"
+)
+_CANCEL_APP_EN = re.compile(
+    r"\b(?:cancel|discard|withdraw|abort|abandon|delete|stop)\b[^.?!]{0,45}\b(?:account\s+)?(?:application|draft)\b|"
+    r"\b(?:account\s+)?(?:application|draft)\b[^.?!]{0,30}\b(?:cancel|discard|withdraw|abandon)\b|"
+    r"\bhow\s+(?:do|can)\s+i\s+(?:cancel|discard)\b[^.?!]{0,35}\b(?:application|draft)\b"
+)
+_REQUIREMENTS_EN = re.compile(
+    r"\b(?:ovd|officially\s+valid\s+documents?|form[\s-]*60|instead\s+of\s+aadhaa?r|without\s+aadhaa?r|"
+    r"aadhaa?r\s+(?:mandatory|required|compulsory|optional)|"
+    r"(?:passport|driving\s+licen[cs]e|voter\s*id|nrega|npr(?:\s+letter)?)\b[^.?!]{0,45}\b(?:account|open\w*|kyc|ovd|aadhaa?r)|"
+    r"(?:pan|form[\s-]*60)\b[^.?!]{0,40}\b(?:or|instead|required|need|without)|"
+    r"(?:when|do\s+i\s+need|why|expired?|separate)\b[^.?!]{0,40}\baddress\s+proof|"
+    r"(?:requirements?|onboarding\s+(?:rules?|policy|requirements?)|eligibility|minimum\s+(?:initial\s+)?deposit|initial\s+deposit|"
+    r"employer\s+(?:details|verification|letter)|business\s+(?:proof|details|registration)|"
+    r"(?:applicant\s+)?photo(?:graph)?|mobile\s+otp)\b[^.?!]{0,45}\b(?:account|open\w*|savings?|salary|current|application|onboarding)|"
+    r"(?:what|which)\s+(?:documents?|requirements?|proofs?)\s+(?:do\s+i\s+need|are\s+(?:required|needed)|needed)\s+(?:to\s+open|for)\s+(?:a\s+|an\s+)?(?:new\s+)?(?:bank\s+|savings?\s+|salary\s+|current\s+)?account)\b"
+)
 
 _FILLER = (
     r"(?:a|an|the|my|new|another|additional|more|one|bank|savings?|salary|current|"
@@ -59,6 +84,7 @@ _STATUS_EN = re.compile(
     r"\bapplication\b[^.?!]{0,40}\b(?:status|progress|approved|submitted|stands?)\b"
 )
 _ACCOUNT_WORD = re.compile(r"\b(?:account|accounts|savings?|salary|current|kyc|bank)\b")
+_IDENTITY_INPUT = re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b|\b(?:aadh?aar|pan)\b[^\n]{0,25}\b[2-9][0-9]{3}(?:[ -]?[0-9]{4}){2}\b", re.I)
 _OPTIONS_EN = re.compile(
     r"\b(?:what|which)\b[^.?!]{0,30}\b(?:types?|kinds?|options?)\b[^.?!]{0,30}\baccounts?\b"
     r"[^.?!]{0,30}\b(?:open|offer|available|choose)\b|"
@@ -131,12 +157,39 @@ def classify_account_intent(text):
     if not isinstance(text, str) or not text.strip() or len(text) > 600:
         return None
     normalized = text.casefold()
-    if _GLOBAL_BLOCK.search(normalized) or any(term in normalized for term in _GLOBAL_BLOCK_NATIVE):
-        return None
+    ref_match = _REF_PATTERN.search(text)
+    ref_args = {"application_ref": ref_match.group(1).upper()} if ref_match else {}
     account_type = _mentioned_type(normalized)
     type_args = {"account_type": account_type} if account_type else {}
 
+    has_native_block = any(term in normalized for term in _GLOBAL_BLOCK_NATIVE)
+    otp_scam_phrase = bool(re.search(r"\b(?:shared?|asking\s+for|gave|received|call(?:er)?)\b[^.?!]{0,25}\botp\b", normalized))
+    if not has_native_block and not _SECURITY_OR_OTHER_BLOCK.search(normalized) and not otp_scam_phrase:
+        if _CANCEL_APP_EN.search(normalized) or (
+            any(w in normalized for w in ("आवेदन", "ड्राफ्ट")) and any(w in normalized for w in ("रद्द", "कैंसल", "हटा", "समाप्त"))
+        ) or (
+            any(w in normalized for w in ("ಅರ್ಜಿ", "ಡ್ರಾಫ್ಟ್", "ಕರಡು")) and any(w in normalized for w in ("ರದ್ದು", "ಕ್ಯಾನ್ಸಲ್", "ತೆಗೆ"))
+        ):
+            return {"action": "CANCEL_PREP", "needs": None, "args": ref_args}
+        if _REQUIREMENTS_EN.search(normalized) or (
+            any(w in normalized for w in ("खाता", "आवेदन")) and any(w in normalized for w in ("पासपोर्ट", "फॉर्म 60", "दस्तावेज", "नियम", "आवश्यकता", "ओटीपी", "फोटो"))
+        ) or (
+            any(w in normalized for w in ("ಖಾತೆ", "ಅರ್ಜಿ")) and any(w in normalized for w in ("ಪಾಸ್\u200cಪೋರ್ಟ್", "ಫಾರ್ಮ್ 60", "ದಾಖಲೆ", "ನಿಯಮ", "ಅವಶ್ಯಕತೆ", "ಓಟಿಪಿ", "ಫೋಟೋ"))
+        ):
+            return {"action": "REQUIREMENTS", "needs": None, "args": {**ref_args, **type_args}}
+
+    if _GLOBAL_BLOCK.search(normalized) or has_native_block:
+        return None
+
     native_account = any(word in normalized for word in ("खाता", "खाते", "ಖಾತೆ"))
+    if (
+        _TIMELINE_EN.search(normalized)
+        or (ref_args and any(w in normalized for w in ("timeline", "audit", "history", "events")))
+        or (any(w in normalized for w in ("आवेदन", "खाता")) and any(w in normalized for w in ("इतिहास", "टाइमलाइन", "ऑडिट", "गतिविधि")))
+        or (any(w in normalized for w in ("ಅರ್ಜಿ", "ಖಾತೆ")) and any(w in normalized for w in ("ಇತಿಹಾಸ", "ಟೈಮ್\u200cಲೈನ್", "ಆಡಿಟ್")))
+    ):
+        return {"action": "TIMELINE", "needs": None, "args": ref_args}
+
     if (
         _STATUS_EN.search(normalized)
         or (("आवेदन" in normalized) and any(w in normalized for w in ("स्थिति", "कहां", "कहाँ")))
@@ -146,7 +199,7 @@ def classify_account_intent(text):
         return {
             "action": "STATUS",
             "needs": None if has_account_word else "bare",
-            "args": type_args,
+            "args": {**type_args, **ref_args},
         }
 
     open_block = _OPEN_BLOCK.search(normalized) or any(term in normalized for term in _OPEN_BLOCK_NATIVE)
@@ -247,6 +300,8 @@ _EMPLOYMENT_LABEL = {
     "OTHER": {"en-IN": "other", "hi-IN": "अन्य", "kn-IN": "ಇತರೆ"},
 }
 _STATUS_LABEL = {
+    "APPROVED": {"en-IN": "approved by synthetic policy checks", "hi-IN": "सिंथेटिक नियमों के अनुसार स्वीकृत", "kn-IN": "ಸಿಂಥೆಟಿಕ್ ನಿಯಮಗಳ ಪ್ರಕಾರ ಅನುಮೋದಿಸಲಾಗಿದೆ"},
+    "PROVISIONED": {"en-IN": "provisioned as a synthetic VaaniShield account", "hi-IN": "सिंथेटिक VaaniShield खाते के रूप में खोला गया", "kn-IN": "ಸಿಂಥೆಟಿಕ್ VaaniShield ಖಾತೆಯಾಗಿ ತೆರೆಯಲಾಗಿದೆ"},
     "DRAFT": {"en-IN": "a saved draft", "hi-IN": "सहेजा हुआ ड्राफ़्ट", "kn-IN": "ಉಳಿಸಿದ ಕರಡು"},
     "PENDING_CONFIRMATION": {
         "en-IN": "waiting for your confirmation",
@@ -254,8 +309,19 @@ _STATUS_LABEL = {
         "kn-IN": "ನಿಮ್ಮ ದೃಢೀಕರಣಕ್ಕಾಗಿ ಕಾಯುತ್ತಿದೆ",
     },
     "SUBMITTED": {"en-IN": "submitted", "hi-IN": "जमा किया गया", "kn-IN": "ಸಲ್ಲಿಸಲಾಗಿದೆ"},
+    "CANCELLED": {"en-IN": "cancelled", "hi-IN": "रद्द किया गया", "kn-IN": "ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ"},
 }
 _STATUS_NOTE = {
+    "APPROVED": {
+        "en-IN": "No account has been opened yet. Confirm provisioning in Track Applications. This is not bank or KYC approval.",
+        "hi-IN": "खाता अभी नहीं खोला गया है। Track Applications में खाता बनाने की पुष्टि करें। यह बैंक या KYC स्वीकृति नहीं है।",
+        "kn-IN": "ಇನ್ನೂ ಖಾತೆ ತೆರೆಯಲಾಗಿಲ್ಲ. Track Applications ನಲ್ಲಿ ಖಾತೆ ರಚನೆಯನ್ನು ದೃಢೀಕರಿಸಿ. ಇದು ಬ್ಯಾಂಕ್ ಅಥವಾ KYC ಅನುಮೋದನೆ ಅಲ್ಲ.",
+    },
+    "PROVISIONED": {
+        "en-IN": "The backend confirms your synthetic account was opened. View it in Accounts. No real bank is connected.",
+        "hi-IN": "बैकएंड ने सिंथेटिक खाता खुलने की पुष्टि की है। इसे Accounts में देखें। कोई वास्तविक बैंक जुड़ा नहीं है।",
+        "kn-IN": "ಸಿಂಥೆಟಿಕ್ ಖಾತೆ ತೆರೆಯಲಾಗಿದೆ ಎಂದು ಬ್ಯಾಕೆಂಡ್ ದೃಢಪಡಿಸಿದೆ. Accounts ನಲ್ಲಿ ನೋಡಿ. ನಿಜವಾದ ಬ್ಯಾಂಕ್ ಸಂಪರ್ಕವಿಲ್ಲ.",
+    },
     "DRAFT": {
         "en-IN": "You can resume and finish it any time.",
         "hi-IN": "आप इसे कभी भी फिर से शुरू करके पूरा कर सकते हैं।",
@@ -267,9 +333,14 @@ _STATUS_NOTE = {
         "kn-IN": "ನೀವೇ ದೃಢೀಕರಣ ಬಟನ್ ಒತ್ತುವವರೆಗೆ ಏನೂ ಸಲ್ಲಿಕೆಯಾಗುವುದಿಲ್ಲ.",
     },
     "SUBMITTED": {
-        "en-IN": "It was submitted to this synthetic demo workflow. No real bank review or approval takes place.",
+        "en-IN": "Submitted and pending synthetic approval. Account opening still requires approval and a separate confirmation in Track Applications; no real bank is connected.",
         "hi-IN": "इसे इस डेमो वर्कफ़्लो में जमा किया गया है। कोई वास्तविक बैंक समीक्षा या स्वीकृति नहीं होती।",
         "kn-IN": "ಇದನ್ನು ಈ ಡೆಮೊ ವರ್ಕ್‌ಫ್ಲೋಗೆ ಸಲ್ಲಿಸಲಾಗಿದೆ. ನಿಜವಾದ ಬ್ಯಾಂಕ್ ಪರಿಶೀಲನೆ ಅಥವಾ ಅನುಮೋದನೆ ನಡೆಯುವುದಿಲ್ಲ.",
+    },
+    "CANCELLED": {
+        "en-IN": "This application is cancelled and audit history is preserved. You can start a new draft application whenever you want.",
+        "hi-IN": "यह आवेदन रद्द कर दिया गया है और ऑडिट इतिहास सुरक्षित है। आप कभी भी नया ड्राफ्ट आवेदन शुरू कर सकते हैं।",
+        "kn-IN": "ಈ ಅರ್ಜಿಯನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ ಮತ್ತು ಆಡಿಟ್ ಇತಿಹಾಸವನ್ನು ಉಳಿಸಲಾಗಿದೆ. ನೀವು ಯಾವಾಗ ಬೇಕಾದರೂ ಹೊಸ ಕರಡು ಅರ್ಜಿಯನ್ನು ಪ್ರಾರಂಭಿಸಬಹುದು.",
     },
 }
 
@@ -482,7 +553,111 @@ _TOOL_SUMMARY = {
     "get_application_document_status": "Checked which demo documents are uploaded.",
     "prepare_account_application_submission": "Prepared the application review; nothing was submitted.",
     "get_account_application_status": "Retrieved the account application status.",
+    "get_account_application_timeline": "Retrieved the chronological, PII-free account application audit timeline.",
+    "get_account_onboarding_requirements": "Retrieved configurable onboarding policy requirements and OVD/PAN options.",
+    "prepare_cancel_account_application": "Prepared account application cancellation guidance; no application was cancelled.",
 }
+
+
+def _format_requirements_reply(data, query_text, lang):
+    catalog = data.get("policy_catalog") or {}
+    reg = catalog.get("regulatory_baseline") or {}
+    bank = catalog.get("bank_demo_policy") or {}
+    products = catalog.get("product_policies") or {}
+    acct_type = data.get("account_type") or data.get("evaluated_account_type") or "SAVINGS"
+    product = products.get(acct_type) or {}
+    raw_ovds = reg.get("ovd_options") or []
+    if isinstance(raw_ovds, dict):
+        ovd_labels = [opt.get("label", code) for code, opt in raw_ovds.items()]
+    else:
+        ovd_labels = [opt.get("label", opt.get("code", "")) for opt in raw_ovds if isinstance(opt, dict)]
+    if not ovd_labels:
+        ovd_labels = ["Passport", "Driving Licence", "Voter ID", "NREGA Job Card", "NPR Letter", "Proof of Possession of Aadhaar (Demo)"]
+    deposit_map = bank.get("min_initial_deposit") or bank.get("min_initial_deposit_inr") or {}
+    deposit_str = deposit_map.get(acct_type, product.get("min_initial_deposit", "0.00"))
+    max_addr_age = bank.get("address_proof_max_age_days", bank.get("max_address_age_days", 60))
+    otp_req = str(bank.get("mobile_otp_mode", "OPTIONAL_DEMO")).upper() == "REQUIRED"
+    photo_req = str(bank.get("photograph_mode", "OPTIONAL")).upper() == "REQUIRED"
+
+    if lang == "hi-IN":
+        return (
+            f"इस सिंथेटिक डेमो में {acct_type} खाता खोलने के लिए आधिकारिक वैध दस्तावेज़ (OVD) के रूप में आप पासपोर्ट, ड्राइविंग लाइसेंस, वोटर आईडी, नरेगा जॉब कार्ड, NPR पत्र या वैकल्पिक आधार डेमो चुन सकते हैं — आधार अनिवार्य नहीं है। "
+            f"कर घोषणा के लिए PAN डेमो या PAN न होने पर Form 60 चुना जा सकता है। अलग पता प्रमाण केवल तब आवश्यक है जब OVD में आपका वर्तमान पता न हो (दस्तावेज़ {max_addr_age} दिनों से पुराना या समाप्त नहीं होना चाहिए)। "
+            f"बैंक/डेमो नीति के अनुसार न्यूनतम प्रारंभिक जमा ₹{deposit_str} है, मोबाइल OTP {'आवश्यक' if otp_req else 'वैकल्पिक'} है और आवेदक फ़ोटो {'आवश्यक' if photo_req else 'वैकल्पिक'} है। "
+            "सैलरी खाते के लिए नियोक्ता विवरण और करंट खाते के लिए व्यवसाय विवरण व पंजीकरण प्रमाण चाहिए। यह केवल डेमो नियम हैं।"
+        )
+    if lang == "kn-IN":
+        return (
+            f"ಈ ಸಿಂಥೆಟಿಕ್ ಡೆಮೊದಲ್ಲಿ {acct_type} ಖಾತೆ ತೆರೆಯಲು ಅಧಿಕೃತ ಮಾನ್ಯ ದಾಖಲೆ (OVD) ಆಗಿ ಪಾಸ್‌ಪೋರ್ಟ್, ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್, ವೋಟರ್ ಐಡಿ, ನರೇಗಾ ಜಾಬ್ ಕಾರ್ಡ್, NPR ಪತ್ರ ಅಥವಾ ಐಚ್ಛಿಕ ಆಧಾರ್ ಡೆಮೊ ಆಯ್ಕೆ ಮಾಡಬಹುದು — ಆಧಾರ್ ಕಡ್ಡಾಯವಲ್ಲ. "
+            f"ತೆರಿಗೆ ಘೋಷಣೆಗೆ PAN ಡೆಮೊ ಅಥವಾ PAN ಇಲ್ಲದಿದ್ದರೆ Form 60 ಆಯ್ಕೆ ಮಾಡಬಹುದು. OVD ಯಲ್ಲಿ ಪ್ರಸ್ತುತ ವಿಳಾಸವಿಲ್ಲದಿದ್ದರೆ ಮಾತ್ರ ಪ್ರತ್ಯೇಕ ವಿಳಾಸ ಪುರಾವೆ ಅಗತ್ಯವಿದೆ (ದಾಖಲೆ {max_addr_age} ದಿನಗಳಿಗಿಂತ ಹಳೆಯದು ಅಥವಾ ಅವಧಿ ಮೀರಿದಂತಿರಬಾರದು). "
+            f"ನೀತಿಯ ಪ್ರಕಾರ ಕನಿಷ್ಠ ಆರಂಭಿಕ ಠೇವಣಿ ₹{deposit_str}, ಮೊಬೈಲ್ OTP {'ಕಡ್ಡಾಯ' if otp_req else 'ಐಚ್ಛಿಕ'} ಮತ್ತು ಅರ್ಜಿದಾರರ ಫೋಟೋ {'ಕಡ್ಡಾಯ' if photo_req else 'ಐಚ್ಛಿಕ'} ಆಗಿದೆ. "
+            "ವೇತನ ಖಾತೆಗೆ ಉದ್ಯೋಗದಾತರ ವಿವರಗಳು ಮತ್ತು ಚಾಲ್ತಿ ಖಾತೆಗೆ ವ್ಯಾಪಾರ ವಿವರಗಳು ಹಾಗೂ ನೋಂದಣಿ ದಾಖಲೆ ಅಗತ್ಯವಿದೆ. ಇವು ಡೆಮೊ ನಿಯಮಗಳು ಮಾತ್ರ."
+        )
+
+    lowered = query_text.casefold()
+    parts = [
+        f"In this synthetic demo onboarding policy ({acct_type}), Officially Valid Document (OVD) identity proof is required, and Aadhaar is never mandatory — you can choose {', '.join(ovd_labels)}.",
+        "For tax declaration, you can either upload a PAN demo document or choose Form 60 if you do not hold a PAN.",
+        f"A separate supplementary current address proof is only required when your chosen OVD does not show your current address (or differs from it); uploaded address proofs must not be expired or older than {max_addr_age} days.",
+    ]
+    if acct_type == "SALARY" or "salary" in lowered or "employer" in lowered:
+        parts.append("A Salary account additionally requires employer name and employment details.")
+    elif acct_type == "CURRENT" or "current" in lowered or "business" in lowered:
+        parts.append("A Current account additionally requires business name, business type, registration type, turnover band, and a business existence/registration proof document.")
+    parts.append(
+        f"Current bank/demo policy toggles: minimum declared initial deposit ₹{deposit_str}, synthetic mobile OTP verification {'required' if otp_req else 'optional'}, applicant photograph {'required' if photo_req else 'optional'}, nominee optional (name + relationship together), and explicit consent before submission. No real KYC or payment occurs."
+    )
+    return " ".join(parts)
+
+
+def _format_timeline_reply(data, lang):
+    ref = data["application_ref"]
+    status = data.get("status", "UNKNOWN")
+    events = data.get("events") or []
+    if not events:
+        if lang == "hi-IN":
+            return f"आवेदन {ref} (स्थिति: {status}) के लिए अभी कोई ऑडिट टाइमलाइन प्रविष्टि नहीं है। इसे Track Applications में देखें।"
+        if lang == "kn-IN":
+            return f"ಅರ್ಜಿ {ref} (ಸ್ಥಿತಿ: {status}) ಗಾಗಿ ಇನ್ನೂ ಯಾವುದೇ ಆಡಿಟ್ ಟೈಮ್‌ಲೈನ್ ದಾಖಲೆಗಳಿಲ್ಲ. Track Applications ನಲ್ಲಿ ನೋಡಿ."
+        return f"Application {ref} (status: {status}) has no recorded audit events yet. Open Track Applications to inspect details."
+    summary_items = []
+    for ev in events[-6:]:
+        label = ev.get("label") or ev.get("event_type") or "Event"
+        ev_status = ev.get("event_status") or "INFO"
+        occurred = (ev.get("occurred_at") or "")[:19].replace("T", " ")
+        summary_items.append(f"{occurred} UTC — {label} [{ev_status}]")
+    joined = "; ".join(summary_items)
+    if lang == "hi-IN":
+        return f"आवेदन {ref} (स्थिति: {status}) का क्रमिक ऑडिट इतिहास ({len(events)} प्रविष्टियाँ): {joined}. केवल गैर-निजी ऑडिट जानकारी दिखाई गई है।"
+    if lang == "kn-IN":
+        return f"ಅರ್ಜಿ {ref} (ಸ್ಥಿತಿ: {status}) ಕಾಲಾನುಕ್ರಮ ಆಡಿಟ್ ಇತಿಹಾಸ ({len(events)} ದಾಖಲೆಗಳು): {joined}. ವೈಯಕ್ತಿಕ ಮಾಹಿತಿಯನ್ನು ತೋರಿಸಲಾಗಿಲ್ಲ."
+    return f"Chronological PII-free audit timeline for {ref} (current status: {status}, {len(events)} event(s)): {joined}. You can expand the full timeline in Track Applications."
+
+
+def _format_cancel_prep_reply(data, lang):
+    if data.get("found") is False:
+        return _t("status_none", lang)
+    ref = data["application_ref"]
+    status = data.get("status")
+    if data.get("requires_account_closure") or status == "PROVISIONED":
+        if lang == "hi-IN":
+            return f"आवेदन {ref} पहले ही सिंथेटिक खाते के रूप में बन चुका है (PROVISIONED), इसलिए इसे आवेदन रद्दीकरण से बंद नहीं किया जा सकता। कृपया Account Management में अधिकृत खाता-बंदी वर्कफ़्लो का उपयोग करें।"
+        if lang == "kn-IN":
+            return f"ಅರ್ಜಿ {ref} ಈಗಾಗಲೇ ಸಿಂಥೆಟಿಕ್ ಖಾತೆಯಾಗಿ ತೆರೆಯಲ್ಪಟ್ಟಿದೆ (PROVISIONED), ಆದ್ದರಿಂದ ಇದನ್ನು ಅರ್ಜಿ ರದ್ದತಿಯ ಮೂಲಕ ರದ್ದುಗೊಳಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು Account Management ನಲ್ಲಿನ ಅಧಿಕೃತ ಖಾತೆ ಮುಚ್ಚುವಿಕೆಯ ವರ್ಕ್‌ಫ್ಲೋ ಬಳಸಿ."
+        return f"Application {ref} is already PROVISIONED as a synthetic account and cannot be cancelled through application cancellation. Please use the authorized account-closure workflow in Account Management."
+    if data.get("already_cancelled"):
+        if lang == "hi-IN":
+            return f"आवेदन {ref} पहले से ही रद्द है। अब आप नया आवेदन शुरू कर सकते हैं।"
+        if lang == "kn-IN":
+            return f"ಅರ್ಜಿ {ref} ಈಗಾಗಲೇ ರದ್ದುಗೊಂಡಿದೆ. ನೀವು ಈಗ ಹೊಸ ಅರ್ಜಿಯನ್ನು ಪ್ರಾರಂಭಿಸಬಹುದು."
+        return f"Application {ref} is already cancelled. You can start a new draft whenever you wish."
+    warning = data.get("warning_message") or "Please confirm personally on Track Applications."
+    reason_note = " A cancellation reason is required." if data.get("requires_reason") else ""
+    if lang == "hi-IN":
+        return f"आवेदन {ref} (स्थिति: {status}) अभी रद्द नहीं किया गया है। {warning} कृपया Track Applications पर जाकर स्वयं पुष्टि करें।"
+    if lang == "kn-IN":
+        return f"ಅರ್ಜಿ {ref} (ಸ್ಥಿತಿ: {status}) ಅನ್ನು ಇನ್ನೂ ರದ್ದುಗೊಳಿಸಲಾಗಿಲ್ಲ. {warning} ದಯವಿಟ್ಟು Track Applications ನಲ್ಲಿ ನೀವೇ ದೃಢೀಕರಿಸಿ."
+    return f"No cancellation was executed yet for {ref} (status: {status}). {warning}{reason_note} Open Track Applications and confirm the action personally."
 
 
 def _language(language):
@@ -498,23 +673,36 @@ def _labels(table, keys, language):
 
 
 def _next_step_text(view, language):
+    if view.get("status") in {"APPROVED", "PROVISIONED"}:
+        return _STATUS_NOTE[view["status"]][_language(language)]
     step = view["progress"]["current_step"]
     validation = view["validation"]
+    nominee_error = next((item for item in validation.get("errors", []) if item.get("code") == "NOMINEE_INCOMPLETE"), None)
+    if nominee_error:
+        missing = nominee_error["field"]
+        return f"Please tell me your {applications.FIELD_LABELS[missing].lower()}. Nominee details are optional; you can also say 'no nominee' to clear both fields."
     if step == "account_type":
         return _t("choose_type", language)
+    blockers = (view.get("requirements", {}).get("readiness") or {}).get("blockers") or []
+    if blockers and not validation.get("missing_fields") and not validation.get("missing_documents"):
+        issue = blockers[0]
+        return f"{issue['message']} Complete {issue['label']} in the application form; your draft is saved."
     if step == "details":
         fields = [name for name in validation["missing_fields"] if name != "account_type"]
         if fields:
             if language == "en-IN":
                 field = fields[0]
                 hint = " (YYYY-MM-DD)" if field == "date_of_birth" else ""
-                return f"Please tell me your {applications.FIELD_LABELS[field].lower()}{hint}. You can type or speak it."
+                conflict = "Your existing applications contain conflicting values for this field. " if field in view.get("detail_conflicts", []) else ""
+                return f"{conflict}Please tell me your {applications.FIELD_LABELS[field].lower()}{hint}. You can type or speak it."
             return _t("next_details", language, fields=_labels(_FIELD_LABEL, fields, language))
         return _t("next_details_fix", language)
     if step == "documents":
         if language == "en-IN":
-            return ("Please upload " + _labels(_DOCUMENT_LABEL, validation["missing_documents"], language)
-                    + " using + > KYC document in this conversation. Uploads are not identity verification.")
+            issues = [doc.get("validation_message") for doc in view.get("documents", [])
+                      if doc.get("required") and doc.get("uploaded") and not doc.get("eligible_for_demo", True)]
+            return (" ".join(issues) + " Please upload only " + _labels(_DOCUMENT_LABEL, validation["missing_documents"], language)
+                    + " using the KYC upload control in this conversation. Existing matching documents remain saved. Uploads are not identity verification.").strip()
         return _t("next_documents", language, docs=_labels(_DOCUMENT_LABEL, validation["missing_documents"], language))
     if step == "review":
         if not _ready_for_review(view):
@@ -539,9 +727,15 @@ def _missing_text(view, language):
 def _navigation(view):
     step = (view.get("progress") or {}).get("current_step")
     subfeature = _STEP_NAVIGATION.get(step)
+    blockers = (view.get("requirements", {}).get("readiness") or {}).get("blockers") or []
+    if blockers and not (view.get("validation") or {}).get("is_valid"):
+        issue = blockers[0]
+        step = issue.get("document_type") or issue["section"]
+        subfeature = "KYC Documents" if issue.get("document_type") or issue["section"] in {"kyc_ovd", "address_proof", "photograph"} else "Open New Account"
     if subfeature is None:
         return None
-    nav = {"target": "account_services", "subfeature": subfeature, "step": step}
+    nav = {"target": "account_services", "subfeature": subfeature, "step": step,
+           "application_ref": view.get("application_ref")}
     if step == "review":
         if not _ready_for_review(view):
             return None
@@ -550,10 +744,17 @@ def _navigation(view):
 
 
 def _ready_for_review(view):
+    if view.get("status") in {"SUBMITTED", "APPROVED", "PROVISIONED"}:
+        return False
     validation = view.get("validation") or {}
     if not validation.get("is_valid") or validation.get("missing_documents"):
         return False
-    required = applications.required_documents(view.get("account_type"))
+    policy_items = (view.get("requirements") or {}).get("items")
+    required = (
+        [item["document_type"] for item in policy_items
+         if item.get("applicability") == "REQUIRED" and item.get("document_type")]
+        if policy_items else applications.required_documents(view.get("account_type"))
+    )
     documents = view.get("documents")
     if not required or not isinstance(documents, list):
         return False
@@ -594,6 +795,8 @@ def redact_application_history(turns):
             )
             if labeled or slot_reply:
                 item["user_text_or_transcript"] = "[Customer-provided application fields omitted from model context]"
+            elif _IDENTITY_INPUT.search(text):
+                item["user_text_or_transcript"] = "[Identity identifier omitted from model context]"
         result.append(item)
     return result
 
@@ -602,7 +805,9 @@ def _save_conversational_fields(principal, text, language, history):
     """Parse user-authored fields only; never infer identity from attachments/LLM output."""
     changes = {}
     implicit = False
-    for piece in re.split(r"[;\n]", text.strip()):
+    if re.fullmatch(r"(?:no nominee|skip nominee|remove nominee|clear nominee)[.!]?", text.strip(), re.I):
+        changes = {"nominee_name": None, "nominee_relationship": None}
+    for piece in ([] if changes else re.split(r"[;\n]", text.strip())):
         for field, pattern in _FIELD_INPUTS.items():
             match = re.fullmatch(r"(?:my\s+)?" + pattern + r"\s*(?::|is\b)\s*(.+)", piece.strip(), re.I)
             if match:
@@ -627,7 +832,10 @@ def _save_conversational_fields(principal, text, language, history):
         view = applications.get_current_application(principal)
     except ApplicationNotFound:
         return None
-    if implicit and not set(changes).issubset(view["validation"]["missing_fields"]):
+    missing_slots = set(view["validation"]["missing_fields"]) | {
+        item["field"] for item in view["validation"].get("errors", []) if item.get("code") == "NOMINEE_INCOMPLETE"
+    }
+    if implicit and not set(changes).issubset(missing_slots):
         return "That field is already saved. " + _next_step_text(view, language), []
     if "date_of_birth" in changes:
         from datetime import datetime
@@ -638,8 +846,9 @@ def _save_conversational_fields(principal, text, language, history):
                 break
             except ValueError:
                 pass
-    if "nominee_relationship" in changes:
+    if changes.get("nominee_relationship"):
         changes["nominee_relationship"] = changes["nominee_relationship"].upper().replace(" ", "_")
+        changes["nominee_relationship"] = {"WIFE": "SPOUSE", "HUSBAND": "SPOUSE", "MOTHER": "PARENT", "FATHER": "PARENT"}.get(changes["nominee_relationship"], changes["nominee_relationship"])
     try:
         updated = applications.update_application(principal, view["application_ref"], changes, include_personal=False)
     except ApplicationValidationError as exc:
@@ -660,6 +869,8 @@ def run_account_application_turn(principal, text, language, execute, *, support_
     ``execute`` is the approved dispatcher (``execute_tool``). Returning None
     means the turn is not an account-opening turn and normal routing applies.
     """
+    if _IDENTITY_INPUT.search(text):
+        return "Use the dedicated KYC upload control for identity documents. Please do not paste identity identifiers into chat. No verification or submission was performed.", []
     if support_create_active:
         return None
     if re.fullmatch(r"i confirm[,:]? submit my application[.!]?", text.strip(), re.I):
@@ -673,7 +884,10 @@ def run_account_application_turn(principal, text, language, execute, *, support_
             view = applications.get_current_application(principal, include_personal=False)
             if view["application_ref"] != pending.group(1):
                 return "The application has changed. Please ask to open an account again.", []
-            return "Resuming your existing application. " + _next_step_text(view, language), []
+            result = ToolExecutionResult(tool_call_id=uuid4(), tool_name="get_account_application", status="succeeded",
+                                         summary="Resumed the authenticated customer's existing application.",
+                                         data={"result": view, "ui_navigation": _navigation(view)})
+            return "Resuming your existing application. " + _next_step_text(view, language), [result]
         except (ApplicationError, ApplicationNotFound, PermissionError):
             return "The application is unavailable. Please ask to open an account again.", []
     if pending and (classify_account_intent(text) or any(
@@ -756,6 +970,51 @@ def run_account_application_turn(principal, text, language, execute, *, support_
         data = call("get_required_application_documents", {})
         return (_t("options", lang) if data is not None else error_text()), results
 
+    if action == "REQUIREMENTS":
+        data = call("get_account_onboarding_requirements", args)
+        if data is None:
+            return error_text(), results
+        results[-1].data = {
+            **(results[-1].data or {}),
+            "ui_navigation": {"target": "account_services", "subfeature": "Open New Account", "step": "requirements"},
+        }
+        return _format_requirements_reply(data, text, lang), results
+
+    if action == "TIMELINE":
+        data = call("get_account_application_timeline", args)
+        if data is None:
+            return error_text(), results
+        if not data.get("found", True):
+            return _t("status_none", lang), results
+        results[-1].data = {
+            **(results[-1].data or {}),
+            "ui_navigation": {
+                "target": "account_services",
+                "subfeature": "Track Applications",
+                "step": "status",
+                "application_ref": data.get("application_ref"),
+                "timeline_ref": data.get("application_ref"),
+            },
+        }
+        return _format_timeline_reply(data, lang), results
+
+    if action == "CANCEL_PREP":
+        data = call("prepare_cancel_account_application", args)
+        if data is None:
+            return error_text(), results
+        if data.get("found") is False:
+            return _t("status_none", lang), results
+        results[-1].data = {
+            **(results[-1].data or {}),
+            "ui_navigation": {
+                "target": "account_services",
+                "subfeature": "Track Applications",
+                "step": "status",
+                "application_ref": data.get("application_ref"),
+            },
+        }
+        return _format_cancel_prep_reply(data, lang), results
+
     if action == "OPEN":
         try:
             existing = applications.get_current_application(principal, include_personal=False)
@@ -799,6 +1058,9 @@ def run_account_application_turn(principal, text, language, execute, *, support_
         attach_navigation(view)
         if action == "SELECT_TYPE":
             lead = _t("type_set", lang, type=_TYPE_LABEL[view["account_type"]][lang])
+            found = [doc.get("label", doc["document_type"]) for doc in view.get("documents", []) if doc.get("required") and doc.get("eligible_for_demo")]
+            if found:
+                lead += " I found matching locally validated documents: " + ", ".join(found) + "."
         else:
             lead = _t("employment_set", lang, category=_EMPLOYMENT_LABEL[args["employment_category"]][lang])
         return f"{lead} {_next_step_text(view, lang)}", results

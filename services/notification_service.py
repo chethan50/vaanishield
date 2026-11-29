@@ -70,7 +70,13 @@ def sync_notifications_for_customer(customer_key: str) -> None:
                             msg,
                             event_ref,
                             now_text,
-                            json.dumps({"loan_id": loan_id, "emi_date": emi_date, "monthly_emi": emi_amt}),
+                            json.dumps(
+                                {
+                                    **({"loan_ref": loan["loan_ref"]} if loan.get("loan_ref") else {}),
+                                    "emi_date": emi_date,
+                                    "monthly_emi": emi_amt,
+                                }
+                            ),
                         ),
                     )
         except Exception as exc:
@@ -202,7 +208,7 @@ def list_notifications(customer_key: str, limit: int = 25) -> list[dict]:
                    event_ref, is_read, created_at, metadata_json
             FROM notifications
             WHERE customer_key = ?
-            ORDER BY created_at DESC
+            ORDER BY is_read ASC, created_at DESC
             LIMIT ?
             """,
             (customer_key, limit),
@@ -211,6 +217,16 @@ def list_notifications(customer_key: str, limit: int = 25) -> list[dict]:
         for r in rows:
             d = dict(r)
             d["id"] = d.get("notification_id")
+            raw_meta = d.get("metadata_json")
+            if isinstance(raw_meta, str) and raw_meta.strip():
+                try:
+                    parsed_meta = json.loads(raw_meta)
+                    if isinstance(parsed_meta, dict):
+                        for internal_key in ("loan_id", "customer_id", "account_id", "card_id", "transaction_id"):
+                            parsed_meta.pop(internal_key, None)
+                        d["metadata_json"] = json.dumps(parsed_meta)
+                except ValueError:
+                    pass
             items.append(d)
         return items
     finally:
@@ -300,6 +316,84 @@ def create_sms_threat_notification(
             "sms_event_id": str(sms_event_id),
             "risk_level": normalized_risk,
             "sender": sender,
+        }
+    )
+    now_text = _now_iso()
+
+    owns_conn = conn is None
+    active_conn = get_connection() if owns_conn else conn
+    try:
+        cur = active_conn.execute(
+            """
+            INSERT OR IGNORE INTO notifications (
+                notification_id, customer_key, category, title, message,
+                event_ref, is_read, created_at, metadata_json
+            ) VALUES (?, ?, 'security_alert', ?, ?, ?, 0, ?, ?)
+            """,
+            (
+                str(uuid4()),
+                customer_key,
+                title[:200],
+                message[:500],
+                event_ref,
+                now_text,
+                metadata,
+            ),
+        )
+        if owns_conn:
+            active_conn.commit()
+        return cur.rowcount > 0
+    finally:
+        if owns_conn:
+            active_conn.close()
+
+
+def create_card_workflow_notification(customer_key, reference, event, message, confirmation_id, *, conn):
+    """Record a synthetic incident/replacement alert in the caller's transaction."""
+    result = conn.execute("""INSERT OR IGNORE INTO notifications(notification_id,customer_key,category,title,message,
+        event_ref,is_read,created_at,metadata_json) VALUES(?,?,'security_alert',?,?,?,0,?,?)""",
+        (str(uuid4()),customer_key,"Synthetic card workflow",message,
+         f"card-workflow-{confirmation_id}-{event}",_now_iso(),
+         json.dumps({"reference":reference,"event":event,"is_synthetic_demo":True})))
+    return result.rowcount == 1
+
+
+def create_card_security_notification(
+    customer_key: str,
+    *,
+    card_ref: str,
+    last_four: str,
+    card_type: str,
+    action: str,
+    reason: str | None = None,
+    event_ref: str,
+    conn=None,
+) -> bool:
+    """Create a security_alert notification for card freeze, unfreeze, or permanent block."""
+    if not customer_key or not event_ref:
+        return False
+
+    normalized_action = str(action or "").strip().upper()
+    if normalized_action == "BLOCKED":
+        title = f"Card Permanently Blocked (•••• {last_four})"
+        reason_suffix = f" Reason: {reason}." if reason else ""
+        message = f"Your {card_type} card ending in {last_four} was permanently blocked.{reason_suffix}"
+    elif normalized_action == "FROZEN":
+        title = f"Card Temporarily Frozen (•••• {last_four})"
+        message = f"Your {card_type} card ending in {last_four} was temporarily frozen."
+    elif normalized_action == "UNFROZEN":
+        title = f"Card Unfrozen (•••• {last_four})"
+        message = f"Your {card_type} card ending in {last_four} is now active again."
+    else:
+        return False
+
+    metadata = json.dumps(
+        {
+            "source": "card_security_action",
+            "card_ref": card_ref,
+            "last_four": last_four,
+            "action": normalized_action,
+            "reason": reason or None,
         }
     )
     now_text = _now_iso()

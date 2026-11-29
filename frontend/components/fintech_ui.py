@@ -19,7 +19,7 @@ def format_inr(amount: float | int | str | None) -> str:
     try:
         val = float(amount)
     except (ValueError, TypeError):
-        return f"₹{amount}"
+        return f"₹{html.escape(str(amount))}"
 
     is_neg = val < 0
     val = abs(val)
@@ -72,18 +72,19 @@ def get_category_icon(category: str | None) -> str:
 
 def render_balance_hero_html(
     balance: float,
-    account_number: str = "VS1000001234",
+    account_number: str = "",
     account_type: str = "SAVINGS",
-    customer_name: str = "Arjun Sharma",
+    customer_name: str = "",
     is_visible: bool = True,
-    monthly_inflow: float = 85000.0,
+    monthly_inflow: float = 0.0,
 ) -> str:
     """Render a premium royal indigo digital banking balance hero card without leading indentation."""
-    formatted_bal = format_inr(balance) if is_visible else "₹ ••••••••"
-    masked_acc = f"•••• •••• •••• {account_number[-4:]}" if len(account_number) >= 4 else account_number
-    safe_name = html.escape(customer_name)
-    safe_type = html.escape(account_type.upper())
-    inflow_text = format_inr(monthly_inflow) if is_visible else "₹ •••••"
+    formatted_bal = html.escape(format_inr(balance)) if is_visible else "₹ ••••••••"
+    raw_acc = str(account_number or "")
+    masked_acc = html.escape(f"•••• •••• •••• {raw_acc[-4:]}" if len(raw_acc) >= 4 else raw_acc)
+    safe_name = html.escape(str(customer_name or ""))
+    safe_type = html.escape(str(account_type or "SAVINGS").upper())
+    inflow_text = html.escape(format_inr(monthly_inflow)) if is_visible else "₹ •••••"
 
     raw_html = f"""
 <div class="fintech-hero-card">
@@ -179,7 +180,7 @@ def render_transaction_card_html(
         amt_val = float(amount)
         formatted_amount = f"{sign_prefix}{format_inr(abs(amt_val))}"
     except (ValueError, TypeError):
-        formatted_amount = f"{sign_prefix}₹{amount}"
+        formatted_amount = f"{sign_prefix}₹{html.escape(str(amount))}"
 
     status_pill_cls = "status-pill-success"
     if safe_status in ("FAILED", "DECLINED"):
@@ -219,6 +220,7 @@ def render_compact_assistant_tx_html(
     category: str = "",
     status: str = "SUCCESS",
     tx_type: str = "DEBIT",
+    ref_id: str = "",
 ) -> str:
     """Render a compact transaction card optimized for narrow chat panels without leading indentation."""
     icon = get_category_icon(category)
@@ -226,33 +228,47 @@ def render_compact_assistant_tx_html(
     safe_c = html.escape(str(category or "General"))
     safe_d = html.escape(str(date_str or ""))
     safe_s = html.escape(str(status or "SUCCESS")).upper()
+    safe_ref = html.escape(str(ref_id or "").strip())
 
     is_credit = str(tx_type).upper() == "CREDIT"
     sign = "+" if is_credit else "-"
     amt_cls = "credit" if is_credit else "debit"
+    direction_label = "Credit" if is_credit else "Debit"
 
     try:
         amt_num = float(amount)
         formatted_amount = f"{sign}{format_inr(abs(amt_num))}"
     except (ValueError, TypeError):
-        formatted_amount = f"{sign}₹{amount}"
+        formatted_amount = f"{sign}₹{html.escape(str(amount))}"
 
-    raw_html = f"""
-<div class="chat-tx-card">
-  <div class="chat-tx-top">
-    <div class="chat-tx-merchant">
-      <span class="chat-tx-icon">{icon}</span>
-      <span class="chat-tx-name">{safe_m}</span>
-    </div>
-    <span class="chat-tx-amt {amt_cls}">{formatted_amount}</span>
-  </div>
-  <div class="chat-tx-bottom">
-    <span class="chat-tx-meta">{safe_d} {f'· {safe_c}' if safe_c else ''}</span>
-    <span class="chat-tx-badge status-{safe_s.lower()}">{safe_s}</span>
-  </div>
-</div>
-"""
-    return textwrap.dedent(raw_html).strip()
+    meta_parts = [part for part in (safe_d, safe_c, direction_label, f"Ref: {safe_ref}" if safe_ref else "") if part]
+    meta_text = " · ".join(meta_parts)
+
+    return (
+        '<div class="chat-tx-card">'
+        '<div class="chat-tx-top">'
+        '<div class="chat-tx-merchant">'
+        f'<span class="chat-tx-icon">{icon}</span>'
+        f'<span class="chat-tx-name">{safe_m}</span>'
+        '</div>'
+        f'<span class="chat-tx-amt {amt_cls}">{formatted_amount}</span>'
+        '</div>'
+        '<div class="chat-tx-bottom">'
+        f'<span class="chat-tx-meta">{meta_text}</span>'
+        f'<span class="chat-tx-badge status-{safe_s.lower()}">{safe_s}</span>'
+        '</div>'
+        '</div>'
+    )
+
+
+def _markdown_inline_to_html(line: str) -> str:
+    """Safely escape HTML and convert inline Markdown (**bold**, *italic*, `code`) into HTML."""
+    escaped = html.escape(line)
+    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"__(.+?)__", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"(?<!\*)\*([^*\n]+?)\*(?!\*)", r"<em>\1</em>", escaped)
+    escaped = re.sub(r"`([^`\n]+?)`", r"<code>\1</code>", escaped)
+    return escaped
 
 
 def _markdown_prose_to_html(prose: str) -> str:
@@ -263,20 +279,21 @@ def _markdown_prose_to_html(prose: str) -> str:
         if not line:
             continue
         is_bullet = False
+        is_summary = bool(
+            re.match(r"^(?:\*\*)?(?:Summary|ಸಾರಾಂಶ|सारांश)\s*:(?:\*\*)?", line, re.IGNORECASE)
+        )
         if re.match(r"^[-•*]\s+", line):
             is_bullet = True
             line = re.sub(r"^[-•*]\s+", "", line)
         elif re.match(r"^#{1,6}\s+", line):
             line = "**" + re.sub(r"^#{1,6}\s+", "", line).strip("*") + "**"
-        escaped = html.escape(line)
-        escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-        escaped = re.sub(r"__(.+?)__", r"<strong>\1</strong>", escaped)
-        escaped = re.sub(r"(?<!\*)\*([^*\n]+?)\*(?!\*)", r"<em>\1</em>", escaped)
-        escaped = re.sub(r"`([^`\n]+?)`", r"<code>\1</code>", escaped)
-        if is_bullet:
-            rendered_lines.append(f"<div class='chat-prose-bullet'>• {escaped}</div>")
+        escaped = _markdown_inline_to_html(line)
+        if is_summary:
+            rendered_lines.append(f'<div class="vs-insight-summary">{escaped}</div>')
+        elif is_bullet:
+            rendered_lines.append(f'<div class="chat-prose-bullet">• {escaped}</div>')
         else:
-            rendered_lines.append(f"<div class='chat-prose-line'>{escaped}</div>")
+            rendered_lines.append(f'<div class="chat-prose-line">{escaped}</div>')
     return "".join(rendered_lines)
 
 
@@ -320,7 +337,7 @@ def parse_markdown_table_to_compact_cards(text: str) -> tuple[bool, str]:
 
     header_cols = [_strip_inline_markdown(c).lower() for c in table_lines[0].strip("|").split("|")]
 
-    tx_keywords = ("date", "merchant", "amount", "category", "status", "type", "description", "balance")
+    tx_keywords = ("date", "merchant", "amount", "category", "status", "type", "direction", "description", "balance", "reference", "ref")
     matches = sum(1 for kw in tx_keywords if any(kw in col for col in header_cols))
     if matches < 2:
         return False, text
@@ -349,7 +366,10 @@ def parse_markdown_table_to_compact_cards(text: str) -> tuple[bool, str]:
         date_val = cells[col_map["date"]] if "date" in col_map and col_map["date"] < len(cells) else ""
         category_val = cells[col_map["category"]] if "category" in col_map and col_map["category"] < len(cells) else ""
         status_val = cells[col_map["status"]] if "status" in col_map and col_map["status"] < len(cells) else "SUCCESS"
-        tx_type_val = cells[col_map["type"]] if "type" in col_map and col_map["type"] < len(cells) else ("CREDIT" if "+" in str(amount) else "DEBIT")
+        type_idx = col_map.get("type", col_map.get("direction"))
+        tx_type_val = cells[type_idx] if type_idx is not None and type_idx < len(cells) else ("CREDIT" if "+" in str(amount) else "DEBIT")
+        ref_idx = col_map.get("reference", col_map.get("ref"))
+        ref_val = cells[ref_idx] if ref_idx is not None and ref_idx < len(cells) else ""
 
         cards_html.append(
             render_compact_assistant_tx_html(
@@ -359,6 +379,7 @@ def parse_markdown_table_to_compact_cards(text: str) -> tuple[bool, str]:
                 category=category_val,
                 status=status_val,
                 tx_type=tx_type_val,
+                ref_id=ref_val,
             )
         )
 
@@ -370,3 +391,287 @@ def parse_markdown_table_to_compact_cards(text: str) -> tuple[bool, str]:
 
     result = f"{prefix_html}{cards_container}{suffix_html}"
     return True, textwrap.dedent(result).strip()
+
+
+def render_empty_state_html(title: str, subtitle: str, icon: str = "📭") -> str:
+    """Render a clean, light-theme fintech empty-state card."""
+    safe_title = html.escape(title)
+    safe_sub = html.escape(subtitle)
+    safe_icon = html.escape(icon)
+    return textwrap.dedent(f"""
+        <div class="vaani-empty-state">
+          <div class="vaani-empty-icon">{safe_icon}</div>
+          <div class="vaani-empty-title">{safe_title}</div>
+          <div class="vaani-empty-subtitle">{safe_sub}</div>
+        </div>
+    """).strip()
+
+
+def render_page_header_html(title: str, subtitle: str, badge: str = "") -> str:
+    """Render a unified page header banner with consistent typographic hierarchy."""
+    safe_title = html.escape(title)
+    safe_sub = html.escape(subtitle)
+    badge_html = f'<span class="vaani-header-badge">{html.escape(badge)}</span>' if badge else ""
+    return textwrap.dedent(f"""
+        <div class="vaani-page-header">
+          {badge_html}
+          <h2 class="vaani-page-title">{safe_title}</h2>
+          <p class="vaani-page-subtitle">{safe_sub}</p>
+        </div>
+    """).strip()
+
+
+def render_overview_hero_html(
+    balance: float,
+    account_number: str = "0001",
+    account_type: str = "SAVINGS",
+    is_visible: bool = True,
+    status: str = "ACTIVE",
+) -> str:
+    """Render the royal-violet Overview hero balance card matching the design system."""
+    formatted_bal = format_inr(balance) if is_visible else "₹ ••••••••"
+    raw_num = str(account_number or "0001")
+    masked_acc = f"•••• •••• •••• {raw_num[-4:]}" if len(raw_num) >= 4 else raw_num
+    safe_type = html.escape(str(account_type or "SAVINGS").upper())
+    safe_status = html.escape(str(status or "ACTIVE").upper())
+    return textwrap.dedent(f"""
+<div class="vs-hero-balance-card">
+  <div class="vs-hero-top-row">
+    <span class="vs-hero-status-pill"><span class="vs-dot-live"></span>PRIMARY {safe_type} • {safe_status}</span>
+  </div>
+  <div class="vs-hero-acct-num">{html.escape(masked_acc)}</div>
+  <div class="vs-hero-bal-label">Available Balance</div>
+  <div class="vs-hero-bal-value tabular-nums">{html.escape(formatted_bal)}</div>
+</div>
+""").strip()
+
+
+def render_kpi_card_html(
+    title: str,
+    value: str,
+    status_pill: str,
+    icon: str,
+    accent: str = "emerald",
+) -> str:
+    """Render a compact bordered KPI card with tabular numerals."""
+    safe_title = html.escape(title)
+    safe_val = html.escape(value)
+    safe_pill = html.escape(status_pill)
+    safe_icon = html.escape(icon)
+    accent_cls = "vs-kpi-violet" if accent == "violet" else "vs-kpi-emerald"
+    return textwrap.dedent(f"""
+<div class="vs-kpi-card {accent_cls}">
+  <div class="vs-kpi-head">
+    <span class="vs-kpi-title">{safe_title}</span>
+    <span class="vs-kpi-icon-badge">{safe_icon}</span>
+  </div>
+  <div class="vs-kpi-value tabular-nums">{safe_val}</div>
+  <div class="vs-kpi-pill">{safe_pill}</div>
+</div>
+""").strip()
+
+
+def render_financial_health_html(
+    needs_amt: float,
+    wants_amt: float,
+    savings_rate: float,
+    total_spent: float = 0.0,
+) -> str:
+    """Render the Financial Health 50/30/20 card with segmented purple-and-emerald progress bar."""
+    needs_val = max(0.0, float(needs_amt or 0.0))
+    wants_val = max(0.0, float(wants_amt or 0.0))
+    sav_rate = max(0.0, min(100.0, float(savings_rate or 0.0)))
+    spent_base = max(float(total_spent or 0.0), needs_val + wants_val, 1.0)
+    needs_pct = round(min(100.0, (needs_val / spent_base) * (100.0 - sav_rate)), 1)
+    wants_pct = round(min(100.0 - needs_pct, (wants_val / spent_base) * (100.0 - sav_rate)), 1)
+    sav_pct = round(max(0.0, 100.0 - needs_pct - wants_pct), 1)
+    return textwrap.dedent(f"""
+<div class="vs-health-card">
+  <div class="vs-health-header">
+    <div>
+      <div class="vs-health-title">Financial Health · 50/30/20 Budget Allocation</div>
+      <div class="vs-health-sub">Live breakdown of needs, lifestyle wants, and monthly savings</div>
+    </div>
+    <span class="vs-health-badge tabular-nums">{sav_rate:.1f}% Savings Rate</span>
+  </div>
+  <div class="vs-segmented-bar" aria-label="50/30/20 allocation bar">
+    <div class="vs-seg-needs" style="width:{max(needs_pct, 4):.1f}%"></div>
+    <div class="vs-seg-wants" style="width:{max(wants_pct, 4):.1f}%"></div>
+    <div class="vs-seg-savings" style="width:{max(sav_pct, 4):.1f}%"></div>
+  </div>
+  <div class="vs-health-grid">
+    <div class="vs-health-col">
+      <div class="vs-health-dot-row"><span class="vs-dot needs"></span><b>Needs (50% target)</b></div>
+      <div class="vs-health-amt tabular-nums">{html.escape(format_inr(needs_val))}</div>
+      <div class="vs-health-desc">{needs_pct:.1f}% of inflow</div>
+    </div>
+    <div class="vs-health-col">
+      <div class="vs-health-dot-row"><span class="vs-dot wants"></span><b>Wants (30% target)</b></div>
+      <div class="vs-health-amt tabular-nums">{html.escape(format_inr(wants_val))}</div>
+      <div class="vs-health-desc">{wants_pct:.1f}% of inflow</div>
+    </div>
+    <div class="vs-health-col">
+      <div class="vs-health-dot-row"><span class="vs-dot savings"></span><b>Savings (20% target)</b></div>
+      <div class="vs-health-amt tabular-nums">{sav_rate:.1f}%</div>
+      <div class="vs-health-desc">Target 20.0%+</div>
+    </div>
+  </div>
+</div>
+""").strip()
+
+
+def _extract_insight_parts(text: str) -> tuple[list[str], list[tuple[str, str]], list[str], list[str]]:
+    """Extract real metrics, takeaways, and compliance/audit notes from assistant text without inventing data."""
+    lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
+    summary_items: list[tuple[int, str]] = []
+    metric_items: list[tuple[int, str, str, str]] = []
+    takeaways: list[str] = []
+    compliance_lines: list[str] = []
+
+    compliance_markers = (
+        "advisory only",
+        "synthetic",
+        "not independent bank verification",
+        "not a verified finding",
+        "disclaimer",
+        "audit",
+        "no payment or change has been made",
+        "no change has been made",
+        "does not affect any real bank account",
+        "insuff",
+    )
+    metric_line_re = re.compile(
+        r"^(?:[-*•]\s*)?(?:\*\*)?([A-Za-z][A-Za-z0-9 /\-()]{2,36})(?:\*\*)?\s*[:—\-]\s*(₹\s?[\d,]+(?:\.\d{1,2})?|INR\s?[\d,]+(?:\.\d{1,2})?|\d+(?:\.\d+)?%)\s*$"
+    )
+    numbered_item_re = re.compile(r"^\d+\.\s+")
+    has_numbered_items = any(numbered_item_re.match(ln) for ln in lines)
+
+    for idx, ln in enumerate(lines):
+        low = ln.casefold()
+        if any(marker in low for marker in compliance_markers) and not any(
+            warn in low for warn in ("warning", "high-risk", "do not share", "scam", "fraud", "blocked")
+        ):
+            compliance_lines.append(ln)
+            continue
+        m_metric = metric_line_re.match(ln)
+        if m_metric and len(metric_items) < 4:
+            label = m_metric.group(1).strip(" *:-")
+            val = m_metric.group(2).strip()
+            metric_items.append((idx, ln, label, val))
+            continue
+        is_tx_subdetail = has_numbered_items and (
+            "**date:**" in low
+            or "**category:**" in low
+            or "**status:**" in low
+            or "**direction:**" in low
+            or "ದಿನಾಂಕ" in low
+            or "दिनांक" in low
+        )
+        if (
+            not is_tx_subdetail
+            and (ln.startswith("- ") or ln.startswith("• "))
+            and len(ln) <= 160
+            and len(takeaways) < 4
+        ):
+            cleaned = ln.lstrip("-• ").strip()
+            if not cleaned.endswith(":"):
+                takeaways.append(cleaned)
+                continue
+        summary_items.append((idx, ln))
+
+    if len(metric_items) < 2:
+        for idx, raw_ln, _, _ in metric_items:
+            summary_items.append((idx, raw_ln))
+        summary_items.sort(key=lambda item: item[0])
+        metrics: list[tuple[str, str]] = []
+    else:
+        metrics = [(lbl, val) for _, _, lbl, val in metric_items]
+
+    summary_lines = [ln for _, ln in summary_items]
+    if not summary_lines and lines:
+        summary_lines = lines[:2]
+    return summary_lines, metrics, takeaways, compliance_lines
+
+
+def render_vaani_insight_card_html(
+    text: str,
+    timestamp: str = "",
+    verified: bool = True,
+    tone: str = "default",
+    preserve_order: bool = False,
+) -> str:
+    """Render an assistant response as a structured Vaani Insight card with intact HTML.
+
+    ``preserve_order`` keeps every line where the agent wrote it (questions,
+    options and summaries stay in sequence) instead of regrouping bullets.
+    """
+    converted_table, table_html = parse_markdown_table_to_compact_cards(text)
+    if preserve_order and not converted_table:
+        body_html = f'<div class="vs-insight-body">{_markdown_prose_to_html(text)}</div>'
+        metrics_html = takeaways_html = compliance_html = ""
+    elif converted_table:
+        body_html = f'<div class="vs-insight-body">{table_html}</div>'
+        metrics_html = ""
+        takeaways_html = ""
+        compliance_html = ""
+    else:
+        summary_lines, metrics, takeaways, compliance_lines = _extract_insight_parts(text)
+        summary_text = "\n".join(summary_lines)
+        body_html = f'<div class="vs-insight-body">{_markdown_prose_to_html(summary_text)}</div>'
+
+        if len(metrics) >= 2:
+            tiles = "".join(
+                f'<div class="vs-insight-metric"><div class="vs-insight-metric-lbl">{html.escape(lbl)}</div>'
+                f'<div class="vs-insight-metric-val tabular-nums">{html.escape(val)}</div></div>'
+                for lbl, val in metrics
+            )
+            metrics_html = f'<div class="vs-insight-metric-grid">{tiles}</div>'
+        else:
+            metrics_html = ""
+
+        if takeaways:
+            rows = "".join(
+                f'<div class="vs-insight-takeaway"><span class="vs-takeaway-check">✓</span>'
+                f'<span class="vs-takeaway-text">{_markdown_inline_to_html(item)}</span></div>'
+                for item in takeaways
+            )
+            takeaways_html = f'<div class="vs-insight-takeaways">{rows}</div>'
+        else:
+            takeaways_html = ""
+
+        if compliance_lines:
+            notes_body = "<br>".join(_markdown_inline_to_html(c) for c in compliance_lines)
+            compliance_html = (
+                '<details class="vs-insight-compliance">'
+                '<summary>Compliance &amp; audit notes</summary>'
+                f'<div class="vs-insight-compliance-body">{notes_body}</div>'
+                '</details>'
+            )
+        else:
+            compliance_html = ""
+
+    ts_html = f'<span class="vs-insight-ts">{html.escape(timestamp)}</span>' if timestamp else ""
+    verified_badge = '<span class="vs-insight-verified">Verified Data</span>' if verified else ""
+    tone_cls = f"vs-insight-tone-{html.escape(tone)}"
+    card_sections = "".join(
+        part for part in (
+            '<div class="vs-insight-top-bar"></div>',
+            body_html,
+            metrics_html,
+            takeaways_html,
+            compliance_html,
+        ) if part
+    )
+    return (
+        f'<div class="vs-insight-wrap {tone_cls}">'
+        '<div class="vs-insight-meta-row">'
+        '<div class="vs-insight-brand">'
+        '<span class="vs-insight-sparkle">✦</span>'
+        '<span class="vs-insight-title">Vaani AI</span>'
+        f'{verified_badge}'
+        '</div>'
+        f'{ts_html}'
+        '</div>'
+        f'<div class="vs-insight-card">{card_sections}</div>'
+        '</div>'
+    )

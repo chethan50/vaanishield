@@ -582,7 +582,7 @@ class LLMOrchestrationTests(unittest.TestCase):
                 requested_output_mode="text",
             )
 
-        current_question = "Show me my last five transactions."
+        current_question = "Show me my recent transactions."
         provider = MockLLMProvider([
             LLMResponse(text=json.dumps({
                 "preferences": [], "goals": [], "ongoing_tasks": [],
@@ -1039,7 +1039,7 @@ class LLMOrchestrationTests(unittest.TestCase):
                 self.principal, make_request("Tell me a joke")
             )
         execute.assert_not_called()
-        self.assertEqual([item.error_code for item in result.tool_results], ["INVALID_TOOL", "INVALID_ARGUMENTS"])
+        self.assertEqual([item.error_code for item in result.tool_results], ["INVALID_TOOL", "INVALID_TOOL"])
 
     def test_balance_query_requires_tool_and_final_amount_is_guarded_by_tool_result(self):
         provider = MockLLMProvider([
@@ -1227,12 +1227,10 @@ class LLMOrchestrationTests(unittest.TestCase):
         self.assertEqual(schema["properties"]["limit"], {
             "type": "integer", "minimum": 1, "maximum": 100,
         })
-        followup = api.requests[1]["messages"]
-        assistant_call = next(item for item in followup if item.get("tool_calls"))
-        tool_result = next(item for item in followup if item["role"] == "tool")
-        self.assertEqual(assistant_call["tool_calls"][0]["id"], "transactions-call-1")
-        self.assertEqual(tool_result["tool_call_id"], "transactions-call-1")
-        self.assertEqual(tool_result["name"], "get_recent_transactions")
+        # The existing authoritative formatter previously discarded the final
+        # model answer. A successful English list now needs only one request.
+        self.assertEqual(len(api.requests), 1)
+        self.assertIn("Recent transactions", response.assistant_text)
 
     def test_groq_simple_spending_request_selects_only_summary_tool(self):
         client, api = mock_groq_client([
@@ -1432,7 +1430,7 @@ class LLMOrchestrationTests(unittest.TestCase):
         self.assertEqual(response.tool_results[0].error_code, "INVALID_TOOL")
         self.assertIsNone(api.requests[0]["tools"])
 
-    def test_follow_up_history_includes_persisted_failed_turns_and_valid_five_content_sequence(self):
+    def test_follow_up_history_excludes_failed_assistant_answers_and_keeps_tool_exchange(self):
         from google.genai import types
 
         conversation = create_conversation(self.principal)
@@ -1484,14 +1482,13 @@ class LLMOrchestrationTests(unittest.TestCase):
 
         initial_contents = client.models.requests[0]["contents"]
         follow_up_contents = client.models.requests[1]["contents"]
-        self.assertEqual([item.role for item in initial_contents], ["user", "model", "user"])
+        self.assertEqual([item.role for item in initial_contents], ["user", "user"])
         self.assertEqual(
             [item.role for item in follow_up_contents],
-            ["user", "model", "user", "model", "user"],
+            ["user", "user", "model", "user"],
         )
         self.assertEqual(initial_contents[0].parts[0].text, "Earlier failed user question")
-        self.assertEqual(initial_contents[1].parts[0].text, "Earlier safe failure response")
-        self.assertEqual(initial_contents[2].parts[0].text, "What is my current account balance?")
+        self.assertEqual(initial_contents[1].parts[0].text, "What is my current account balance?")
         self.assertEqual(len(client.models.requests), 2)
 
         declarations = client.models.requests[0]["config"].tools[0].function_declarations
@@ -2635,7 +2632,7 @@ class GroqAdapterTests(unittest.TestCase):
             request_stage="follow_up",
         )
         self.assertEqual(len(api2.requests), 2)
-        self.assertEqual(len(api2.requests[1]["messages"]), 4)  # system + current user + assistant tool_call + tool result
+        self.assertEqual(len(api2.requests[1]["messages"]), 6)  # Recovery preserves prior reference context.
         self.assertEqual(recovered2.tool_calls[0].name, "get_support_ticket")
 
         # 3. Final follow_up with tool_choice=none recovers by flattening tool messages if model attempts another tool call

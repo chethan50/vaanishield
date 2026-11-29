@@ -13,8 +13,8 @@ def toggle_assistant_panel(state):
 
 
 def assistant_dock_is_visible(state):
-    """Keep the desktop dock visible until the user explicitly closes it."""
-    return bool(state.get("assistant_open")) or not bool(state.get("assistant_dock_closed"))
+    """Panel visibility is independent of the background voice controller."""
+    return bool(state.get("assistant_open"))
 
 
 def _conversation_label(item):
@@ -31,6 +31,8 @@ def _conversation_label(item):
 def render_floating_assistant(st, api, state, *, in_dock: bool = False):
     is_open = bool(state.get("assistant_open"))
     is_dock_visible = assistant_dock_is_visible(state)
+    if in_dock and not is_dock_visible:
+        return
 
     if not in_dock:
         if not is_open:
@@ -58,57 +60,64 @@ def render_floating_assistant(st, api, state, *, in_dock: bool = False):
     with st.container(key=responsive_key):
         with st.container(key=panel_key, border=True):
             with st.container(key="floating-assistant-header"):
-                heading, action = st.columns([4.1, 0.65], vertical_alignment="center")
+                heading, history_col, settings, action = st.columns([3.2, 0.58, 0.58, 0.58], vertical_alignment="center")
+                with history_col:
+                    history_popover = st.popover("🕘", help="Recent conversations")
                 with heading:
                     st.markdown(
                         """
                         <div class="chatgpt-header-brand">
-                          <div class="chatgpt-avatar-icon">🛡️</div>
+                          <div class="chatgpt-avatar-icon">✦</div>
                           <div class="chatgpt-title-box">
-                            <span class="chatgpt-header-title">Vaani AI</span>
-                        <span class="chatgpt-header-subtitle">Intelligent Banking Companion</span>
-                            <span class="chatgpt-online-status"><span class="chatgpt-status-dot"></span>Ready</span>
+                            <div class="vs-vaani-title-row">
+                              <span class="chatgpt-header-title">Vaani AI</span>
+                              <span class="chatgpt-online-status"><span class="chatgpt-status-dot"></span>Ready</span>
+                            </div>
+                            <span class="chatgpt-header-subtitle">Your banking agent · acts only after you confirm</span>
                           </div>
                         </div>
                         """,
                         unsafe_allow_html=True,
                     )
+                with settings:
+                    settings_popover = st.popover("⚙", help="Language & voice settings")
                 with action:
                     if st.button("✕", key="floating-assistant-close", help="Close assistant"):
                         state["assistant_open"] = False
                         state["assistant_dock_closed"] = True
+                        state["voice_close_epoch"] = state.get("voice_close_epoch", 0) + 1
                         st.rerun()
 
-            language_col, mode_col = st.columns([1, 1.3], gap="small", vertical_alignment="center")
-            with language_col:
-                from frontend.session_state import (
-                    RESPONSE_LANGUAGE_OPTIONS_SHORT,
-                    on_dock_language_change,
-                )
-                st.selectbox(
-                    "Language",
-                    RESPONSE_LANGUAGE_OPTIONS_SHORT,
-                    key="dock_copilot_language_selector",
-                    on_change=on_dock_language_change,
-                    help="Response language",
-                )
-            with mode_col:
-                from frontend.session_state import on_dock_response_mode_change
-                st.selectbox(
-                    "Response mode",
-                    ["Speech", "Text", "Speech + Text"],
-                    key="dock_response_mode_selector",
-                    on_change=on_dock_response_mode_change,
-                    help=(
-                        "Speech: respond using audio. Text: respond using text only. "
-                        "Speech + Text: provide both written and spoken responses."
-                    ),
-                )
+            with settings_popover, st.container(key="vaani-dock-controls"):
+                st.markdown("**Assistant settings**")
+                language_col, mode_col = st.columns([1, 1.3], gap="small", vertical_alignment="center")
+                with language_col:
+                    from frontend.session_state import (
+                        RESPONSE_LANGUAGE_OPTIONS_SHORT,
+                        on_dock_language_change,
+                    )
+                    st.selectbox(
+                        "Language",
+                        RESPONSE_LANGUAGE_OPTIONS_SHORT,
+                        key="dock_copilot_language_selector",
+                        on_change=on_dock_language_change,
+                        help="Response language",
+                    )
+                with mode_col:
+                    from frontend.session_state import on_dock_response_mode_change
+                    st.selectbox(
+                        "Response mode",
+                        ["Speech", "Text", "Speech + Text"],
+                        key="dock_response_mode_selector",
+                        on_change=on_dock_response_mode_change,
+                        help=(
+                            "Speech: respond using audio. Text: respond using text only. "
+                            "Speech + Text: provide both written and spoken responses."
+                        ),
+                    )
 
-            st.markdown(
-                "<div class='vaani-waveform' aria-hidden='true'>" + "".join("<i></i>" for _ in range(25)) + "</div>",
-                unsafe_allow_html=True,
-            )
+            with st.container(key="hands-free-control", border=True):
+                st.markdown('<div class="vaani-hands-free-slot"></div>', unsafe_allow_html=True)
 
             try:
                 page = api.list_conversations(limit=25)
@@ -122,10 +131,11 @@ def render_floating_assistant(st, api, state, *, in_dock: bool = False):
                 st.caption("Conversation list is temporarily unavailable.")
 
             if conversations:
-                history_expanded = bool(state.get("expand_history_for_demo", False))
-                with st.expander("💬 Conversation history", expanded=history_expanded):
+                # History lives behind the 🕘 header button so the chat keeps its space.
+                with history_popover:
+                    st.markdown("<div class='popover-action-title'>Recent conversations</div>", unsafe_allow_html=True)
                     active_id = str(state.get("conversation_id") or "")
-                    with st.container(height=175, border=False):
+                    with st.container(height=320, border=False):
                         for item in conversations:
                             conversation_id = str(item["conversation_id"])
                             label = _conversation_label(item)
@@ -136,7 +146,7 @@ def render_floating_assistant(st, api, state, *, in_dock: bool = False):
                                 key=f"floating-history-{conversation_id}",
                                 width="stretch",
                                 type="primary" if is_active else "secondary",
-                                help="Open conversation",
+                                help=f"Open conversation: {label}",
                             ) and not is_active:
                                 select_conversation(state, conversation_id)
                                 state["floating-assistant-conversation"] = conversation_id

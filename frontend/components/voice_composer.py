@@ -12,10 +12,16 @@ _capture = components.declare_component("vaani_voice_capture", path=str(Path(__f
 
 def render_compact_voice(state):
     return _capture(
-        hands_free_allowed=bool(state.get("wake_word_enabled", False)),
-        recognition_mode=state.get("wake_recognition_mode", "on_device"),
-        browser_consent=bool(state.get("wake_browser_consent", False)),
-        scope=str(state.get("conversation_id") or ""),
+        hands_free_allowed=True,
+        recognition_mode="browser_default",
+        browser_consent=True,  # Explicit external toggle explains browser-provider use.
+        scope=str(state.get("voice_session_scope") or ""),
+        preference_key=str((state.get("customer") or {}).get("customer_key") or ""),
+        conversation_id=str(state.get("conversation_id") or ""),
+        close_epoch=state.get("voice_close_epoch", 0),
+        auto_listen_setting=bool(state.get("wake_word_auto_enabled", True)),
+        auto_listen_epoch=int(state.get("wake_pref_epoch", 0)),
+        external=True,
         response=state.get("voice_component_response"),
         key="vaani-compact-microphone", default=None,
     )

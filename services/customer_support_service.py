@@ -168,6 +168,49 @@ def _assert_conversation_owner(principal, conversation_id, conn=None):
         raise SupportCaseNotFoundError("Conversation not found.")
 
 
+def _find_recent_duplicate_open_case(
+    conn,
+    customer_id: int,
+    *,
+    category: str,
+    subject: str,
+    description: str,
+    conversation_id: str | None,
+):
+    """Prevent duplicate OPEN ticket creation from retries, replayed turns, or double-submits."""
+    norm_subject = " ".join(subject.strip().casefold().split())
+    norm_desc = " ".join(description.strip().casefold().split())
+    conv_str = str(conversation_id) if conversation_id is not None else None
+    rows = conn.execute(
+        """
+        SELECT * FROM support_cases
+        WHERE customer_id = ? AND status = 'OPEN' AND category = ?
+        ORDER BY created_at DESC, case_id DESC
+        LIMIT 25
+        """,
+        (customer_id, category),
+    ).fetchall()
+    now_dt = datetime.now(timezone.utc)
+    for row in rows:
+        r_subj = " ".join(str(row["subject"] or "").strip().casefold().split())
+        r_desc = " ".join(str(row["description"] or "").strip().casefold().split())
+        if r_subj != norm_subject or r_desc != norm_desc:
+            continue
+        # Same conversation_id -> always treat as duplicate of existing OPEN case
+        if conv_str and row["conversation_id"] and str(row["conversation_id"]) == conv_str:
+            return row
+        # Or identical OPEN case created within the last 120 seconds (replay / double-click)
+        try:
+            created_dt = datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00"))
+            if created_dt.tzinfo is None:
+                created_dt = created_dt.replace(tzinfo=timezone.utc)
+            if abs((now_dt - created_dt).total_seconds()) <= 120:
+                return row
+        except ValueError:
+            pass
+    return None
+
+
 def _insert_support_case(
     conn,
     customer_id,
@@ -180,6 +223,19 @@ def _insert_support_case(
     language,
     origin,
 ):
+    existing_dup = _find_recent_duplicate_open_case(
+        conn,
+        customer_id,
+        category=category,
+        subject=subject,
+        description=description,
+        conversation_id=conversation_id,
+    )
+    if existing_dup is not None:
+        proj = _ticket_projection(existing_dup, detail=True)
+        proj["deduplicated"] = True
+        return proj
+
     created_at = _now()
     for _ in range(5):
         ticket_ref = _new_ticket_ref()
@@ -344,7 +400,15 @@ def get_support_case(principal: CustomerPrincipal, ticket_ref: str):
     return _ticket_projection(row, detail=True)
 
 
-def close_support_case(principal: CustomerPrincipal, ticket_ref: str):
+def close_support_case(
+    principal: CustomerPrincipal,
+    ticket_ref: str,
+    *,
+    confirmed: bool = True,
+    confirmation_method: str = "button",
+):
+    if confirmed is not True or confirmation_method != "button":
+        raise SupportCaseError("Explicit button confirmation is required to close a support case.")
     customer_id = _customer_id(principal)
     if not isinstance(ticket_ref, str) or not _TICKET_REF.fullmatch(ticket_ref):
         raise SupportCaseNotFoundError("Support case not found.")
