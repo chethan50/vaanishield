@@ -302,17 +302,9 @@ with st.container(key="profile-header-copilot-open" if _header_copilot_open else
         )
     with identity:
         from datetime import datetime, timezone, timedelta
+        from frontend.session_state import first_name, part_of_day
         tz_ist = timezone(timedelta(hours=5, minutes=30))
-        hour_ist = datetime.now(tz_ist).hour
-        if 5 <= hour_ist < 12:
-            time_greeting = "Good morning"
-        elif 12 <= hour_ist < 17:
-            time_greeting = "Good afternoon"
-        elif 17 <= hour_ist < 22:
-            time_greeting = "Good evening"
-        else:
-            time_greeting = "Good night"
-        safe_greeting_text = html.escape(f"Hey, {profile_name}! {time_greeting}.")
+        safe_greeting_text = html.escape(f"Good {part_of_day()}, {first_name(profile_name)}!")
 
         st.markdown(
             f"<div class='profile-identity'><strong>{safe_greeting_text}</strong>"

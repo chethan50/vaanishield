@@ -7863,3 +7863,201 @@ html body [data-testid="stSidebar"]:not(#vs4) [data-testid="stButton"] button [d
 }
 html body [data-testid="stSidebar"]:not(#vs4) .sidebar-sections-heading { margin-top: 1.25rem !important; display: block !important; }
 html body [data-testid="stSidebar"]:not(#vs4) .sidebar-user-card { margin-bottom: 1rem !important; position: relative !important; }
+
+/* =====================================================================
+   vs5 — colour system
+   Website: calm professional banking (soft grey canvas, deep navy, teal).
+   Vaani:   the spotlight — a dark midnight panel with violet/cyan glow,
+            glass reply bubbles, crisp white action cards.
+   ===================================================================== */
+:root {
+  --w-canvas: #F2F4F8; --w-surface: #FFFFFF; --w-ink: #0B1324; --w-muted: #5B6578; --w-line: #E2E6EE;
+  --w-navy: #0B2545; --w-navy-2: #13315C; --w-teal: #0F9D8A; --w-teal-soft: #E7F6F3;
+  --v-bg: #0B0F1F; --v-bg-2: #121833; --v-ink: #ECEEF8; --v-muted: #9AA3C2; --v-line: rgba(255, 255, 255, .09);
+  --v-glass: rgba(255, 255, 255, .055); --v-violet: #8B5CF6; --v-indigo: #6366F1; --v-cyan: #22D3EE;
+}
+
+/* ---------------------------------- WEBSITE ---------------------------------- */
+html body [data-testid="stAppViewContainer"]:not(#v5a):not(#v5b),
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) {
+  background: radial-gradient(1200px 500px at 70% -10%, #E8EEF8 0%, rgba(232, 238, 248, 0) 60%), var(--w-canvas) !important;
+}
+html body [data-testid="stSidebar"]:not(#v5a):not(#v5b) { background: var(--w-surface) !important; border-right: 1px solid var(--w-line) !important; }
+/* sidebar heading sits inside its own row (no overlap with the first item) */
+html body [data-testid="stSidebar"]:not(#v5a):not(#v5b) .sidebar-sections-heading {
+  margin: 0 0 .1rem .45rem !important; padding-top: .25rem !important; color: #8A93A6 !important; letter-spacing: .1em !important;
+}
+html body [data-testid="stSidebar"]:not(#v5a):not(#v5b) [data-testid="stElementContainer"]:has(.sidebar-sections-heading) {
+  height: auto !important; min-height: 1.6rem !important; margin-top: .9rem !important; overflow: visible !important;
+}
+html body [data-testid="stSidebar"]:not(#v5a):not(#v5b) [data-testid="stButton"] button[kind="primary"] {
+  background: var(--w-teal-soft) !important; box-shadow: inset 3px 0 0 var(--w-teal) !important;
+}
+html body [data-testid="stSidebar"]:not(#v5a):not(#v5b) [data-testid="stButton"] button[kind="primary"] :is(p, span, [data-testid="stIconMaterial"]) { color: var(--w-navy) !important; }
+html body [data-testid="stSidebar"]:not(#v5a):not(#v5b) .sidebar-avatar { background: var(--w-navy) !important; }
+
+/* header card */
+html body :is(.st-key-profile-header, .st-key-profile-header-copilot-open):not(#v5a):not(#v5b) {
+  background: var(--w-surface) !important; border: 1px solid var(--w-line) !important;
+  box-shadow: 0 1px 2px rgba(11, 19, 36, .04), 0 10px 30px -18px rgba(11, 37, 69, .25) !important;
+}
+html body .vs3-header-brand:not(#v5a) .brand-mark { background: linear-gradient(135deg, var(--w-navy), var(--w-teal)) !important; }
+html body .profile-identity:not(#v5a) strong { color: var(--w-ink) !important; font-size: 1rem !important; }
+
+/* module tabs: navy active pill */
+html body div:is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open):not(#v5a):not(#v5b) [data-testid="stColumn"] [data-testid="stButton"] button[kind="primary"] {
+  background: var(--w-navy) !important;
+}
+html body :is(.st-key-main-nav-container, .st-key-main-nav-container-copilot-open):not(#v5a):not(#v5b) { border-color: var(--w-line) !important; }
+
+/* headings */
+html body [data-testid="stMain"]:not(#v5a) .page-heading strong { color: var(--w-ink) !important; }
+html body [data-testid="stMain"]:not(#v5a) .page-heading span { color: var(--w-teal) !important; }
+
+/* balance hero: navy -> teal */
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) :is(.vs-hero-card, .vs-overview-hero, .overview-hero-card, [class*="vs-hero-wrap"]) {
+  background: linear-gradient(135deg, #0B2545 0%, #13315C 55%, #0F766E 100%) !important;
+  box-shadow: 0 24px 50px -24px rgba(11, 37, 69, .6) !important;
+}
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) [data-testid="stMetric"],
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) :is(.fintech-kpi-card, .vs-kpi-card) { border-color: var(--w-line) !important; }
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) button[kind="primary"]:not([class*="copilot"]) { background: var(--w-navy) !important; border-color: var(--w-navy) !important; }
+
+/* ------------------------------- VAANI PANEL --------------------------------- */
+html body div:is([class*="st-key-floating-assistant-dock"], [class*="st-key-floating-assistant-panel"]):not(#v5a):not(#v5b) {
+  background:
+    radial-gradient(120% 55% at 100% 0%, rgba(139, 92, 246, .28) 0%, rgba(139, 92, 246, 0) 60%) padding-box,
+    radial-gradient(110% 50% at 0% 100%, rgba(34, 211, 238, .14) 0%, rgba(34, 211, 238, 0) 60%) padding-box,
+    linear-gradient(var(--v-bg), var(--v-bg)) padding-box,
+    conic-gradient(from var(--vs3-angle), #6366F1, #A855F7, #EC4899, #22D3EE, #6366F1) border-box !important;
+  box-shadow: 0 40px 80px -30px rgba(76, 29, 149, .65), 0 0 0 1px rgba(255, 255, 255, .03) !important;
+}
+/* header blends into the panel */
+html body div[class*="st-key-floating-assistant-"] div[class*="st-key-floating-assistant-header"]:not(#v5a):not(#v5b) {
+  background: linear-gradient(180deg, rgba(18, 24, 51, .95), rgba(11, 15, 31, .6)) !important;
+  border-bottom: 1px solid var(--v-line) !important;
+}
+/* voice status bar */
+html body div[class*="st-key-floating-assistant-"] .st-key-hands-free-control:not(#v5a):not(#v5b) {
+  background: var(--v-glass) !important; border: 1px solid var(--v-line) !important;
+}
+html body div[class*="st-key-floating-assistant-"] .st-key-hands-free-control:not(#v5a):not(#v5b) .vaani-compact-voice :is(span, label) { color: #C7CBE0 !important; }
+html body div[class*="st-key-floating-assistant-"] .st-key-hands-free-control:not(#v5a):not(#v5b) .vaani-compact-voice button {
+  background: rgba(255, 255, 255, .08) !important; color: #E5E7F2 !important; border: 1px solid rgba(255, 255, 255, .16) !important;
+}
+
+/* welcome */
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .vs-welcome-hello {
+  color: #C4B5FD !important; font-size: 15px !important; font-weight: 700 !important; text-align: center; margin: .2rem 0 .1rem;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) h2.chatgpt-welcome-title {
+  background-image: linear-gradient(90deg, #FFFFFF 0%, #E0E7FF 50%, #F5D0FE 100%) !important;
+  -webkit-background-clip: text !important; background-clip: text !important; -webkit-text-fill-color: transparent !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .chatgpt-welcome-subtitle { color: var(--v-muted) !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) [class*="st-key-copilot-dock-prompt-"] button {
+  background: var(--v-glass) !important; border: 1px solid var(--v-line) !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) [class*="st-key-copilot-dock-prompt-"] button p { color: #E5E7F2 !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) [class*="st-key-copilot-dock-prompt-"] button:hover {
+  border-color: var(--v-violet) !important; background: rgba(139, 92, 246, .14) !important;
+}
+
+/* replies: glass bubbles with light text */
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b):not(:has([data-testid="stChatMessageAvatarUser"])) {
+  background:
+    linear-gradient(rgba(255, 255, 255, .05), rgba(255, 255, 255, .05)) padding-box,
+    linear-gradient(180deg, #818CF8, #C084FC) border-box !important;
+  border: 1px solid var(--v-line) !important; border-left: 3px solid transparent !important;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b):not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-body :is(.chat-prose-line, .chat-prose-bullet, strong, em, code) {
+  color: var(--v-ink) !important;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b):not(:has([data-testid="stChatMessageAvatarUser"])) .vs-insight-body strong { color: #FFFFFF !important; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b) .vs-insight-meta-row .vs-insight-title { color: #E0E7FF !important; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b) .vs-insight-meta-row .vs-insight-ts { color: var(--v-muted) !important; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b) [data-testid="stCaptionContainer"] :is(p, span) { color: var(--v-muted) !important; }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b) > div > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] [data-testid="stMarkdownContainer"] > p { color: var(--v-ink); }
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b):not(:has([data-testid="stChatMessageAvatarUser"])) [class*="st-key-msg-opts-"] button :is(p, span) { color: #C7CBE0 !important; }
+
+/* your messages */
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b):has([data-testid="stChatMessageAvatarUser"]) {
+  background: linear-gradient(135deg, #6366F1, #8B5CF6) !important; border: none !important;
+  box-shadow: 0 14px 28px -16px rgba(139, 92, 246, .9) !important;
+}
+
+/* action cards stay crisp white on the dark panel */
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .vs-form-card {
+  background: #FFFFFF !important; border: 1px solid rgba(255, 255, 255, .6) !important;
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .7) !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .vs-form-card :is(.vs-form-title, .vs-form-row b) { color: var(--w-ink) !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .vs-form-card .vs-form-row span { color: var(--w-muted) !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .vs-form-card :is(.vs-form-notes li, .vs-form-desc) { color: #475569 !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .vs-form-card .vs-form-kicker { color: var(--v-indigo) !important; }
+
+/* buttons on the dark panel */
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) div.stChatMessage button[kind="primary"] {
+  background: linear-gradient(135deg, #6366F1, #8B5CF6) !important; border: none !important;
+  box-shadow: 0 10px 22px -12px rgba(139, 92, 246, .9) !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) div.stChatMessage button[kind="secondary"] {
+  background: rgba(255, 255, 255, .07) !important; border: 1px solid rgba(255, 255, 255, .16) !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) div.stChatMessage button[kind="secondary"] :is(p, span, div) { color: #E5E7F2 !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) div.stChatMessage [data-testid="stCaptionContainer"] p { color: var(--v-muted) !important; }
+
+/* composer area */
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .st-key-copilot-sticky-composer {
+  background: linear-gradient(180deg, rgba(11, 15, 31, 0), var(--v-bg) 30%) !important; border-top: 1px solid var(--v-line) !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .st-key-copilot-composer-pill {
+  background: rgba(255, 255, 255, .06) !important; border: 1px solid rgba(255, 255, 255, .14) !important; box-shadow: none !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .st-key-copilot-composer-pill textarea {
+  background: transparent !important; color: #F1F2F8 !important; -webkit-text-fill-color: #F1F2F8 !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .st-key-copilot-composer-pill textarea::placeholder { color: #8B93B3 !important; -webkit-text-fill-color: #8B93B3 !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .st-key-copilot-composer-pill :is([data-testid="stPopover"] button, [data-testid="stButton"] button:not([kind="primary"])) {
+  background: rgba(255, 255, 255, .08) !important; border: 1px solid rgba(255, 255, 255, .14) !important;
+}
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .st-key-copilot-composer-pill :is([data-testid="stPopover"] button, [data-testid="stButton"] button:not([kind="primary"])) :is(p, span) { color: #E5E7F2 !important; }
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) .st-key-copilot-composer-pill:focus-within {
+  background: linear-gradient(rgba(23, 28, 56, 1), rgba(23, 28, 56, 1)) padding-box,
+              linear-gradient(90deg, #6366F1, #A855F7, #22D3EE) border-box !important;
+  border-color: transparent !important; box-shadow: 0 0 0 4px rgba(139, 92, 246, .18) !important;
+}
+
+/* scrollbars inside the panel */
+html body div[class*="st-key-floating-assistant-"]:not(#v5a) * { scrollbar-color: rgba(255, 255, 255, .18) transparent; }
+/* balance hero: the whole card (outer shell) is navy -> teal; inner layers stay transparent */
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) div.stVerticalBlock[class*="st-key-overview-hero-shell"] {
+  background: linear-gradient(135deg, #0B2545 0%, #13315C 55%, #0F766E 100%) !important;
+  box-shadow: 0 24px 50px -24px rgba(11, 37, 69, .6) !important; border: none !important;
+}
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) .vs-hero-balance-card {
+  background: transparent !important; box-shadow: none !important; border: none !important;
+}
+/* hero actions: white primary, glass secondary (readable on navy) */
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) div[class*="st-key-overview-hero-shell"] button[kind="primary"] {
+  background: #FFFFFF !important; border: none !important;
+}
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) div[class*="st-key-overview-hero-shell"] button[kind="primary"] :is(p, span) { color: #0B2545 !important; }
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) div[class*="st-key-overview-hero-shell"] button:not([kind="primary"]) {
+  background: rgba(255, 255, 255, .12) !important; border: 1px solid rgba(255, 255, 255, .22) !important;
+}
+html body [data-testid="stMain"]:not(#v5a):not(#v5b) div[class*="st-key-overview-hero-shell"] button:not([kind="primary"]) :is(p, span) { color: #FFFFFF !important; }
+/* composer mic button (rendered by the voice script) */
+html body div[class*="st-key-floating-assistant-"]:not(#v5a):not(#v5b) #vaani-manual-mic button {
+  background: rgba(255, 255, 255, .08) !important; border: 1px solid rgba(255, 255, 255, .16) !important; color: #E5E7F2 !important;
+  border-radius: 10px !important; box-shadow: none !important;
+}
+
+/* vs5 fix: reply bubble fill must be opaque, or the accent-bar gradient bleeds through */
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):not(#v5b):not(#v5c):not(:has([data-testid="stChatMessageAvatarUser"])) {
+  background:
+    linear-gradient(#151A31, #151A31) padding-box,
+    linear-gradient(180deg, #818CF8, #C084FC) border-box !important;
+  border: 1px solid transparent !important; border-left: 3px solid transparent !important;
+  box-shadow: 0 12px 28px -18px rgba(0, 0, 0, .8) !important;
+}

@@ -765,12 +765,17 @@ def render(st, api, state, *, compact=False):
                         failed_turn["error"] = str(exc)
                         st.rerun()
         if not state["conversation_messages"]:
+            import html as _html
+            from frontend.session_state import first_name, part_of_day
+
+            hello = _html.escape(f"Hi {first_name(customer.get('display_name'))}, good {part_of_day()}! 👋")
             st.markdown(
-                """
+                f"""
                 <div class="chatgpt-welcome-container">
                   <div class="chatgpt-welcome-avatar">✦</div>
+                  <div class="vs-welcome-hello">{hello}</div>
                   <h2 class="chatgpt-welcome-title">How can I help you today?</h2>
-                  <p class="chatgpt-welcome-subtitle">I can get things done for you: apply for cards and loans, open deposits, pay bills, send money, analyse your spending and check live markets. I fill the forms; you just confirm.</p>
+                  <p class="chatgpt-welcome-subtitle">I'm all set to get things done for you: cards, loans, deposits, bills, transfers, spending insights and live markets. I'll fill in every form; you just confirm.</p>
                 </div>
                 """,
                 unsafe_allow_html=True,

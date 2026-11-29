@@ -442,3 +442,20 @@ def on_wake_preference_change():
     """Increment preference epoch when the user toggles automatic wake-word listening."""
     st.session_state["wake_pref_epoch"] = int(st.session_state.get("wake_pref_epoch", 0)) + 1
 
+
+
+def part_of_day(now=None) -> str:
+    """'morning', 'afternoon' or 'evening' in IST. Late hours stay 'evening' (never 'night')."""
+    from datetime import datetime, timedelta, timezone
+
+    hour = (now or datetime.now(timezone(timedelta(hours=5, minutes=30)))).hour
+    if 5 <= hour < 12:
+        return "morning"
+    if 12 <= hour < 17:
+        return "afternoon"
+    return "evening"
+
+
+def first_name(display_name) -> str:
+    parts = [p for p in str(display_name or "").split() if p]
+    return parts[0] if parts else "there"
