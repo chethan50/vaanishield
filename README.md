@@ -4,10 +4,10 @@
 
 ## Highlights
 
-- 🤖 **Autonomous tool-calling agent** (`services/vaani_agent/`): plans, calls banking tools, fills forms over several turns and executes only after the customer says *confirm*. 60+ tools and 30 everyday services (payees, scheduled transfers, cheque book, FD close/loan-against-FD, PMJJBY/PMSBY/APY/PPF/SSY, SIP, Form 15G/15H, and more).
-- 🧾 **Grounded answers**: every figure in a reply is checked against tool output (`ungrounded_numbers`), so the agent can't invent amounts. A safe calculator tool does EMI, FD and RD maths.
+- 🤖 **Autonomous tool-calling agent** (`services/vaani_agent/`): plans, calls banking tools, fills forms over several turns and executes only after the customer says *confirm*. 16 tools that cover 30 everyday banking services (payees, scheduled transfers, cheque book, FD close/loan-against-FD, PMJJBY/PMSBY/APY/PPF/SSY, SIP, Form 15G/15H, and more).
+- 🧾 **Guardrails**: every figure in a reply is checked against tool output (`ungrounded_numbers`), so the agent can't invent amounts. A privacy filter strips account and KYC data before LLM calls, and a safe calculator tool does exact maths.
 - 🔁 **Multi-model fallback**: Groq (gpt-oss-120b/20b) → Gemini → Qwen, with per-call time budgets and back-off on 503/429, so it keeps working within free-tier rate limits.
-- 🎙️ **Natural voice** in three languages: Gnani Prisma speech-to-text and Timbre text-to-speech, hands-free *voice chat* with barge-in, silence detection and noise gating. Replies get a separate short spoken version.
+- 🎙️ **Natural voice** in three languages: Gnani Prisma speech-to-text and Timbre text-to-speech, a "Hey Vaani" wake word, hands-free *voice chat* with barge-in, silence detection and noise gating. Replies get a separate short spoken version.
 - 🔐 **Voice ID**: optional speaker verification (WeSpeaker ResNet34 ONNX). Only voice fingerprints are stored, and other people's voices are ignored in hands-free mode.
 - 🚨 **Scam & fraud intelligence**:
   - a *deterministic* SMS/transcript scam-risk engine (indicators, evidence strength, no LLM needed)
