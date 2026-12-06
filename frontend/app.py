@@ -311,7 +311,7 @@ with st.container(key="profile-header-copilot-open" if _header_copilot_open else
         from datetime import datetime, timezone, timedelta
         from frontend.session_state import first_name, part_of_day
         tz_ist = timezone(timedelta(hours=5, minutes=30))
-        safe_greeting_text = html.escape(f"Good {part_of_day()}, {first_name(profile_name)}!")
+        safe_greeting_text = html.escape(f"Good {part_of_day()}, {first_name(profile_name)}")
 
         st.markdown(
             f"<div class='profile-identity'><strong>{safe_greeting_text}</strong>"

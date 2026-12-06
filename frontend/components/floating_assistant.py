@@ -156,7 +156,7 @@ def render_floating_assistant(st, api, state, *, in_dock: bool = False):
                 from frontend.session_state import first_name, part_of_day
 
                 who = first_name((state.get("customer") or {}).get("display_name"))
-                st.success(f"🎙️ Hi {who}, good {part_of_day()}! I'm right here. How can I help you today?")
+                st.success(f"🎙️ Hi {who}, good {part_of_day()}. I'm right here. How can I help you today?")
                 state["wake_triggered_greeting"] = False
                 state["wake_activated"] = False
 

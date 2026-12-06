@@ -867,7 +867,7 @@ def render(st, api, state, *, compact=False):
             import html as _html
             from frontend.session_state import first_name, part_of_day
 
-            hello = _html.escape(f"Hi {first_name(customer.get('display_name'))}, good {part_of_day()}! 👋")
+            hello = _html.escape(f"Hi {first_name(customer.get('display_name'))}, good {part_of_day()} 👋")
             st.markdown(
                 f"""
                 <div class="chatgpt-welcome-container">

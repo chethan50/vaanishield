@@ -146,7 +146,7 @@ _SUB_ALIASES = {
 
 # "take me to", "go to", "navigate to", Kannada "...ಗೆ ಕರೆದುಕೊಂಡು ಹೋಗು / ಹೋಗು / ತೆರೆ", Hindi "... ले चलो / पर जाओ / खोलो".
 _GO = re.compile(
-    r"\b(take me|go|navigate|switch|move|bring me|jump)\s+(to|into|over to)\b|\bopen\s+(up\s+)?(the\s+|my\s+)?(?!(a|an|new)\b)|"
+    r"\b(take me|go|navigate|switch|move|bring me|jump)\s+(to|into|over to)\b|(?<!\bany\s)(?<!\ball\s)(?<!\bmy\s)(?<!\bstill\s)\bopen\s+(up\s+)?(the\s+|my\s+)?(?!(a|an|new|(support\s+)?(tickets?|complaints?|requests?|issues?|cases?|ipos?))\b)|"
     r"\b(page|section|tab|screen)\b|ಕರೆದುಕೊಂಡು\s*ಹೋಗ|ಕರ್ಕೊಂಡು\s*ಹೋಗ|ಗೆ\s*ಹೋಗ|ತೆರೆ|ಓಪನ್|open\s*ಮಾಡ|"
     r"ले\s*चल|पर\s*जा|पे\s*जा|में\s*जा|खोल|open\s*कर|ಪೇಜ್|पेज",
     re.I,

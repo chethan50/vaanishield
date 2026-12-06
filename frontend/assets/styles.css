@@ -8183,3 +8183,10 @@ html body .st-key-btn_notif_mark_all button,
 html body .st-key-btn_read_signins button { min-height: 1.9rem !important; height: 1.9rem !important; padding: .15rem .7rem !important; font-size: .78rem !important; white-space: nowrap; }
 html body [class*="st-key-notif_actions_"] button p { font-size: .78rem !important; }
 html body .st-key-notif_header { margin-bottom: .35rem; }
+
+/* Final polish: hide Streamlit's own menu and deploy chrome so the app reads as a product.
+   The app's header, Vaani dock and every workflow control are untouched. */
+html body [data-testid="stToolbar"],
+html body [data-testid="stMainMenu"],
+html body [data-testid="stDecoration"],
+html body [data-testid="stAppDeployButton"] { display: none !important; }

@@ -1,14 +1,15 @@
 """Fixes from the first voice review: language, figures, confirm prompts, English form values, speech."""
 
+import json
 import os
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from backend.test_vaani_agent import _principal, _ScriptedLLM
+from backend.test_vaani_agent import _balance, _principal, _ScriptedLLM
 from services import gnani_speech
-from services.conversation_service import create_conversation
+from services.conversation_service import create_conversation, save_user_turn
 from services.speech_adapters import hindi_written_in_kannada
 from services.vaani_agent import agent as agent_mod
 from services.vaani_agent import service_requests as sr
@@ -521,6 +522,99 @@ class SteadyToneTests(unittest.TestCase):
         source = Path(agent_mod.__file__).read_text(encoding="utf-8")
         self.assertNotIn('Sure, {first}!', source)
         self.assertFalse(any("{first}!" in v for v in vars(app_sections).values() if isinstance(v, str)))
+
+
+class FinalDemoDryRunTests(unittest.TestCase):
+    """Found while dry-running the final voice demo script."""
+
+    def setUp(self):
+        self.principal = _principal()
+        self.conversation_id = create_conversation(self.principal)["conversation_id"]
+
+    def test_the_account_the_customer_names_is_found(self):
+        cases = {
+            "Transfer ten thousand from my account ending 1582 to priya@okicici": "1582",
+            "pay it from xx1582": "1582",
+            "send 500 from savings account 0001": "0001",
+            "ಖಾತೆ 1582 ಇಂದ ಕಳುಹಿಸು": "1582",
+            "move 500 to my account 1582 from account 0001": "0001",
+            "move 500 into savings account 1582": None,
+            "Send two thousand to rahul@okaxis": None,
+            "freeze card ending 4321": None,
+            "Pay 2000 to account 123456789012": None,
+        }
+        for text, expected in cases.items():
+            self.assertEqual(agent_mod.named_own_account(text), expected, text)
+
+    def test_schedule_charges_the_contracted_emi(self):
+        from services.loan_schedule_service import calculate_repayment_schedule
+
+        plan = calculate_repayment_schedule(320000, 11.5, 32, "2026-12-05", contracted_emi="13080.00")
+        rows = plan["installments"]
+        self.assertEqual(plan["monthly_emi"], "13080.00")
+        self.assertTrue(all(r["emi_amount"] == "13080.00" for r in rows[:-1]))
+        self.assertEqual((len(rows), rows[-1]["closing_principal"]), (29, "0.00"))
+        self.assertEqual(plan["remaining_tenure_months"], 29)
+        # A stale record (far above the re-amortised EMI, or too low to finish in time) is not used.
+        self.assertEqual(calculate_repayment_schedule(1000, 12, 3, "2026-12-05", contracted_emi="10500.93")["monthly_emi"], "340.02")
+        self.assertEqual(calculate_repayment_schedule(420000, 9.5, 48, "2026-12-05", contracted_emi="10500.93")["monthly_emi"], "10551.72")
+        self.assertEqual(calculate_repayment_schedule(320000, 11.5, 32, "2026-12-05")["monthly_emi"], "11659.05")
+
+    def test_questions_about_open_items_are_not_page_requests(self):
+        from services.vaani_agent import app_sections as nav
+
+        for text in ("Do I have any open support tickets?", "show my open complaints", "is my ticket still open",
+                     "which IPOs are open right now", "open support tickets"):
+            self.assertIsNone(nav.find_target(text), text)
+        self.assertEqual(nav.find_target("open support"), ("support", None))
+        self.assertEqual(nav.find_target("open the fraud shield"), ("fraud_shield", None))
+
+    def test_transfer_keeps_the_named_account_instead_of_the_primary_one(self):
+        llm = _ScriptedLLM([
+            ChatResult(text="", tool_calls=[ToolCall("c1", "prepare_service_form", {
+                "service": "fund_transfer",
+                "fields": {"beneficiary_name": "Priya Nair", "beneficiary_upi_or_account": "priya@okicici",
+                           "mode": "UPI", "amount": "10000"},
+            })], model="t:m"),
+            ChatResult(text="That account has no balance. Shall I use xx0001 instead?", model="t:m"),
+        ])
+        out = agent_mod.VaaniAgent(llm=llm).run_turn(
+            self.principal, self.conversation_id, str(uuid4()),
+            "Transfer ten thousand rupees from my account ending 1582 to Priya Nair at priya@okicici")
+        self.assertIsNone(out["pending_action"], "an empty account must never reach a Confirm card")
+        form = json.loads(llm.calls[-1][-1]["content"])
+        self.assertFalse(form["ready"])
+        # The test bank has no account ending 1582: the form must ask, not quietly use the primary account.
+        self.assertNotIn("account", [f["field"] for f in form["filled"]])
+        self.assertIn("account", [f["field"] for f in form["missing"]])
+
+    def _propose_emi(self, llm_reply="Your EMI is ready. Tap Confirm or say yes."):
+        llm = _ScriptedLLM([
+            ChatResult(text="", tool_calls=[ToolCall("c1", "pay_loan_emi", {"loan_type": "PERSONAL"})], model="t:m"),
+            ChatResult(text=llm_reply, model="t:m"),
+        ])
+        agent = agent_mod.VaaniAgent(llm=llm)
+        turn = save_user_turn(self.principal, self.conversation_id, input_type="text",
+                              text_or_transcript="Pay my personal loan EMI", requested_output_mode="text")["turn_id"]
+        first = agent.run_turn(self.principal, self.conversation_id, str(turn), "Pay my personal loan EMI")
+        self.assertIsNotNone(first["pending_action"], llm.calls[-1][-1]["content"])
+        return agent, llm
+
+    def test_spoken_no_cancels_an_emi_payment_without_a_model_call(self):
+        agent, llm = self._propose_emi()
+        before = _balance(self.principal)
+        out = agent.run_turn(self.principal, self.conversation_id, str(uuid4()), "No")
+        self.assertEqual(out["text"], "Okay, I've cancelled it. Nothing was changed.")
+        self.assertEqual(_balance(self.principal), before)
+        self.assertEqual(len(llm.calls), 2)
+
+    def test_spoken_yes_pays_the_emi(self):
+        agent, llm = self._propose_emi()
+        before = _balance(self.principal)
+        out = agent.run_turn(self.principal, self.conversation_id, str(uuid4()), "yes")
+        self.assertTrue(out["text"].startswith("Done"), out["text"])
+        self.assertLess(_balance(self.principal), before)
+        self.assertEqual(len(llm.calls), 2, "a plain 'yes' must not need another model call")
 
 
 if __name__ == "__main__":

@@ -156,6 +156,28 @@ def render_stepper_html(steps: list[str], current_index: int) -> str:
     return textwrap.dedent(f"<div class='fintech-stepper'>{joined}</div>").strip()
 
 
+def friendly_timestamp(value) -> str:
+    """'2026-12-05 16:10:00' -> '05 Dec 2026 · 4:10 PM'; anything else is shown as given."""
+    from datetime import datetime as _dt
+
+    text = str(value or "").strip()
+    for fmt, with_time in (("%Y-%m-%d %H:%M:%S", True), ("%Y-%m-%dT%H:%M:%S", True), ("%Y-%m-%d %H:%M", True),
+                           ("%Y-%m-%dT%H:%M", True), ("%Y-%m-%d", False)):
+        try:
+            moment = _dt.strptime(text[:19] if with_time and len(text) >= 19 else text[:16] if with_time else text[:10], fmt)
+        except ValueError:
+            continue
+        day = moment.strftime("%d %b %Y")
+        return f"{day} · {moment.strftime('%I:%M %p').lstrip('0')}" if with_time else day
+    return text
+
+
+def friendly_category(value) -> str:
+    """'GROCERIES' -> 'Groceries'; already-readable labels are kept."""
+    text = str(value or "").strip()
+    return text.replace("_", " ").title() if text.isupper() else text
+
+
 def render_transaction_card_html(
     merchant: str,
     amount: float | str,
@@ -168,9 +190,9 @@ def render_transaction_card_html(
     """Render a single readable transaction card with category icon and status without leading indentation."""
     icon = get_category_icon(category)
     safe_merchant = html.escape(str(merchant or "Unknown Merchant"))
-    safe_cat = html.escape(str(category or "General"))
+    safe_cat = html.escape(friendly_category(category or "General"))
     safe_status = html.escape(str(status or "SUCCESS")).upper()
-    safe_date = html.escape(str(date_str or ""))
+    safe_date = html.escape(friendly_timestamp(date_str))
 
     is_credit = str(tx_type).upper() == "CREDIT"
     amt_class = "amount-credit" if is_credit else "amount-debit"
@@ -188,10 +210,11 @@ def render_transaction_card_html(
     elif safe_status in ("PENDING", "PROCESSING"):
         status_pill_cls = "status-pill-warning"
 
-    ref_html = f"<span class='tx-ref-id'>Ref: {html.escape(ref_id[:16])}...</span>" if ref_id else ""
+    # The reference stays available on hover; the row itself reads like a bank statement.
+    ref_title = f' title="Ref: {html.escape(str(ref_id), quote=True)}"' if ref_id else ""
 
     raw_html = f"""
-<div class="fintech-tx-row">
+<div class="fintech-tx-row"{ref_title}>
   <div class="tx-left">
     <div class="tx-icon-badge">{icon}</div>
     <div class="tx-details">
@@ -200,7 +223,6 @@ def render_transaction_card_html(
         <span class="tx-date-text">{safe_date}</span>
         <span class="tx-dot-sep">•</span>
         <span class="tx-category-tag">{safe_cat}</span>
-        {f"<span class='tx-dot-sep'>•</span>{ref_html}" if ref_html else ""}
       </div>
     </div>
   </div>

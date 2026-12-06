@@ -640,6 +640,11 @@ class VaaniAgent:
                 return {"error": ("The customer asked for a SIP (mutual fund), not a recurring deposit. Use service "
                                   "start_sip with fields fund and monthly_amount; a SIP has no tenure (it runs until "
                                   "they stop it). Pick the fund only from get_bank_products mutual_funds.")}, None
+            named = named_own_account(ctx.get("latest_text", ""))
+            spec = sr.SERVICES.get(str(args.get("service") or ""))
+            if named and spec and any(f.name == "account" and f.kind == "account" for f in spec.fields):
+                # The customer said which account ("from my account ending 1582"); never swap in the primary one.
+                fields = {**fields, "account": named}
             result = sr.prepare_form(principal, conv, turn, args.get("service"), {k: str(v) for k, v in fields.items()})
             pending = sr.pending_action_payload(principal, result["request_ref"]) if result.get("confirmation") else None
             result.pop("confirmation", None)
@@ -907,6 +912,7 @@ class VaaniAgent:
         history, oldest_seq = self._history(principal, conversation_id, turn_id)
         # What was said lately (both sides): tool guards use it to see what the customer is asking for.
         ctx["recent_text"] = " ".join([str(m.get("content") or "") for m in history[-4:]] + [text])
+        ctx["latest_text"] = text
         memory = self._summary(principal, conversation_id)
         open_forms = sr.active_requests(principal, conversation_id)
         profile = sr.customer_context(principal)["customer"]
@@ -1221,7 +1227,7 @@ def _snapshot_text(principal) -> str:
 
 
 _LEGACY_TEXT_CONFIRMABLE = ("create_support_ticket", "freeze_card", "unfreeze_card", "block_card",
-                            "freeze_account", "unfreeze_account")
+                            "report_card_incident", "freeze_account", "unfreeze_account", "pay_loan_emi")
 
 
 def _confirm_legacy_by_text(principal, conversation_id, *, confirmed: bool):
@@ -1251,6 +1257,7 @@ def _confirm_legacy_by_text(principal, conversation_id, *, confirmed: bool):
         request = ConfirmationRequest(
             confirmed=confirmed, conversation_id=str(conversation_id), original_turn_id=original_turn,
             action_type=row["action_type"], card_ref=action.get("card_ref"), account_ref=action.get("account_ref"),
+            loan_ref=action.get("loan_ref"),
         )
         response = confirm_pending_action(principal, row["confirmation_id"], request)
     except (PendingActionConflict, PendingActionNotFound, ValueError) as exc:
@@ -1315,6 +1322,21 @@ def unfinished_speech(text: str) -> bool:
 
 _SIP_WORDS = re.compile(r"\bsips?\b|mutual\s*funds?|debt\s+fund|equity\s+fund|ಎಸ್‌?ಐಪಿ|एसआईपी|म्यूचुअल", re.I)
 _RD_WORDS = re.compile(r"\brd\b|recurring|ಆರ್‌?ಡಿ|आरडी", re.I)
+
+
+_OWN_ACCOUNT_RE = re.compile(
+    r"(?:\b(?:account|a/c|acct|savings|current)\b|खाता|खाते|ಖಾತೆ)[^\d\n]{0,25}?(?:[xX*•]{2,}\s*)?(\d{4})\b"
+    r"|(?<![A-Za-z0-9])[xX*•]{2,}\s*(\d{4})\b", re.I)
+
+
+def named_own_account(text: str) -> str | None:
+    """Last four digits of an account the customer names in this message ("from my account ending 1582")."""
+    text = text or ""
+    for match in _OWN_ACCOUNT_RE.finditer(text):
+        # "...to my account 1582" names where money goes, not where it comes from.
+        if not re.search(r"\b(?:to|into)\s+(?:my\s+|the\s+)?$", text[max(0, match.start() - 15):match.start()], re.I):
+            return match.group(1) or match.group(2)
+    return None
 
 
 def wants_sip_not_rd(recent_text: str) -> bool:

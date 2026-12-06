@@ -22,6 +22,7 @@ CALCULATION_VERSION = "REDUCING_BALANCE_V1"
 ROUNDING_MODE_NAME = "ROUND_HALF_UP"
 QUANT_2 = Decimal("0.01")
 SUPPORTED_FREQUENCIES = frozenset({"MONTHLY"})
+CONTRACTED_EMI_MAX_RATIO = Decimal("1.25")
 
 
 class LoanScheduleError(Exception):
@@ -89,8 +90,16 @@ def calculate_repayment_schedule(
     first_due_date: Any,
     *,
     frequency: str = "MONTHLY",
+    contracted_emi: Any = None,
 ) -> dict[str, Any]:
-    """Calculate a complete reducing-balance EMI schedule using Decimal arithmetic."""
+    """Calculate a complete reducing-balance EMI schedule using Decimal arithmetic.
+
+    contracted_emi is the EMI the loan was booked at (what the customer sees). When it
+    fits the loan as it stands (at least the re-amortised EMI, at most 25% above it),
+    every installment uses it: the loan closes when the balance reaches zero, which
+    can be before the tenure ends, and the final installment settles what is left.
+    Otherwise the record is treated as stale and the EMI is re-amortised.
+    """
     freq = str(frequency or "").strip().upper()
     if freq not in SUPPORTED_FREQUENCIES:
         raise LoanScheduleValidationError(f"Unsupported repayment frequency: {frequency}.")
@@ -123,12 +132,28 @@ def calculate_repayment_schedule(
             raw_emi = (principal_dec * monthly_rate * factor) / (factor - Decimal("1"))
             base_emi = raw_emi.quantize(QUANT_2, rounding=ROUND_HALF_UP)
 
+        use_contracted = False
+        if contracted_emi not in (None, "") and not isinstance(contracted_emi, bool):
+            try:
+                agreed = Decimal(str(contracted_emi).strip()).quantize(QUANT_2, rounding=ROUND_HALF_UP)
+            except (InvalidOperation, ValueError):
+                agreed = None
+            first_interest = (principal_dec * monthly_rate).quantize(QUANT_2, rounding=ROUND_HALF_UP)
+            # Honour it only when it fits the loan as it stands: it clears the balance within the
+            # remaining tenure and is not wildly above the re-amortised EMI (a stale record).
+            if (agreed is not None and agreed.is_finite() and agreed > first_interest
+                    and base_emi <= agreed <= base_emi * CONTRACTED_EMI_MAX_RATIO):
+                base_emi = agreed
+                use_contracted = True
+
         installments: list[dict[str, Any]] = []
         balance = principal_dec
         total_interest = Decimal("0.00")
         total_payable = Decimal("0.00")
 
         for idx in range(1, tenure_months + 1):
+            if use_contracted and balance <= Decimal("0.00"):
+                break  # the contracted EMI has already cleared the loan
             due_date = add_months_preserving_day(start_date, idx - 1)
             opening_principal = balance
             interest_component = (
@@ -172,7 +197,7 @@ def calculate_repayment_schedule(
         "principal_amount": _format_money_str(principal_dec),
         "interest_rate": str(rate_dec.normalize() if rate_dec != 0 else Decimal("0")),
         "monthly_emi": _format_money_str(base_emi),
-        "remaining_tenure_months": tenure_months,
+        "remaining_tenure_months": len(installments),
         "first_due_date": start_date.isoformat(),
         "frequency": freq,
         "calculation_version": CALCULATION_VERSION,
@@ -188,18 +213,34 @@ def _inputs_fingerprint(
     interest_rate_str: str,
     tenure_months: int,
     first_due_date: str,
+    contracted_emi: str | None = None,
 ) -> str:
+    inputs = {
+        "principal": principal_str,
+        "interest_rate": interest_rate_str,
+        "tenure_months": int(tenure_months),
+        "first_due_date": first_due_date,
+        "calculation_version": CALCULATION_VERSION,
+    }
+    if contracted_emi is not None:
+        inputs["contracted_emi"] = contracted_emi
     payload = json.dumps(
-        {
-            "principal": principal_str,
-            "interest_rate": interest_rate_str,
-            "tenure_months": int(tenure_months),
-            "first_due_date": first_due_date,
-            "calculation_version": CALCULATION_VERSION,
-        },
+        inputs,
         sort_keys=True,
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _contracted_emi(loan: dict[str, Any]) -> str | None:
+    """The EMI recorded on the loan (what the customer sees and agreed to), if any."""
+    raw = loan.get("monthly_emi")
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        value = Decimal(str(raw).strip())
+    except (InvalidOperation, ValueError):
+        return None
+    return _format_money_str(value) if value.is_finite() and value > 0 else None
 
 
 def _validate_loan_for_schedule(loan: dict[str, Any]) -> tuple[Decimal, Decimal, int, date]:
@@ -306,6 +347,7 @@ def _build_schedule_payload(
                 str(rate.normalize() if rate != 0 else Decimal("0")),
                 rem_tenure,
                 first_due.isoformat(),
+                _contracted_emi(loan),
             )
             is_stale = current_fp != schedule_row["inputs_fingerprint"]
         except LoanScheduleValidationError:
@@ -382,18 +424,21 @@ def generate_loan_repayment_schedule(
             return payload
 
         outstanding, rate, rem_tenure, first_due = _validate_loan_for_schedule(loan)
+        contracted = _contracted_emi(loan)
         calc = calculate_repayment_schedule(
             outstanding,
             rate,
             rem_tenure,
             first_due,
             frequency="MONTHLY",
+            contracted_emi=contracted,
         )
         fingerprint = _inputs_fingerprint(
             calc["principal_amount"],
             calc["interest_rate"],
-            calc["remaining_tenure_months"],
+            rem_tenure,
             calc["first_due_date"],
+            contracted,
         )
 
         if existing is not None and regenerate:
