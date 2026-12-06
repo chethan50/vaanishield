@@ -105,9 +105,9 @@ if not st.session_state.authenticated:
 
     _personas = {
         "arjun@example.com": {
-            "initials": "AS",
-            "first": "Arjun",
-            "full": "Arjun Sharma",
+            "initials": "CH",
+            "first": "Chethan",
+            "full": "Chethan",
             "role": "Primary Savings",
             "masked": "•••• 0001",
             "pwd": os.getenv("VAANISHIELD_DEMO_ARJUN_PASSWORD", ""),
@@ -206,6 +206,10 @@ if not st.session_state.authenticated:
                             ):
                                 st.session_state["login_email"] = p_email
                                 st.session_state["login_password"] = p_meta["pwd"]
+                                # The fields keep whatever was typed in them, so refill them
+                                # too (they are drawn below, so this is allowed here).
+                                st.session_state["signin_email_field"] = p_email
+                                st.session_state["signin_password_field"] = p_meta["pwd"]
                                 st.rerun()
 
                 st.markdown(
@@ -220,9 +224,12 @@ if not st.session_state.authenticated:
                     unsafe_allow_html=True,
                 )
 
+                # The fields read only from session state (the persona buttons write it).
+                st.session_state.setdefault("signin_email_field", default_email)
+                st.session_state.setdefault("signin_password_field", default_pwd)
                 with st.form("demo_sign_in"):
-                    email_val = st.text_input("Registered Email Address", value=default_email, key="signin_email_field")
-                    pwd_val = st.text_input("Password", value=default_pwd, type="password", key="signin_password_field")
+                    email_val = st.text_input("Registered Email Address", key="signin_email_field")
+                    pwd_val = st.text_input("Password", type="password", key="signin_password_field")
                     submitted = st.form_submit_button(
                         f"🔒  Sign In as {active_persona['first']}  →",
                         key="signin_submit_button",
@@ -322,8 +329,8 @@ with st.container(key="profile-header-copilot-open" if _header_copilot_open else
 
         bell_label = f"🔔 ({unread_count})" if unread_count > 0 else "🔔"
         with st.popover(bell_label, help="Notification Center", width="stretch"):
-            header_col1, header_col2 = st.columns([2, 1])
-            with header_col1:
+            # Title and "Mark all read" share one row; each button sizes to its own label.
+            with st.container(horizontal=True, vertical_alignment="center", key="notif_header"):
                 notif_badge = (
                     f'<span class="notif-badge">{unread_count} new</span>'
                     if unread_count > 0
@@ -332,10 +339,10 @@ with st.container(key="profile-header-copilot-open" if _header_copilot_open else
                 st.markdown(
                     f"**Notifications** {notif_badge}".strip(),
                     unsafe_allow_html=True,
+                    width="stretch",
                 )
-            with header_col2:
                 if unread_count > 0:
-                    if st.button("Mark all read", key="btn_notif_mark_all", type="secondary"):
+                    if st.button("✓ Mark all read", key="btn_notif_mark_all", type="secondary", width="content"):
                         try:
                             api.mark_all_notifications_read()
                             st.rerun()
@@ -364,13 +371,15 @@ with st.container(key="profile-header-copilot-open" if _header_copilot_open else
                     if signins:
                         unread_signins = [n for n in signins if not n.get("is_read")]
                         latest = html.escape(str(signins[0].get("message", ""))[:110])
-                        g1, g2 = st.columns([3.8, 1.4])
-                        g1.markdown(
+                        st.markdown(
                             f"<div class='notif-group-signin'>🔐 <b>{len(signins)} sign-in notices</b>"
                             f"{f' · {len(unread_signins)} unread' if unread_signins else ''}<br><small>Latest: {latest}</small></div>",
                             unsafe_allow_html=True,
                         )
-                        if unread_signins and g2.button("✓ All", key="btn_read_signins", help="Mark sign-in notices read"):
+                        if unread_signins and st.button(
+                            "✓ Mark sign-ins read", key="btn_read_signins",
+                            help="Mark sign-in notices read", width="content",
+                        ):
                             for n in unread_signins:
                                 raw = n.get("id") or n.get("notification_id")
                                 if raw:
@@ -393,34 +402,35 @@ with st.container(key="profile-header-copilot-open" if _header_copilot_open else
                         safe_created_meta = html.escape(str(notif.get("created_at", ""))[:16].replace("T", " "))
                         safe_cat_upper = html.escape(n_cat.upper())
 
-                        col_card, col_action = st.columns([3.8, 1.4])
-                        with col_card:
-                            st.markdown(
-                                f"""
-                                <div class="notif-item {unread_class}">
-                                  <div class="notif-title-row">
-                                    <span class="notif-icon">{icon}</span>
-                                    <span class="notif-title"><b>{safe_title}</b></span>
-                                    {unread_dot}
-                                  </div>
-                                  <div class="notif-msg">{safe_msg}</div>
-                                  <div class="notif-meta"><small>{safe_created_meta} · {safe_cat_upper}</small></div>
-                                </div>
-                                """,
-                                unsafe_allow_html=True,
-                            )
-                        with col_action:
-                            sms_report_id = (
-                                scam_detection.sms_report_id_from_notification(notif)
-                                if n_cat == "security_alert" else None
-                            )
+                        # Card on its own row with its actions underneath, so nothing is squeezed.
+                        st.markdown(
+                            f"""
+                            <div class="notif-item {unread_class}">
+                              <div class="notif-title-row">
+                                <span class="notif-icon">{icon}</span>
+                                <span class="notif-title"><b>{safe_title}</b></span>
+                                {unread_dot}
+                              </div>
+                              <div class="notif-msg">{safe_msg}</div>
+                              <div class="notif-meta"><small>{safe_created_meta} · {safe_cat_upper}</small></div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                        sms_report_id = (
+                            scam_detection.sms_report_id_from_notification(notif)
+                            if n_cat == "security_alert" else None
+                        )
+                        if not sms_report_id and not is_unread:
+                            continue
+                        with st.container(horizontal=True, key=f"notif_actions_{idx}"):
                             if sms_report_id and st.button(
-                                "View Analysis", key=f"btn_notif_view_analysis_{n_id}_{idx}"
+                                "🔍 View analysis", key=f"btn_notif_view_analysis_{n_id}_{idx}", width="content"
                             ):
                                 if scam_detection.queue_sms_report_navigation(st.session_state, notif):
                                     st.rerun()
                             if is_unread:
-                                if st.button("✓", key=btn_key, help="Mark as read"):
+                                if st.button("✓ Mark read", key=btn_key, help="Mark as read", width="content"):
                                     try:
                                         if n_id:
                                             api.mark_notification_read(n_id)
@@ -632,6 +642,15 @@ with st.sidebar:
         st.caption(
             'Automatically listens for "Hey Vaani" when this tab is active and microphone access is permitted.'
         )
+
+        st.divider()
+        st.markdown("**Voice ID**")
+        from frontend.components.voice_id import voice_id_dialog, voice_id_summary
+        st.caption(voice_id_summary(api))
+        if msg := st.session_state.pop("voice_id_message", None):
+            st.caption(msg)
+        if st.button("🎙️ Teach Vaani my voice", key="voice_id_open", width="stretch"):
+            voice_id_dialog(api)
 
     with st.popover("👤 Demo Profile", width="stretch"):
         st.markdown(f"**{profile_name}**")

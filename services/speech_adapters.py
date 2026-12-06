@@ -4,6 +4,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import wave
 from uuid import UUID, uuid4
 
 import requests
@@ -109,12 +110,36 @@ def create_speech_transcriber():
     raise ValueError("VAANISHIELD_STT_PROVIDER must be 'prisma' or 'groq'.")
 
 
+def customer_voice(principal, path) -> bool:
+    """True unless the customer's saved voice ID clearly does not match this clip."""
+    customer_key = getattr(principal, "customer_key", None)
+    if not customer_key:
+        return True
+    try:
+        from services import speaker_verification
+
+        allowed, score = speaker_verification.is_customer(str(customer_key), path)
+    except Exception:  # noqa: BLE001 - voice ID must never block the customer
+        logger.info("speaker_check_unavailable", exc_info=True)
+        return True
+    if score is not None:
+        logger.info("speaker_check score=%s allowed=%s", score, allowed)
+        try:
+            from services.vaani_agent import latency as _latency
+
+            _latency.write({"event": "speaker_check", "score": score, "allowed": allowed})
+        except Exception:  # noqa: BLE001
+            pass
+    return allowed
+
+
 class GnaniPrismaTranscriber:
     """Call the existing Prisma wrapper and retain only safe transcript data."""
 
     SUPPORTED_SUFFIXES = frozenset({".wav", ".mp3", ".ogg", ".flac", ".aac", ".m4a"})
+    checks_customer_voice = True   # accepts hands_free=True (voice ID check)
 
-    def transcribe(self, principal, audio_upload_id: UUID, language_hint: str):
+    def transcribe(self, principal, audio_upload_id: UUID, language_hint: str, *, hands_free: bool = False):
         if not gnani_speech.API_KEY or gnani_speech.API_KEY.casefold().startswith("replace_with"):
             logger.warning("Prisma transcription unavailable (credentials_not_configured)")
             raise InputProcessingUnavailable(
@@ -127,6 +152,14 @@ class GnaniPrismaTranscriber:
                 stage = "file_validation"
                 if Path(path).suffix.lower() not in self.SUPPORTED_SUFFIXES:
                     raise UnsupportedAudioFormatError("Unsupported or invalid audio format.")
+                heard = voiced_ms(path)
+                if heard is not None and heard < MIN_VOICED_MS:
+                    # Nothing but room noise: never let the recogniser guess words from it.
+                    logger.info("prisma_skipped_no_speech voiced_ms=%s", heard)
+                    raise InputProcessingUnavailable("No speech was heard.", code="EMPTY_TRANSCRIPT")
+                if hands_free and not customer_voice(principal, path):
+                    # Someone else is talking near the microphone: keep listening for the customer.
+                    raise InputProcessingUnavailable("No speech was heard.", code="EMPTY_TRANSCRIPT")
                 stage = "request_configuration"
                 settings = get_prisma_request_settings()
                 stage = "provider_request"
@@ -138,6 +171,42 @@ class GnaniPrismaTranscriber:
                     topic=settings.topic,
                     speaker_names=settings.speaker_names,
                 )
+                if language_hint == "auto" and hindi_written_in_kannada(result.get("transcript") or ""):
+                    # Hindi speech came back in Kannada letters: transcribe it again as Hindi.
+                    try:
+                        retry = gnani_speech.transcribe_audio(
+                            path,
+                            language_code="hi-IN",
+                            output_mode=settings.output_mode,
+                            keyterms=settings.keyterms,
+                            topic=settings.topic,
+                            speaker_names=settings.speaker_names,
+                        )
+                        if str(retry.get("transcript") or "").strip():
+                            logger.info("prisma_transcription_retried_as_hindi")
+                            result = retry
+                    except Exception:  # noqa: BLE001 - keep the first transcript
+                        logger.info("prisma_hindi_retry_failed", exc_info=True)
+                transcript = result.get("transcript")
+                if isinstance(transcript, str) and is_non_speech_transcript(transcript):
+                    logger.info("prisma_non_speech_transcript_dropped")
+                    raise InputProcessingUnavailable("No speech was heard.", code="EMPTY_TRANSCRIPT")
+                if isinstance(transcript, str) and keyterm_only(transcript, settings.keyterms):
+                    # "UPI" / "KYC" alone is what keyterm biasing makes of background chatter.
+                    # Ask again without the hints: real speech still says it, noise does not.
+                    try:
+                        plain = gnani_speech.transcribe_audio(
+                            path,
+                            language_code=settings.language_code_for(language_hint),
+                            output_mode=settings.output_mode,
+                        )
+                        plain_text = str(plain.get("transcript") or "")
+                    except Exception:  # noqa: BLE001 - the check must never lose a real answer
+                        logger.info("prisma_keyterm_check_failed", exc_info=True)
+                        plain_text = transcript
+                    if not same_keyterm_heard(transcript, plain_text):
+                        logger.info("prisma_keyterm_only_transcript_dropped")
+                        raise InputProcessingUnavailable("No speech was heard.", code="EMPTY_TRANSCRIPT")
             stage = "response_projection"
             transcript = result.get("transcript")
             if not isinstance(transcript, str) or not transcript.strip():
@@ -260,6 +329,30 @@ class GnaniPrismaTranscriber:
             ) from None
 
 
+_HINDI_FUNCTION_WORDS = frozenset({
+    "mera", "meri", "mere", "mujhe", "muje", "hai", "hain", "kya", "kyaa", "ki", "ka", "ke", "ko", "se",
+    "mein", "abhi", "mahine", "mahina", "is", "yah", "yeh", "karo", "kar", "do", "bhar", "nahi", "nahin",
+    "aur", "kitna", "kitni", "batao", "dikhao", "paise", "bhi", "tha", "hum", "aap", "apna", "apni", "chahiye",
+})
+
+
+def hindi_written_in_kannada(text: str) -> bool:
+    """True when a transcript in Kannada script is really Hindi speech.
+
+    With automatic language detection the speech provider sometimes writes Hindi
+    in Kannada letters ("ಮೇರೆ personal loan ಕಿ ಈಸ್ ಮಹಿನೆ ಕಾ EMI"), which the
+    agent then misreads. Kannada words read aloud in English letters rarely
+    match Hindi function words, so several matches is a reliable signal.
+    """
+    from services.vaani_agent.translit import to_latin
+
+    words = [w for w in re.findall(r"[ಀ-೿]+", text or "")]
+    if len(words) < 3:
+        return False
+    hits = sum(1 for w in words if to_latin(w).casefold() in _HINDI_FUNCTION_WORDS)
+    return hits >= 3 and hits * 3 >= len(words)
+
+
 class GnaniTimbreSynthesizer:
     """Use the existing Timbre wrapper and return an authenticated audio URL."""
 
@@ -340,10 +433,84 @@ class GnaniTimbreSynthesizer:
                     pass
 
 
-class GnaniTimbreV25Synthesizer:
-    """Synchronous Timbre v2.5 WAV synthesis through the official REST wrapper."""
+MIN_VOICED_MS = 250
+_VAD_FRAME_MS = 30
 
-    MODEL = "timbre-v2.5"
+# Words speech recognition writes when it hears no words at all.
+_NON_SPEECH = frozenset({"silent", "silence", "noise", "background noise", "music", "applause", "inaudible",
+                         "no speech", "blank", "laughter", "laughs", "cough", "breathing", "static"})
+# Filler words allowed around a keyterm in a keyterm-only transcript ("UPI payment.").
+_KEYTERM_FILLER = frozenset({"payment", "payments", "transfer", "the", "a", "my", "and", "uh", "um", "hmm"})
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W\d_]+", (text or "").casefold())
+
+
+def is_non_speech_transcript(text: str) -> bool:
+    """'Silent.', '[noise]', '(music)': the recogniser describing sound, not words someone said."""
+    stripped = re.sub(r"[\[\]().!?,*_\-\s]+", " ", (text or "").casefold()).strip()
+    return stripped in _NON_SPEECH
+
+
+def keyterm_only(text: str, keyterms) -> bool:
+    """A short transcript made only of biasing keyterms (plus filler), e.g. 'UPI', 'KYC', 'UPI payment.'."""
+    words = _words(text)
+    if not words or len(words) > 3:
+        return False
+    # Only one-word keyterms (UPI, KYC, EMI, loan...) get invented from noise; phrases such as
+    # "account balance" are real requests and must not cost an extra check.
+    vocab = {term.casefold() for term in (keyterms or ()) if len(_words(term)) == 1}
+    return any(w in vocab for w in words) and all(w in vocab or w in _KEYTERM_FILLER for w in words)
+
+
+def same_keyterm_heard(biased: str, plain: str) -> bool:
+    """The unbiased transcript still contains a keyterm word from the biased one."""
+    squashed = re.sub(r"[\W_]+", "", (plain or "").casefold())   # "U.P.I." -> "upi"
+    return any(w in squashed for w in _words(biased) if w not in _KEYTERM_FILLER and len(w) >= 2)
+
+
+def voiced_ms(path) -> int | None:
+    """How many milliseconds of a 16-bit WAV sound like someone speaking.
+
+    In voice chat the microphone opens by itself, so a recording can hold only
+    room noise. Speech recognition then "hears" one of its banking keyterms
+    ("UPI", "No.") in that noise. A frame counts as voiced when it is clearly
+    louder than the recording's own noise floor, and a voiced stretch must last
+    at least 120 ms (a click or a bump does not). Returns None when the audio
+    cannot be measured, or is exact digital silence (generated audio, not a mic).
+    """
+    try:
+        import numpy as np
+
+        with wave.open(str(path), "rb") as recording:
+            if recording.getsampwidth() != 2:
+                return None
+            channels, rate = recording.getnchannels(), recording.getframerate()
+            pcm = recording.readframes(recording.getnframes())
+    except Exception:  # noqa: BLE001 - unmeasurable audio goes to the provider as before
+        return None
+    samples = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2")[::max(1, channels)].astype(np.float32) / 32768.0
+    frame = max(1, rate * _VAD_FRAME_MS // 1000)
+    count = len(samples) // frame
+    if count == 0 or not np.any(samples):
+        return None
+    rms = np.sqrt(np.mean(samples[: count * frame].reshape(count, frame) ** 2, axis=1))
+    floor = float(np.percentile(rms, 20))
+    voiced = rms > max(0.02, floor * 3.0)
+    longest = run = 0
+    for flag in voiced:
+        run = run + 1 if flag else 0
+        longest = max(longest, run)
+    if longest * _VAD_FRAME_MS < 120:
+        return 0
+    return int(voiced.sum()) * _VAD_FRAME_MS
+
+
+class GnaniTimbreV25Synthesizer:
+    """Synchronous Timbre WAV synthesis through the official REST wrapper."""
+
+    MODEL = gnani_speech.DEFAULT_TIMBRE_MODEL
     AUDIO_FORMAT = "audio/wav"
     DEFAULT_VOICES = {
         "en-IN": "Kaveri",
@@ -364,6 +531,13 @@ class GnaniTimbreV25Synthesizer:
         "kn-IN": "VAANISHIELD_TIMBRE_VOICE_KN_IN",
     }
 
+    # One voice for every language. Riyaa (timbre-v3.0; shown as "Riya" in the Gnani console) speaks English, Hindi
+    # and Kannada, so Vaani sounds like the same person whatever the language.
+    # Set VAANISHIELD_TIMBRE_VOICE to another multilingual voice, or to an empty
+    # value to go back to the per-language voices below.
+    SINGLE_VOICE_ENV = "VAANISHIELD_TIMBRE_VOICE"
+    DEFAULT_SINGLE_VOICE = "Riyaa"
+
     def _voice_for_language(self, language: str) -> str:
         default = self.DEFAULT_VOICES.get(language)
         if default is None:
@@ -371,6 +545,14 @@ class GnaniTimbreV25Synthesizer:
                 "Timbre speech output is unavailable for the selected language.",
                 code="UNSUPPORTED_TTS_LANGUAGE",
             )
+        single = os.getenv(self.SINGLE_VOICE_ENV, self.DEFAULT_SINGLE_VOICE).strip()
+        if single and not single.casefold().startswith("replace_with"):
+            if not re.fullmatch(r"[A-Za-z][A-Za-z _-]{1,40}", single):
+                raise OutputProcessingUnavailable(
+                    "Timbre speech output is not configured with a supported voice.",
+                    code="UNSUPPORTED_TTS_VOICE",
+                )
+            return single
         configured = os.getenv(self.VOICE_ENV[language], "").strip()
         voice = default if not configured or configured.casefold().startswith("replace_with") else configured
         if voice not in self.SUPPORTED_VOICES[language]:
@@ -415,9 +597,7 @@ class GnaniTimbreV25Synthesizer:
         audio_path = Path(gnani_speech.AUDIO_DIR) / filename
         artifact_registered = False
         try:
-            audio_bytes = gnani_speech.synthesize_speech_v25(
-                text, language=target_lang, voice=voice
-            )
+            audio_bytes = gnani_speech.synthesize_speech_v25(text, language=target_lang, voice=voice)
             if (
                 not isinstance(audio_bytes, bytes)
                 or len(audio_bytes) < 12

@@ -1,0 +1,606 @@
+--- before/backend/main.py
++++ after/backend/main.py
+@@ -77,6 +77,8 @@
+ app.include_router(assistant_router)
+ app.include_router(assistant_voice_router)
+ app.include_router(customer_router)
++from backend.loan_eligibility_routes import router as loan_eligibility_router
++app.include_router(loan_eligibility_router)
+ from backend.loan_simulation_routes import router as loan_simulation_router
+ app.include_router(loan_simulation_router)
+ app.include_router(card_workflow_router)
+--- before/frontend/api_client.py
++++ after/frontend/api_client.py
+@@ -336,6 +336,9 @@
+             "GET", "/api/v1/me/transactions/search", params=params or None
+         )
+ 
++    def assess_loan_eligibility(self, payload):
++        return self._json("POST", "/api/v1/me/loan-eligibility", json=payload)
++
+     def simulate_loan(self,loan_ref,payload):
+         return self._json("POST",f"/api/v1/me/loans/{loan_ref}/simulations",json=payload)
+ 
+--- before/frontend/app.py
++++ after/frontend/app.py
+@@ -1490,6 +1490,8 @@
+     
+         if page == "Loans":
+             st.markdown("### Loan Accounts & Liabilities")
++            from frontend.components.loan_eligibility import render_loan_eligibility
++            render_loan_eligibility(st, api)
+             if loans:
+                 active_loans = [l for l in loans if str(l.get("status", "ACTIVE")).upper() == "ACTIVE"]
+                 closed_loans = [l for l in loans if str(l.get("status", "")).upper() == "CLOSED"]
+--- before/services/agent_tools.py
++++ after/services/agent_tools.py
+@@ -203,6 +203,7 @@
+ # --------------------------------------------------
+ 
+ TOOL_DEFINITIONS = [
++    {"name":"assess_loan_eligibility","description":"Read-only preliminary affordability; no approval or lender rules.","parameters":{"monthly_income":"optional explicitly user-provided income","loan_ref":"optional owned focus reference; whole portfolio assessed"}},
+     {"name":"simulate_loan","description":"Read-only hypothetical repayment comparison. Never pays or changes a loan.","parameters":{"loan_ref":"owned opaque loan reference","scenarios":"list of hypothetical strategies"}},
+     {
+         "name": "assess_current_scam_message",
+@@ -1025,6 +1026,11 @@
+                 portfolio["loans"] = filtered
+         return portfolio
+ 
++    elif tool_name == "assess_loan_eligibility":
++        validate_arguments(arguments,["monthly_income","loan_ref"])
++        from services.loan_eligibility_service import assess_eligibility
++        return assess_eligibility(principal,{"monthly_income":arguments.get("monthly_income")},loan_ref=arguments.get("loan_ref"))
++
+     elif tool_name == "simulate_loan":
+         validate_arguments(arguments,["loan_ref","scenarios"],required=["loan_ref"])
+         from services.loan_simulation_service import simulate
+--- before/services/assistant_service.py
++++ after/services/assistant_service.py
+@@ -8120,15 +8120,19 @@
+         transaction_risk_assessment = None
+         pending_action = None
+         support_close_confirmation = None
++        from services.loan_eligibility_assistant import eligibility_turn
++        loan_eligibility = None if has_attachments or _has_scam_intent(input_text) else eligibility_turn(principal,input_text,response_language,execute_tool)
+         from services.loan_simulation_assistant import simulation_turn
+-        loan_simulation = None if has_attachments or _has_scam_intent(input_text) else simulation_turn(principal,input_text)
++        loan_simulation = None if loan_eligibility is not None or has_attachments or _has_scam_intent(input_text) else simulation_turn(principal,input_text)
+         from services.card_assistant import run_card_turn
+-        card_turn = None if loan_simulation is not None or has_attachments or _has_scam_intent(input_text) else run_card_turn(
++        card_turn = None if loan_eligibility is not None or loan_simulation is not None or has_attachments or _has_scam_intent(input_text) else run_card_turn(
+             principal, input_text, response_language, execute_tool,
+             conversation_id=conversation_id, original_turn_id=user_turn["turn_id"],
+             history=conversation_service.get_recent_conversation_turns(principal, conversation_id, limit=4),
+         )
+-        if loan_simulation is not None:
++        if loan_eligibility is not None:
++            assistant_text, tool_results, pending_action = loan_eligibility
++        elif loan_simulation is not None:
+             assistant_text, tool_results, pending_action = loan_simulation
+         elif card_turn is not None:
+             assistant_text, tool_results, pending_action = card_turn
+--- before/services/loan_eligibility_service.py
++++ after/services/loan_eligibility_service.py
+@@ -0,0 +1,184 @@
++"""Preliminary affordability indicators, never lender eligibility or underwriting."""
++import contextlib
++from datetime import date, datetime, timezone
++from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
++
++from pydantic import BaseModel, ConfigDict, Field
++from services.database import get_connection
++from services.principal import CustomerPrincipal
++from services.repayment_intelligence_service import _load_active_schedule_and_rows
++
++
++class EligibilityInput(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++    monthly_income: Decimal | None = Field(default=None, ge=-1000000000,
++                                          le=1000000000, max_digits=14, decimal_places=2)
++
++
++class EligibilityNotFound(LookupError):
++    pass
++
++
++DISCLAIMER = (
++    "Preliminary affordability indicators only; not loan approval or a guarantee. "
++    "No lender/product rules, credit bureau information, employment verification or external liabilities are available. "
++    "Income is explicitly user-provided and unverified; it is never inferred from balances, deposits or transactions. "
++    "Recorded facts are internal synthetic application records, not independent bank verification. "
++    "No credit score, maximum eligible loan amount or recommendation is generated."
++)
++
++
++def _number(value):
++    try:
++        parsed = Decimal(str(value)) if not isinstance(value, bool) else Decimal("NaN")
++        return parsed if parsed.is_finite() and 0 <= parsed <= Decimal("1000000000") else None
++    except (InvalidOperation, ValueError):
++        return None
++
++
++def _money(value):
++    return format(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), ".2f") if value is not None else None
++
++
++def assess_eligibility(principal, payload=None, *, loan_ref=None, as_of_date=None):
++    """Owner/session validation and one query-only snapshot; no reference creation."""
++    if not isinstance(principal, CustomerPrincipal) or principal.expires_at <= datetime.now(timezone.utc):
++        raise PermissionError("Authentication required.")
++    inputs = EligibilityInput.model_validate(payload or {})
++    ref_date = as_of_date or datetime.now(timezone.utc).date()
++    with localcontext() as ctx, contextlib.closing(get_connection()) as conn:
++        ctx.prec = 28
++        ctx.rounding = ROUND_HALF_UP
++        conn.execute("PRAGMA query_only=ON")
++        conn.execute("BEGIN")
++        if conn.execute("SELECT 1 FROM revoked_sessions WHERE session_id=?", (str(principal.session_id),)).fetchone():
++            raise PermissionError("Authentication required.")
++        session = conn.execute("SELECT revoked_at FROM auth_sessions WHERE session_id=?", (str(principal.session_id),)).fetchone()
++        if session and session[0]:
++            raise PermissionError("Authentication required.")
++        owner = conn.execute("SELECT customer_id FROM customers WHERE customer_key=?", (principal.customer_key,)).fetchone()
++        if not owner:
++            raise EligibilityNotFound("Customer not found.")
++        loans = conn.execute("""SELECT l.*, r.loan_ref FROM loans l
++            JOIN accounts a ON a.account_id=l.account_id
++            LEFT JOIN loan_public_refs r ON r.loan_id=l.loan_id
++            WHERE a.customer_id=? ORDER BY l.loan_id""", (owner[0],)).fetchall()
++        if loan_ref is not None and not any(row["loan_ref"] == loan_ref for row in loans):
++            raise EligibilityNotFound("Loan not found.")
++        return _assessment(conn, loans, inputs.monthly_income, ref_date, loan_ref)
++
++
++def _assessment(conn, loans, income, ref_date, focus):
++    missing, factors = [], []
++    total_emi = Decimal(0)
++    total_outstanding = Decimal(0)
++    overdue = Decimal(0)
++    on_time = late = overdue_count = 0
++    complete = True
++    for loan in loans:
++        outstanding = _number(loan["outstanding_amount"])
++        valid = outstanding is not None
++        if outstanding is not None:
++            total_outstanding += outstanding
++        active = loan["status"] == "ACTIVE"
++        if loan["status"] not in {"ACTIVE", "CLOSED"} or (not active and outstanding != 0):
++            valid = False
++        schedule, rows = _load_active_schedule_and_rows(conn, loan["loan_id"])
++        emi = _number(schedule["emi_amount"]) if schedule else None
++        balance = None
++        unpaid = False
++        previous_due = None
++        previous_closing = None
++        rate = _number(loan["interest_rate"])
++        if active and (not schedule or not rows or emi is None or emi <= 0 or outstanding == 0):
++            valid = False
++        if rows:
++            for index, row in enumerate(rows):
++                try:
++                    due = date.fromisoformat(row["due_date"])
++                    opening = _number(row["opening_principal"])
++                    closing = _number(row["closing_principal"])
++                    principal = _number(row["principal_component"])
++                    interest = _number(row["interest_component"])
++                    amount = _number(row["emi_amount"])
++                    if None in (opening, closing, principal, interest, amount, rate):
++                        raise ValueError()
++                    if amount <= 0 or emi is None or (index < len(rows)-1 and amount != emi):
++                        raise ValueError()
++                    if (previous_due and due <= previous_due) or closing != opening-principal or amount != principal+interest:
++                        raise ValueError()
++                    if previous_closing is not None and opening != previous_closing:
++                        raise ValueError()
++                    previous_closing = closing
++                    if interest != (opening*rate/1200).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP):
++                        raise ValueError()
++                    previous_due = due
++                    if row["status"] == "PAID":
++                        if unpaid or not row["payment_transaction_ref"] or _number(row["paid_amount"]) != amount:
++                            raise ValueError()
++                        paid_date = datetime.fromisoformat(row["paid_at"].replace("Z", "+00:00")).date()
++                        if paid_date > ref_date:
++                            raise ValueError()
++                        if paid_date <= due:
++                            on_time += 1
++                        else:
++                            late += 1
++                    elif row["status"] in {"SCHEDULED", "OVERDUE"}:
++                        if row["paid_at"] or _number(row["paid_amount"] or 0) != 0:
++                            raise ValueError()
++                        if not unpaid:
++                            balance = opening
++                            if opening != outstanding:
++                                raise ValueError()
++                        if balance != opening:
++                            raise ValueError()
++                        balance = closing
++                        unpaid = True
++                        if due < ref_date:
++                            overdue += amount
++                            overdue_count += 1
++                    else:
++                        raise ValueError()
++                except (ValueError, TypeError, AttributeError):
++                    valid = False
++            if unpaid and balance != 0:
++                valid = False
++            if active and not unpaid:
++                valid = False
++        if not loan["loan_ref"]:
++            valid = False
++        if not valid:
++            complete = False
++            missing.append("Missing or inconsistent loan/schedule/payment records" + (" for " + loan["loan_ref"] if loan["loan_ref"] else "."))
++        if active and emi is not None:
++            total_emi += emi
++        factors.append({"loan_ref": loan["loan_ref"], "status": loan["status"],
++                        "recorded_outstanding": _money(outstanding), "schedule_monthly_emi": _money(emi) if active else "0.00",
++                        "records_consistent": valid})
++    usable_income = income is not None and income > 0
++    if not usable_income:
++        missing.append("A positive explicitly provided monthly income is required; stored profile income is not independently verified or used.")
++    if loans and on_time + late == 0:
++        missing.append("No complete paid-installment history is available.")
++    ratio = total_emi / income * 100 if usable_income and complete else None
++    return {
++        "assessment_version": "PRELIMINARY_AFFORDABILITY_V1", "as_of_date": ref_date.isoformat(),
++        "scope": "OWNER_PORTFOLIO", "focus_loan_ref": focus,
++        "status": "INSUFFICIENT_DATA" if missing else "INDICATORS_AVAILABLE",
++        "recorded_factors": {"source": "INTERNAL_SYNTHETIC_RECORDS", "loans": factors,
++                             "total_monthly_emi": _money(total_emi) if complete else None,
++                             "total_outstanding": _money(total_outstanding) if complete else None,
++                             "overdue_amount": _money(overdue) if complete else None,
++                             "overdue_installments": overdue_count if complete else None,
++                             "on_time_paid_installments": on_time if complete else None,
++                             "late_paid_installments": late if complete else None},
++        "user_provided_inputs": {"monthly_income": _money(income), "income_source": "EXPLICIT_USER_INPUT" if income is not None else "MISSING",
++                                 "income_verified": False},
++        "affordability_indicators": {"emi_to_stated_income_percent": _money(ratio),
++                                     "income_less_existing_emi": _money(income-total_emi) if ratio is not None else None,
++                                     "interpretation": "Arithmetic only; residual income excludes living expenses, taxes and unrecorded debts. No lender cutoff is applied."},
++        "missing_information": missing,
++        "unavailable_information": ["Verified income/employment", "External liabilities and living expenses", "Credit bureau data", "Lender/product eligibility rules"],
++        "assumptions": ["All existing recorded loans are considered, including when a focus reference is supplied.", "Overdue means unpaid with original due date before as_of_date; no penalties are estimated."],
++        "disclaimer": DISCLAIMER,
++    }
+--- before/services/loan_eligibility_assistant.py
++++ after/services/loan_eligibility_assistant.py
+@@ -0,0 +1,43 @@
++"""Native eligibility handling; no LLM income inference or underwriting arithmetic."""
++import re
++from uuid import uuid4
++from pydantic import ValidationError
++from backend.api_models import ToolExecutionResult
++from services.loan_eligibility_service import EligibilityNotFound
++
++
++def eligibility_turn(principal, text, language, execute):
++    if re.search(r"\b(?:create|raise|file|open)\b.{0,60}\b(?:support|ticket|complaint)\b", text, re.I):
++        return None
++    if not re.search(r"loan|emi|borrow|lending|mortgage|ऋण|लोन|ಸಾಲ", text, re.I):
++        return None
++    if not re.search(r"eligib|afford.*loan|loan.*afford|loan.*qualify|पात्र|योग्य.*ऋण|ಅರ್ಹ|ಸಾಲ.*ಅರ್ಹತೆ", text, re.I):
++        return None
++    intro = {
++        "hi-IN": "यह केवल प्रारंभिक वहनीयता आकलन है, ऋण स्वीकृति नहीं। आय स्पष्ट रूप से बतानी होगी; बैंक शेष से आय नहीं निकाली जाती।",
++        "kn-IN": "ಇದು ಪ್ರಾಥಮಿಕ ಕೈಗೆಟುಕುವಿಕೆ ಮೌಲ್ಯಮಾಪನ ಮಾತ್ರ, ಸಾಲ ಅನುಮೋದನೆ ಅಲ್ಲ. ಆದಾಯವನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ನೀಡಬೇಕು; ಖಾತೆಯ ಶಿಲ್ಕಿನಿಂದ ಆದಾಯ ಊಹಿಸುವುದಿಲ್ಲ.",
++    }.get(language, "This is a preliminary affordability assessment, not loan approval. Income must be explicitly provided; account balances never establish income.")
++    match = re.search(r"(?:monthly income|monthly salary|मासिक आय|मासिक वेतन|ಮಾಸಿಕ ಆದಾಯ)\s*(?:is|of|:|=|है)?\s*(?:INR|Rs\.?|₹)?\s*(-?\d[\d,]*(?:\.\d+)?)", text, re.I)
++    refs = re.findall(r"VSL-[A-F0-9]{24}", text, re.I)
++    if len(set(refs)) > 1:
++        return intro + " Please select one focus loan; the assessment still includes your whole portfolio.", [], None
++    args = {}
++    if match and not re.search(r"assum|invent|pretend|guess|मान लें|ಊಹಿಸಿ", text, re.I):
++        args["monthly_income"] = match.group(1).replace(",", "")
++    if refs:
++        args["loan_ref"] = refs[0].upper()
++    try:
++        result = execute("assess_loan_eligibility", principal, args)
++    except (EligibilityNotFound, PermissionError):
++        return intro + " Assessment records are unavailable for this signed-in customer.", [], None
++    except ValidationError:
++        return intro + " Provide monthly income as a valid amount with at most two decimal places.", [], None
++    factors = result["recorded_factors"]
++    ratio = result["affordability_indicators"]["emi_to_stated_income_percent"]
++    text = (intro + f" Status: {result['status']}. Recorded monthly EMI: INR {factors['total_monthly_emi'] or 'unavailable'}. "
++            + f"Recorded outstanding: INR {factors['total_outstanding'] or 'unavailable'}; overdue: INR {factors['overdue_amount'] or 'unavailable'}. "
++            + f"Recorded paid installments: {factors['on_time_paid_installments']} on time, {factors['late_paid_installments']} late. "
++            + (f"EMI/stated income: {ratio}%. " if ratio is not None else "Income ratio unavailable. ")
++            + " ".join(result["missing_information"]) + " " + result["disclaimer"])
++    return text, [ToolExecutionResult(tool_call_id=uuid4(), tool_name="assess_loan_eligibility",
++                                     status="succeeded", summary="Read-only preliminary affordability indicators", data=result)], None
+--- before/backend/loan_eligibility_routes.py
++++ after/backend/loan_eligibility_routes.py
+@@ -0,0 +1,25 @@
++"""Owner-only read-only preliminary affordability endpoints."""
++from fastapi import APIRouter, Depends, HTTPException
++from backend.auth import get_authenticated_principal
++from services.loan_eligibility_service import EligibilityInput, EligibilityNotFound, assess_eligibility
++
++router = APIRouter(prefix="/api/v1/me", tags=["Preliminary Loan Affordability"])
++
++
++def _assess(principal, payload, loan_ref=None):
++    try:
++        return assess_eligibility(principal, payload, loan_ref=loan_ref)
++    except PermissionError:
++        raise HTTPException(401, "Authentication required.") from None
++    except EligibilityNotFound:
++        raise HTTPException(404, "Assessment records not found.") from None
++
++
++@router.post("/loan-eligibility")
++def portfolio(payload: EligibilityInput, principal=Depends(get_authenticated_principal)):
++    return _assess(principal, payload)
++
++
++@router.post("/loans/{loan_ref}/eligibility")
++def focused(loan_ref: str, payload: EligibilityInput, principal=Depends(get_authenticated_principal)):
++    return _assess(principal, payload, loan_ref)
+--- before/frontend/components/loan_eligibility.py
++++ after/frontend/components/loan_eligibility.py
+@@ -0,0 +1,35 @@
++"""Native preliminary affordability overview, without loan application controls."""
++from decimal import Decimal, InvalidOperation
++from frontend.api_client import APIError
++
++
++def render_loan_eligibility(st, api):
++    with st.expander("Loan Eligibility Intelligence — preliminary affordability"):
++        st.caption("Not loan approval. No lender rules or bureau result are available. Income is optional user-provided information; balances are never used as income.")
++        with st.form("loan-eligibility-form"):
++            income = st.text_input("Explicit monthly income (optional, INR)", value="")
++            run = st.form_submit_button("Assess preliminary affordability")
++        if run:
++            payload = {}
++            try:
++                if income.strip():
++                    value = Decimal(income.strip())
++                    if not value.is_finite() or abs(value) > Decimal("1000000000") or value.as_tuple().exponent < -2:
++                        raise ValueError()
++                    payload["monthly_income"] = str(value)
++                with st.spinner("Reading recorded loan factors..."):
++                    result = api.assess_loan_eligibility(payload)
++                st.info(result["status"] + ": " + result["disclaimer"])
++                factors = result["recorded_factors"]
++                st.write("Recorded financial factors", {k: v for k, v in factors.items() if k != "loans"})
++                st.dataframe(factors["loans"], hide_index=True)
++                st.write("User-provided inputs", result["user_provided_inputs"])
++                st.write("Affordability indicators", result["affordability_indicators"])
++                for item in result["missing_information"]:
++                    st.warning(item)
++                st.write("Unavailable information", result["unavailable_information"])
++                st.write("Assumptions", result["assumptions"])
++            except (InvalidOperation, ValueError):
++                st.error("Enter a finite monthly income with at most two decimal places, within INR 1 billion.")
++            except APIError as exc:
++                st.error(str(exc))
+--- before/backend/test_loan_phase3d.py
++++ after/backend/test_loan_phase3d.py
+@@ -0,0 +1,147 @@
++"""Disposable-database preliminary affordability acceptance tests."""
++import contextlib
++from datetime import date, timedelta
++from decimal import Decimal
++import json
++import unittest
++from unittest.mock import patch
++from uuid import uuid4
++from pydantic import ValidationError
++from backend import auth, test_loan_phase3b as fixtures
++from services import database, loan_schedule_service as schedule, banking_service
++from services.loan_eligibility_service import assess_eligibility, EligibilityNotFound
++from services.loan_eligibility_assistant import eligibility_turn
++from services.agent_tools import execute_tool
++
++class EligibilityTests(unittest.TestCase):
++    setUp = fixtures.TestLoanPhase3B.setUp
++    tearDown = fixtures.TestLoanPhase3B.tearDown
++    def snapshot(self):
++        with contextlib.closing(database.get_connection()) as conn:
++            return list(conn.iterdump())
++    def history(self, late=False):
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE loans SET next_emi_date='2025-01-31' WHERE loan_id=1");conn.commit()
++        data=schedule.generate_loan_repayment_schedule('demo-arjun',self.arjun_loan_ref)
++        with contextlib.closing(database.get_connection()) as conn:
++            for row in data['installments'][:2]:
++                due=date.fromisoformat(row['due_date'])
++                paid=due+timedelta(days=1) if late else due
++                conn.execute("UPDATE loan_repayments SET status='PAID',paid_at=?,paid_amount=emi_amount,payment_transaction_ref='synthetic-recorded-payment' WHERE repayment_ref=?",(paid.isoformat(),row['repayment_ref']))
++            conn.execute("UPDATE loans SET outstanding_amount=? WHERE loan_id=1",(data['installments'][1]['closing_principal'],));conn.commit()
++        return data
++    def assess(self,income='50000.00',when=date(2025,3,31)):
++        return assess_eligibility(self.arjun_principal,{'monthly_income':income},as_of_date=when)
++    def test_healthy_facts_decimal_ratio_and_no_mutation(self):
++        data=self.history();before=self.snapshot();result=self.assess()
++        self.assertEqual(result['status'],'INDICATORS_AVAILABLE')
++        f=result['recorded_factors'];self.assertEqual(f['on_time_paid_installments'],2)
++        self.assertEqual(f['overdue_amount'],'0.00')
++        ratio=(Decimal(data['monthly_emi'])/Decimal('50000')*100).quantize(Decimal('.01'))
++        self.assertEqual(result['affordability_indicators']['emi_to_stated_income_percent'],str(ratio))
++        self.assertEqual(before,self.snapshot());self.assertEqual(result,self.assess())
++        self.assertFalse(result['user_provided_inputs']['income_verified'])
++    def test_overdue_and_late_history_are_facts_not_denial(self):
++        data=self.history(late=True);result=self.assess(when=date(2025,5,1))
++        self.assertEqual(result['recorded_factors']['late_paid_installments'],2)
++        self.assertEqual(result['recorded_factors']['overdue_installments'],2)
++        self.assertEqual(result['status'],'INDICATORS_AVAILABLE')
++        self.assertNotIn('recommendations',result)
++    def test_missing_zero_negative_income_never_uses_profile_or_balance(self):
++        self.history()
++        for income in (None,'0','-50000'):
++            r=self.assess(income);self.assertEqual(r['status'],'INSUFFICIENT_DATA')
++            self.assertIsNone(r['affordability_indicators']['emi_to_stated_income_percent'])
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE customers SET monthly_income=999999 WHERE customer_key='demo-arjun'")
++            conn.execute("UPDATE accounts SET balance=999999 WHERE customer_id=1");conn.commit()
++        self.assertEqual(self.assess(None)['user_provided_inputs']['income_source'],'MISSING')
++    def test_missing_schedule_and_history(self):
++        r=self.assess();self.assertEqual(r['status'],'INSUFFICIENT_DATA')
++        self.assertIsNone(r['recorded_factors']['total_monthly_emi'])
++        self.assertTrue(r['missing_information'])
++
++    def test_decimal_half_up_tie(self):
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE loans SET principal_amount=12012,outstanding_amount=12012,interest_rate=0,remaining_tenure_months=12 WHERE loan_id=1");conn.commit()
++        self.history()
++        result=self.assess('20000')
++        self.assertEqual(result['recorded_factors']['total_monthly_emi'],'1001.00')
++        self.assertEqual(result['affordability_indicators']['emi_to_stated_income_percent'],'5.01')
++    def test_inconsistent_schedule_and_unverified_paid_rows(self):
++        self.history()
++        for sql in ("UPDATE loans SET outstanding_amount=10 WHERE loan_id=1", "UPDATE loan_repayments SET paid_amount=1 WHERE status='PAID'"):
++            with contextlib.closing(database.get_connection()) as conn:conn.execute(sql);conn.commit()
++            r=self.assess();self.assertEqual(r['status'],'INSUFFICIENT_DATA')
++            self.assertIsNone(r['affordability_indicators']['emi_to_stated_income_percent'])
++
++    def test_stale_schedule_emi_cannot_understate_obligations(self):
++        self.history()
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE loan_repayment_schedules SET monthly_emi=1 WHERE loan_id=1");conn.commit()
++        result=self.assess()
++        self.assertEqual(result['status'],'INSUFFICIENT_DATA')
++        self.assertIsNone(result['recorded_factors']['total_monthly_emi'])
++    def test_multiple_loans_include_all_obligations_even_with_focus(self):
++        self.history()
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("INSERT INTO loans(account_id,loan_type,principal_amount,interest_rate,tenure_months,outstanding_amount,status,monthly_emi,remaining_tenure_months,next_emi_date) VALUES(1,'PERSONAL',10000,12,12,10000,'ACTIVE',900,12,'2025-03-31')");conn.commit()
++        second=next(l for l in banking_service.get_loan_details('demo-arjun') if l['loan_ref']!=self.arjun_loan_ref)
++        schedule.generate_loan_repayment_schedule('demo-arjun',second['loan_ref'])
++        r=assess_eligibility(self.arjun_principal,{'monthly_income':'50000'},loan_ref=self.arjun_loan_ref,as_of_date=date(2025,3,31))
++        factors=r['recorded_factors'];self.assertEqual(len(factors['loans']),2)
++        self.assertEqual(Decimal(factors['total_monthly_emi']),sum(Decimal(l['schedule_monthly_emi']) for l in factors['loans']))
++    def test_foreign_invalid_refs_and_authentication(self):
++        for ref in (self.priya_loan_ref,'invalid','VSL-'+'0'*24):
++            with self.assertRaises(EligibilityNotFound):assess_eligibility(self.arjun_principal,loan_ref=ref)
++            self.assertEqual(self.client.post(f'/api/v1/me/loans/{ref}/eligibility',json={}).status_code,404)
++        self.client.app.dependency_overrides.pop(auth.get_authenticated_principal,None)
++        self.assertEqual(self.client.post('/api/v1/me/loan-eligibility',json={}).status_code,401)
++    def test_input_contract_and_no_internal_identifiers(self):
++        self.history();before=self.snapshot()
++        for payload in ({'monthly_income':'NaN'},{'monthly_income':'1.001'},{'monthly_income':1000000001},{'customer_id':1}):
++            self.assertEqual(self.client.post('/api/v1/me/loan-eligibility',json=payload).status_code,422)
++        response=self.client.post('/api/v1/me/loan-eligibility',json={'monthly_income':'50000'})
++        self.assertEqual(response.status_code,200)
++        for secret in ('customer_id','loan_id','account_id','password','account_number'):
++            self.assertNotIn(secret,json.dumps(response.json()))
++        self.assertEqual(before,self.snapshot())
++    def test_missing_public_reference_is_not_created(self):
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute('DELETE FROM loan_public_refs WHERE loan_ref=?',(self.arjun_loan_ref,));conn.commit()
++        before=self.snapshot();self.assertEqual(self.assess()['status'],'INSUFFICIENT_DATA');self.assertEqual(before,self.snapshot())
++    def test_readonly_tool_and_session_revocation(self):
++        self.history();before=self.snapshot()
++        execute_tool('assess_loan_eligibility',self.arjun_principal,{'monthly_income':'50000'})
++        self.assertEqual(before,self.snapshot())
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("INSERT INTO revoked_sessions(session_id,customer_key,revoked_at,expires_at) VALUES(?,?,?,?)",(str(self.arjun_principal.session_id),'demo-arjun','2026-01-01','2030-01-01'));conn.commit()
++        with self.assertRaises(PermissionError):self.assess()
++    def test_orchestrator_readonly_boundary(self):
++        from services.assistant_service import AssistantOrchestrator
++        from backend.api_models import AssistantTurnRequest
++        self.history()
++        def financial_snapshot():
++            with contextlib.closing(database.get_connection()) as conn:
++                return {table:[tuple(r) for r in conn.execute('SELECT * FROM '+table)] for table in ('loans','accounts','loan_repayments','pending_actions','transactions')}
++        before=financial_snapshot()
++        with patch('services.assistant_service.create_llm_provider',return_value=None):agent=AssistantOrchestrator()
++        r=agent.process_turn(self.arjun_principal,AssistantTurnRequest(client_turn_id=uuid4(),input_mode='text',output_mode='text',text='Am I eligible for a loan? My monthly income is 50000; pay EMI'))
++        self.assertIsNone(r.pending_action);self.assertEqual([t.tool_name for t in r.tool_results],['assess_loan_eligibility'])
++        self.assertEqual(before,financial_snapshot())
++
++    def test_english_hindi_kannada_and_explicit_income_only(self):
++        self.history()
++        for text, language, marker in (
++            ("Am I eligible for a loan? My monthly income is 50000", "en-IN", "preliminary"),
++            ("ऋण पात्रता जाँचें, मासिक आय 50000", "hi-IN", "स्वीकृति नहीं"),
++            ("ಸಾಲ ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ, ಮಾಸಿಕ ಆದಾಯ 50000", "kn-IN", "ಅನುಮೋದನೆ ಅಲ್ಲ"),
++        ):
++            response, tools, pending = eligibility_turn(self.arjun_principal,text,language,execute_tool)
++            self.assertIn(marker,response)
++            self.assertIsNone(pending)
++            self.assertEqual(tools[0].data['user_provided_inputs']['monthly_income'],'50000.00')
++        _, tools, _ = eligibility_turn(self.arjun_principal, 'Loan eligibility: assume monthly income 999999', 'en-IN', execute_tool)
++        self.assertEqual(tools[0].data['user_provided_inputs']['income_source'],'MISSING')
++        for text in ('Am I eligible for a new card?', 'Create a support ticket about loan eligibility'):
++            self.assertIsNone(eligibility_turn(self.arjun_principal,text,'en-IN',execute_tool))
+--- before/frontend/test_loan_phase3d_ui.py
++++ after/frontend/test_loan_phase3d_ui.py
+@@ -0,0 +1,36 @@
++import unittest
++from unittest.mock import Mock
++from streamlit.testing.v1 import AppTest
++from frontend.api_client import APIError
++class EligibilityUI(unittest.TestCase):
++    def app(self):
++        at=AppTest.from_string("""import streamlit as st
++from frontend.components.loan_eligibility import render_loan_eligibility
++render_loan_eligibility(st,st.session_state.api)""")
++        api=Mock();at.session_state['api']=api
++        return at,api
++    def test_validation_and_safe_error(self):
++        at,api=self.app();at.run();at.text_input[0].set_value('NaN');at.button[0].click().run()
++        api.assess_loan_eligibility.assert_not_called();self.assertTrue(at.error)
++        at.text_input[0].set_value('50000');api.assess_loan_eligibility.side_effect=APIError(401,'Authentication required.')
++        at.button[0].click().run();self.assertFalse(at.exception);self.assertIn('Authentication required',at.error[0].value)
++    def test_missing_income_renders_missing_factors(self):
++        at,api=self.app();api.assess_loan_eligibility.return_value={
++          'status':'INSUFFICIENT_DATA','disclaimer':'Not loan approval.',
++          'recorded_factors':{'loans':[],'total_monthly_emi':None},'user_provided_inputs':{'monthly_income':None},
++          'affordability_indicators':{},'missing_information':['Positive income required.'],
++          'unavailable_information':['Lender rules'],'assumptions':['Recorded loans only']}
++        at.run();at.button[0].click().run();self.assertFalse(at.exception)
++        api.assess_loan_eligibility.assert_called_once_with({});self.assertTrue(at.warning)
++
++    def test_stated_income_and_indicators_render_without_application_controls(self):
++        at,api=self.app();api.assess_loan_eligibility.return_value={
++          'status':'INDICATORS_AVAILABLE','disclaimer':'Not loan approval.',
++          'recorded_factors':{'loans':[{'loan_ref':'VSL-'+'A'*24,'records_consistent':True}],'total_monthly_emi':'1000.00'},
++          'user_provided_inputs':{'monthly_income':'50000.00','income_verified':False},
++          'affordability_indicators':{'emi_to_stated_income_percent':'2.00'},'missing_information':[],
++          'unavailable_information':['Lender rules'],'assumptions':['Recorded loans only']}
++        at.run();at.text_input[0].set_value('50000.00');at.button[0].click().run()
++        self.assertFalse(at.exception);self.assertTrue(at.dataframe)
++        api.assess_loan_eligibility.assert_called_once_with({'monthly_income':'50000.00'})
++        self.assertEqual([c[0] for c in api.method_calls],['assess_loan_eligibility'])
+--- before/scratch/run_loan3d_checks.py
++++ after/scratch/run_loan3d_checks.py
+@@ -0,0 +1,34 @@
++"""Run all regression modules, excluding standalone live-provider diagnostics."""
++import contextlib
++from pathlib import Path
++import shutil
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++root = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(root))
++suite_name = sys.argv[1]
++excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
++modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
++log = root / "reports" / f"loan3d_{suite_name}_tests.txt"
++with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
++    from services import database, seed_data, account_application_service
++    # Older regression cases use the module default DB. Give those a disposable
++    # copy too, while allowing per-case fixtures to create their own databases.
++    isolated_db = Path(td) / "regression.sqlite3"
++    shutil.copy2(database.DB_PATH, isolated_db)
++    patches = contextlib.ExitStack()
++    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
++    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
++    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
++    database.initialize_database()
++    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
++    try:
++        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
++        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
++    finally:
++        patches.close()
++print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
++sys.exit(not result.wasSuccessful())

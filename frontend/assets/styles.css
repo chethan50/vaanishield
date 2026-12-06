@@ -8061,3 +8061,125 @@ html body div[class*="st-key-floating-assistant-"] div.stChatMessage:not(#v5a):n
   border: 1px solid transparent !important; border-left: 3px solid transparent !important;
   box-shadow: 0 12px 28px -18px rgba(0, 0, 0, .8) !important;
 }
+
+/* Live status bubble while Vaani works ("Checking your transactions… 3s") */
+.vaani-live-status {
+  display: inline-flex; align-items: center; gap: .55rem;
+  margin: .35rem 0 .5rem; padding: .5rem .85rem;
+  border-radius: 14px; border: 1px solid rgba(167, 139, 250, .35);
+  background: rgba(124, 92, 255, .12); color: #E9E6FF;
+  font-size: .84rem; line-height: 1.2; max-width: 100%;
+}
+.vaani-live-dot {
+  width: .55rem; height: .55rem; border-radius: 50%; flex: 0 0 auto;
+  background: linear-gradient(135deg, #818CF8, #C084FC);
+  box-shadow: 0 0 0 0 rgba(192, 132, 252, .6);
+  animation: vaani-live-pulse 1.2s ease-out infinite;
+}
+.vaani-live-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vaani-live-time { color: rgba(233, 230, 255, .6); font-variant-numeric: tabular-nums; }
+@keyframes vaani-live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(192, 132, 252, .6); }
+  70% { box-shadow: 0 0 0 .45rem rgba(192, 132, 252, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(192, 132, 252, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .vaani-live-dot { animation: none; } }
+
+/* Voice chat switch in the voice strip: green when the hands-free loop is on */
+.vaani-compact-voice button.vaani-voice-chat {
+  background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.24);
+  font-size: 11px; padding: 2px 9px; margin-left: 4px;
+}
+.vaani-compact-voice button.vaani-voice-chat[data-on="true"] {
+  background: rgba(16, 185, 129, .22); border-color: rgba(52, 211, 153, .7); color: #D1FAE5;
+}
+
+/* Customer bubbles must fit inside the Vaani panel: Streamlit gives chat
+   messages width:100%, so a left offset pushed long questions past the edge. */
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage[data-testid="stChatMessage"]:not(#v6a):not(#v6b):not(#v6c):has([data-testid="stChatMessageAvatarUser"]),
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage[data-testid="stChatMessage"]:not(#v6a):not(#v6b):not(#v6c):has([data-testid="chatAvatarIcon-user"]) {
+  width: auto !important;
+  max-width: 88% !important;
+  margin-left: auto !important;
+  margin-right: 0 !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+}
+html body div[class*="st-key-floating-assistant-"] div.stChatMessage[data-testid="stChatMessage"]:not(#v6a):not(#v6b):not(#v6c):has([data-testid="stChatMessageAvatarUser"]) :is(p, span, div) {
+  overflow-wrap: anywhere !important;
+  min-width: 0 !important;
+}
+
+/* ---------------------------------------------------------------------------
+   Vaani popovers (Recent conversations 🕘 and Actions ＋) match the dark panel.
+   Streamlit renders popovers in a portal outside the panel, so they are found
+   by their .popover-action-title marker instead of by panel ancestry.
+   --------------------------------------------------------------------------- */
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) {
+  --v-bg: #0B0F1F; --v-ink: #ECEEF8; --v-muted: #9AA3C2; --v-line: rgba(255, 255, 255, .09);
+  background:
+    radial-gradient(120% 70% at 100% 0%, rgba(139, 92, 246, .22) 0%, rgba(139, 92, 246, 0) 60%) padding-box,
+    linear-gradient(#11162B, #0B0F1F) padding-box,
+    linear-gradient(135deg, rgba(129, 140, 248, .55), rgba(192, 132, 252, .45), rgba(34, 211, 238, .35)) border-box !important;
+  border: 1px solid transparent !important;
+  border-radius: 16px !important;
+  color: var(--v-ink) !important;
+  box-shadow: 0 30px 60px -24px rgba(76, 29, 149, .75), 0 0 0 1px rgba(255, 255, 255, .03) !important;
+  scrollbar-color: rgba(255, 255, 255, .18) transparent;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) .popover-action-title {
+  color: #A5B4FC !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) :is(p, span, small, label, li) {
+  color: var(--v-ink);
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) hr { border-color: var(--v-line) !important; }
+/* every row button: glass, light text */
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) button {
+  background: rgba(255, 255, 255, .055) !important;
+  border: 1px solid rgba(255, 255, 255, .10) !important;
+  box-shadow: none !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) button :is(p, span, div) {
+  color: #E5E7F2 !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) button:hover {
+  background: rgba(139, 92, 246, .16) !important; border-color: rgba(167, 139, 250, .55) !important;
+}
+/* the open conversation */
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) button[kind="primary"] {
+  background: linear-gradient(135deg, rgba(99, 102, 241, .9), rgba(139, 92, 246, .9)) !important;
+  border-color: transparent !important; box-shadow: 0 10px 22px -14px rgba(139, 92, 246, .9) !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) button[kind="primary"] :is(p, span, div) { color: #FFFFFF !important; }
+/* attachments: expanders and the drop zone */
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) [data-testid="stExpander"],
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) [data-testid="stExpander"] details,
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) [data-testid="stExpander"] summary {
+  background: rgba(255, 255, 255, .04) !important; border-color: rgba(255, 255, 255, .10) !important; color: var(--v-ink) !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) [data-testid="stExpander"] summary :is(p, span, svg) { color: #E5E7F2 !important; fill: #E5E7F2 !important; }
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) [data-testid="stFileUploaderDropzone"] {
+  background: rgba(99, 102, 241, .08) !important; border: 1.5px dashed rgba(165, 180, 252, .45) !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) [data-testid="stFileUploaderDropzone"] :is(span, small, p, svg) {
+  color: #C7CBE0 !important; fill: #C7CBE0 !important;
+}
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) [data-testid="stFileUploaderFile"] :is(div, span, small, svg) { color: #C7CBE0 !important; }
+html body div[data-testid="stPopoverBody"]:has(.popover-action-title):not(#v7a):not(#v7b) :is(input, textarea, [data-baseweb="select"] > div) {
+  background: rgba(255, 255, 255, .06) !important; color: #F1F2F8 !important; border-color: rgba(255, 255, 255, .14) !important;
+}
+
+/* Notification center: long ticket IDs and phone numbers wrap inside the card;
+   action buttons sit under their card and stay compact. */
+html body .notif-item:not(#vs3) { margin-bottom: .25rem !important; min-width: 0; }
+html body .notif-item .notif-title,
+html body .notif-item .notif-msg,
+html body .notif-group-signin { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+html body .notif-item .notif-title-row { align-items: flex-start; }
+html body [class*="st-key-notif_actions_"] { margin: 0 0 .6rem 1.45rem; gap: .4rem; }
+html body [class*="st-key-notif_actions_"] button,
+html body .st-key-btn_notif_mark_all button,
+html body .st-key-btn_read_signins button { min-height: 1.9rem !important; height: 1.9rem !important; padding: .15rem .7rem !important; font-size: .78rem !important; white-space: nowrap; }
+html body [class*="st-key-notif_actions_"] button p { font-size: .78rem !important; }
+html body .st-key-notif_header { margin-bottom: .35rem; }

@@ -1,0 +1,22 @@
+VaaniShield database initialized successfully!
+Verified disposable root; workspace DB is not opened by SQLite.
+Modules: ['backend.test_provider_egress']
+.F...
+======================================================================
+FAIL: test_camelcase_nested_secrets_and_opaque_refs (backend.test_provider_egress.ProviderEgressTests.test_camelcase_nested_secrets_and_opaque_refs)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_provider_egress.py", line 53, in test_camelcase_nested_secrets_and_opaque_refs
+    self.assertEqual(project(value), {"nested": {"loan_ref": ref, "amount": 123.45}})
+AssertionError: {'customerId': 12, 'nested': {'apiKey': 'se[90 chars].45}} != {'nested': {'loan_ref': 'VSL-AAAAAAAAAAAAAA[26 chars].45}}
++ {'nested': {'amount': 123.45, 'loan_ref': 'VSL-AAAAAAAAAAAAAAAAAAAAAAAA'}}
+- {'customerId': 12,
+-  'nested': {'accessToken': 'private',
+-             'amount': 123.45,
+-             'apiKey': 'secret',
+-             'loan_ref': 'VSL-AAAAAAAAAAAAAAAAAAAAAAAA'}}
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.048s
+
+FAILED (failures=1)

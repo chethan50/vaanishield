@@ -1,0 +1,25 @@
+{
+  "suites": [
+    "frontend.test_session_state",
+    "frontend.test_assistant_submission",
+    "frontend.test_api_client",
+    "frontend.test_language_sync",
+    "frontend.test_phase3_voice_bridge",
+    "frontend.test_phase5_copilot_ux",
+    "frontend.test_responsive_copilot_layout",
+    "frontend.components.test_floating_assistant",
+    "frontend.test_continuous_voice_and_axis_ui",
+    "frontend.test_demo_processing_readability"
+  ],
+  "run": 103,
+  "failures": [],
+  "errors": [],
+  "skipped": [
+    "Optional Edge render check; set VAANISHIELD_RUN_BROWSER_TESTS=1 where browser processes are permitted"
+  ],
+  "browser_render_attempt": {
+    "verified": false,
+    "attempted": true,
+    "result": "Headless Edge startup failed with access/GPU errors; a second configuration timed out after 40 seconds. The browser test is optional and was skipped in the regression run."
+  }
+}

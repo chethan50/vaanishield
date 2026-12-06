@@ -1,0 +1,479 @@
+--- before/backend\main.py
++++ after/backend\main.py
+@@ -77,6 +77,8 @@
+ app.include_router(assistant_router)
+ app.include_router(assistant_voice_router)
+ app.include_router(customer_router)
++from backend.loan_simulation_routes import router as loan_simulation_router
++app.include_router(loan_simulation_router)
+ app.include_router(card_workflow_router)
+ app.include_router(scam_router)
+ app.include_router(customer_support_router)
+--- before/frontend\api_client.py
++++ after/frontend\api_client.py
+@@ -336,6 +336,9 @@
+             "GET", "/api/v1/me/transactions/search", params=params or None
+         )
+ 
++    def simulate_loan(self,loan_ref,payload):
++        return self._json("POST",f"/api/v1/me/loans/{loan_ref}/simulations",json=payload)
++
+     def get_my_cards(self):
+         return self._json("GET", "/api/v1/me/cards")
+ 
+--- before/frontend\app.py
++++ after/frontend\app.py
+@@ -1712,6 +1712,8 @@
+ 
+                         loan_ref = loan.get("loan_ref")
+                         if loan_ref:
++                            from frontend.components.loan_simulator import render_loan_simulator
++                            render_loan_simulator(st, api, loan_ref)
+                             with st.expander(f"View Repayment Schedule ({loan_type} · {loan_ref[-6:]})", expanded=False):
+                                 try:
+                                     sched_state = api_call(api.get_loan_repayment_schedule, loan_ref)
+--- before/services\agent_tools.py
++++ after/services\agent_tools.py
+@@ -203,6 +203,7 @@
+ # --------------------------------------------------
+ 
+ TOOL_DEFINITIONS = [
++    {"name":"simulate_loan","description":"Read-only hypothetical repayment comparison. Never pays or changes a loan.","parameters":{"loan_ref":"owned opaque loan reference","scenarios":"list of hypothetical strategies"}},
+     {
+         "name": "assess_current_scam_message",
+         "description": "Run the deterministic scam assessment on the current authenticated user's message or transcript. Takes no arguments.",
+@@ -1024,6 +1025,11 @@
+                 portfolio["loans"] = filtered
+         return portfolio
+ 
++    elif tool_name == "simulate_loan":
++        validate_arguments(arguments,["loan_ref","scenarios"],required=["loan_ref"])
++        from services.loan_simulation_service import simulate
++        return simulate(customer_id,arguments["loan_ref"],{"scenarios":arguments.get("scenarios",[])})
++
+     elif tool_name == "get_repayment_intelligence":
+         validate_arguments(arguments, ["loan_ref", "monthly_income"])
+         from services.repayment_intelligence_service import (
+--- before/services\assistant_service.py
++++ after/services\assistant_service.py
+@@ -8120,13 +8120,17 @@
+         transaction_risk_assessment = None
+         pending_action = None
+         support_close_confirmation = None
++        from services.loan_simulation_assistant import simulation_turn
++        loan_simulation = None if has_attachments or _has_scam_intent(input_text) else simulation_turn(principal,input_text)
+         from services.card_assistant import run_card_turn
+-        card_turn = None if has_attachments or _has_scam_intent(input_text) else run_card_turn(
++        card_turn = None if loan_simulation is not None or has_attachments or _has_scam_intent(input_text) else run_card_turn(
+             principal, input_text, response_language, execute_tool,
+             conversation_id=conversation_id, original_turn_id=user_turn["turn_id"],
+             history=conversation_service.get_recent_conversation_turns(principal, conversation_id, limit=4),
+         )
+-        if card_turn is not None:
++        if loan_simulation is not None:
++            assistant_text, tool_results, pending_action = loan_simulation
++        elif card_turn is not None:
+             assistant_text, tool_results, pending_action = card_turn
+         elif self.llm_provider is not None or self._llm_provider_error is not None:
+             try:
+--- before/services/loan_simulation_service.py
++++ after/services/loan_simulation_service.py
+@@ -0,0 +1,119 @@
++"""Read-only monthly reducing-balance what-if calculations. No payment imports."""
++from datetime import date
++from decimal import Decimal, ROUND_HALF_UP, localcontext
++import contextlib
++from pydantic import BaseModel, ConfigDict, Field
++from services.loan_schedule_service import _to_decimal, _parse_iso_date, _resolve_customer_id
++from services.banking_service import _resolve_customer_loan
++from services.database import get_connection
++from services.repayment_intelligence_service import _load_active_schedule_and_rows
++
++Q=Decimal("0.01")
++def money(v): return v.quantize(Q,rounding=ROUND_HALF_UP)
++def fmt(v): return format(money(v),".2f")
++class SimulationError(ValueError): pass
++class SimulationNotFound(LookupError): pass
++class Prepayment(BaseModel):
++    model_config=ConfigDict(extra="forbid")
++    amount: Decimal=Field(gt=0,le=Decimal("1000000000"),max_digits=14,decimal_places=2)
++    date: date
++class Strategy(BaseModel):
++    model_config=ConfigDict(extra="forbid")
++    name: str=Field(default="Accelerated",min_length=1,max_length=60)
++    extra_monthly: Decimal=Field(default=Decimal(0),ge=0,le=Decimal("1000000000"),max_digits=14,decimal_places=2)
++    increased_emi: Decimal | None=Field(default=None,gt=0,le=Decimal("1000000000"),max_digits=14,decimal_places=2)
++    increase_percent: Decimal | None=Field(default=None,gt=0,le=1000,max_digits=7,decimal_places=2)
++    prepayments: list[Prepayment]=Field(default_factory=list,max_length=24)
++class SimulationRequest(BaseModel):
++    model_config=ConfigDict(extra="forbid")
++    scenarios: list[Strategy]=Field(default_factory=list,max_length=5)
++
++ASSUMPTIONS=("Hypothetical only; not bank-approved. No account debit, payment proposal or schedule change. "
++    "Monthly reducing balance, ROUND_HALF_UP to paise. Scheduled EMI pays interest first. "
++    "Extra monthly contribution and explicit principal prepayments follow that EMI. "
++    "A dated prepayment applies on the first scheduled due date on or after its date, after that EMI; "
++    "no daily accrual, fees, penalties or rate changes are modeled. Final installment is adjusted. "
++    "Dates follow the existing schedule. Overdue installments are modeled on their original dates, not as a payment quote.")
++
++def simulate(customer_ref,loan_ref,request):
++    with localcontext() as ctx:
++        ctx.prec=28
++        ctx.rounding=ROUND_HALF_UP
++        return _simulate(customer_ref,loan_ref,request)
++
++
++def _simulate(customer_ref,loan_ref,request):
++    request=SimulationRequest.model_validate(request)
++    customer_id=_resolve_customer_id(customer_ref)
++    with contextlib.closing(get_connection()) as conn:
++        conn.execute("PRAGMA query_only=ON")
++        conn.execute("BEGIN")
++        loan=_resolve_customer_loan(conn,customer_id,loan_ref)
++        if not loan: raise SimulationNotFound("Loan not found.")
++        principal=_to_decimal(loan["outstanding_amount"],"outstanding principal")
++        rate=_to_decimal(loan["interest_rate"],"interest rate")
++        if principal<0 or principal>Decimal("1000000000") or rate<0 or rate>100: raise SimulationError("Invalid loan principal or rate.")
++        principal=money(principal)
++        if principal==0:
++            if any(s.extra_monthly or s.increased_emi or s.increase_percent or s.prepayments for s in request.scenarios):
++                raise SimulationError("No outstanding principal to accelerate.")
++            return {"loan_ref":loan_ref,"assumptions":ASSUMPTIONS,"scenarios":[{"name":s.name,"monthly_contribution":"0.00","total_interest":"0.00","total_repayment":"0.00","closure_date":None,"duration_months":0,"interest_savings":"0.00","months_saved":0,"installments":[]} for s in [Strategy(name="Baseline")]+request.scenarios]}
++        if loan["status"]!="ACTIVE": raise SimulationError("Outstanding loan must be ACTIVE.")
++        schedule,rows=_load_active_schedule_and_rows(conn,loan["loan_id"])
++        if not schedule or not rows or len(rows)>600: raise SimulationError("A complete active schedule of at most 600 months is required.")
++        remaining=[]; seen_unpaid=False
++        for row in rows:
++            if row["status"]=="PAID":
++                if seen_unpaid or not row["paid_at"] or money(_to_decimal(row["paid_amount"],"paid amount"))!=money(_to_decimal(row["emi_amount"],"EMI")):
++                    raise SimulationError("Inconsistent payment history.")
++            else:
++                seen_unpaid=True
++                if row["status"] not in {"SCHEDULED","OVERDUE"}: raise SimulationError("Unsupported installment status.")
++                if row["paid_at"] or row["paid_amount"] not in (None,0,0.0,"0.00"): raise SimulationError("Partial or inconsistent repayment is unsupported.")
++                remaining.append(row)
++        if not remaining: raise SimulationError("Outstanding principal conflicts with completed schedule.")
++        balance=principal; previous=None
++        for row in remaining:
++            due=_parse_iso_date(row["due_date"])
++            opening=money(_to_decimal(row["opening_principal"],"opening"))
++            interest=money(opening*rate/1200)
++            component=money(_to_decimal(row["principal_component"],"principal component"))
++            closing=money(_to_decimal(row["closing_principal"],"closing"))
++            emi=money(_to_decimal(row["emi_amount"],"EMI"))
++            if opening!=balance or component<0 or component>opening or closing!=opening-component or money(_to_decimal(row["interest_component"],"interest"))!=interest or emi!=component+interest or (previous and due<=previous):
++                raise SimulationError("Loan balance, rate or schedule is inconsistent; simulation unavailable.")
++            previous=due;balance=closing
++        if balance!=0: raise SimulationError("Schedule does not close the outstanding principal.")
++        emi=money(_to_decimal(schedule["emi_amount"],"monthly EMI"))
++        if emi<=0: raise SimulationError("Invalid scheduled EMI.")
++        results=[]
++        for strategy in [Strategy(name="Baseline")]+request.scenarios:
++            if strategy.increased_emi is not None and strategy.increase_percent is not None: raise SimulationError("Choose an EMI amount or percentage, not both.")
++            regular=strategy.increased_emi if strategy.increased_emi is not None else money(emi*(Decimal(1)+(strategy.increase_percent or Decimal(0))/Decimal(100)))
++            if regular<emi: raise SimulationError("Increased EMI cannot be lower than the scheduled EMI.")
++            if regular+strategy.extra_monthly>principal+money(principal*rate/1200): raise SimulationError("Monthly contribution exceeds the initial payoff amount.")
++            if sum((p.amount for p in strategy.prepayments),Decimal(0))>principal: raise SimulationError("Prepayments exceed outstanding principal.")
++            first=_parse_iso_date(remaining[0]["due_date"]);last=_parse_iso_date(remaining[-1]["due_date"])
++            if any(p.date<first or p.date>last for p in strategy.prepayments): raise SimulationError("Prepayment dates must fall within the remaining schedule.")
++            pending=list(strategy.prepayments);balance=principal;interest_total=Decimal(0);total=Decimal(0);items=[]
++            for idx,row in enumerate(remaining):
++                due=_parse_iso_date(row["due_date"]);opening=balance;interest=money(balance*rate/1200)
++                scheduled=money(_to_decimal(row["emi_amount"],"EMI"))
++                payment=min(balance+interest,scheduled+(regular-emi))
++                if idx==len(remaining)-1: payment=balance+interest
++                if payment<=interest: raise SimulationError("EMI does not amortize the loan.")
++                principal_paid=payment-interest;balance-=principal_paid
++                extra=min(balance,strategy.extra_monthly);balance-=extra
++                selected=[p for p in pending if p.date<=due]
++                prepay=min(balance,sum((p.amount for p in selected),Decimal(0)));balance-=prepay
++                pending=[p for p in pending if p.date>due]
++                interest_total+=interest;total+=payment+extra+prepay
++                items.append({"due_date":due.isoformat(),"opening_principal":fmt(opening),"emi_payment":fmt(payment),"interest":fmt(interest),"emi_principal":fmt(principal_paid),"extra_principal":fmt(extra),"prepayment_principal":fmt(prepay),"total_payment":fmt(payment+extra+prepay),"closing_principal":fmt(balance)})
++                if balance==0: break
++            applied=sum((Decimal(r["prepayment_principal"]) for r in items),Decimal(0))
++            unused=sum((p.amount for p in strategy.prepayments),Decimal(0))-applied
++            result={"name":strategy.name,"monthly_contribution":fmt(regular+strategy.extra_monthly),"unused_requested_prepayment":fmt(unused),"total_interest":fmt(interest_total),"total_repayment":fmt(total),"duration_months":len(items),"closure_date":items[-1]["due_date"],"installments":items}
++            base=results[0] if results else result
++            result.update(interest_savings=fmt(Decimal(base["total_interest"])-interest_total),months_saved=base["duration_months"]-len(items))
++            results.append(result)
++        return {"loan_ref":loan_ref,"assumptions":ASSUMPTIONS,"scenarios":results}
+--- before/services/loan_simulation_assistant.py
++++ after/services/loan_simulation_assistant.py
+@@ -0,0 +1,36 @@
++"""Deterministic what-if boundary: never routes a simulation to payment tools."""
++import re
++from uuid import uuid4
++from backend.api_models import ToolExecutionResult
++from services.agent_tools import execute_tool
++from services.loan_simulation_service import SimulationError,SimulationNotFound
++from services.loan_schedule_service import LoanScheduleValidationError
++from pydantic import ValidationError
++
++def simulation_turn(principal,text):
++    if not re.search(r"what.?if|simulat|compare.*(?:accelerat|repayment plan|repayment strateg|loan strateg)|increase.*emi|extra.*(?:emi|payment|contribution)",text,re.I): return None
++    if not re.search(r"loan|emi|repayment|extra.*payment|VSL-",text,re.I): return None
++    loans=execute_tool("get_loan_details",principal,{})
++    refs=re.findall(r"VSL-[A-F0-9]{24}",text,re.I)
++    candidates=[l for l in loans if (not refs or l.get("loan_ref")==refs[0].upper())]
++    kinds=[l for l in candidates if str(l.get("loan_type","")).lower() in text.lower()]
++    if kinds: candidates=kinds
++    if len(candidates)!=1:
++        return "Choose one of your loans for a hypothetical simulation: "+"; ".join(str(l.get("loan_type"))+" "+str(l.get("loan_ref")) for l in candidates),[],None
++    extra=re.search(r"extra(?: monthly)?(?: contribution| payment| emi)?\s*(?:of|by)?\s*(?:INR|Rs\.?|\u20b9)?\s*(\d+(?:\.\d+)?)",text,re.I)
++    percentage=re.search(r"(?:increase|raise).{0,30}?(\d+(?:\.\d+)?)\s*%",text,re.I)
++    amount=re.search(r"(?:increase|raise).{0,20}?emi\s*to\s*(?:INR|Rs\.?|\u20b9)?\s*(\d+(?:\.\d+)?)",text,re.I)
++    strategy={"name":"Hypothetical accelerated plan"}
++    if extra: strategy["extra_monthly"]=extra.group(1)
++    if percentage: strategy["increase_percent"]=percentage.group(1)
++    if amount: strategy["increased_emi"]=amount.group(1)
++    if len(strategy)==1 or re.search(r"prepay|one.time|partial|extra\s+(?:monthly\s+)?-\s*\d|emi\s+to\s*-\s*\d",text,re.I):
++        return "This is hypothetical only. Specify an extra monthly contribution (for example, extra monthly 1000), or increase EMI to an amount/by a percentage. For dated principal prepayments use the Loan Simulator form. No payment or repayment change will be created.",[],None
++    try:
++        result=execute_tool("simulate_loan",principal,{"loan_ref":candidates[0]["loan_ref"],"scenarios":[strategy]})
++    except (SimulationError,SimulationNotFound,LoanScheduleValidationError,ValidationError):
++        return "Simulation unavailable: check the loan schedule and simulation inputs in the Loan Simulator. No payment or change was made.",[],None
++    base,sim=result["scenarios"]
++    summary=f"Hypothetical only: baseline interest INR {base['total_interest']}; simulated interest INR {sim['total_interest']}; savings INR {sim['interest_savings']}; closure {sim['closure_date']}; {sim['months_saved']} months saved. No payment or schedule change. " + result["assumptions"]
++    tool=ToolExecutionResult(tool_call_id=uuid4(),tool_name="simulate_loan",status="succeeded",summary="Read-only simulation",data=result)
++    return summary,[tool],None
+--- before/backend/loan_simulation_routes.py
++++ after/backend/loan_simulation_routes.py
+@@ -0,0 +1,12 @@
++"""Authenticated, read-only loan simulations."""
++from fastapi import APIRouter,Depends,HTTPException
++from backend.auth import get_authenticated_principal
++from backend.customer_routes import _customer_id
++from services.loan_simulation_service import SimulationRequest,simulate,SimulationError,SimulationNotFound
++from services.loan_schedule_service import LoanScheduleValidationError
++router=APIRouter(prefix="/api/v1/me/loans",tags=["Loan Simulator"])
++@router.post("/{loan_ref}/simulations")
++def simulation(loan_ref:str,payload:SimulationRequest,principal=Depends(get_authenticated_principal)):
++    try: return simulate(_customer_id(principal),loan_ref,payload)
++    except SimulationNotFound: raise HTTPException(404,"Loan not found.") from None
++    except (SimulationError,LoanScheduleValidationError) as exc: raise HTTPException(409,str(exc)) from None
+--- before/frontend/components/loan_simulator.py
++++ after/frontend/components/loan_simulator.py
+@@ -0,0 +1,34 @@
++"""Native hypothetical loan comparison; no payment controls."""
++from frontend.api_client import APIError
++
++def render_loan_simulator(st,api,loan_ref):
++    with st.expander("Loan Simulator - hypothetical only"):
++        st.caption("No payment, bank approval or schedule change. Dated prepayments apply after EMI on the next scheduled due date; no daily interest or fees are modeled.")
++        with st.form("loan-simulator-"+loan_ref):
++            extra=st.text_input("Extra monthly contribution",value="0")
++            increased=st.text_input("Increased EMI amount (optional)",value="")
++            percent=st.text_input("EMI increase percentage (optional)",value="")
++            prepay=st.text_input("One-time principal prepayment",value="0")
++            when=st.date_input("Requested prepayment date")
++            run=st.form_submit_button("Compare hypothetical plans")
++        if run:
++            from services.loan_simulation_service import SimulationRequest
++            from pydantic import ValidationError
++            from decimal import Decimal,InvalidOperation
++            try:
++                strategy={"name":"Your hypothetical plan","extra_monthly":extra}
++                if increased.strip():strategy["increased_emi"]=increased
++                if percent.strip():strategy["increase_percent"]=percent
++                amount=Decimal(prepay)
++                if not amount.is_finite() or amount<0:raise ValueError()
++                if amount:strategy["prepayments"]=[{"amount":prepay,"date":when.isoformat()}]
++                request=SimulationRequest(scenarios=[strategy])
++                with st.spinner("Calculating hypothetical repayment..."):
++                    result=api.simulate_loan(loan_ref,request.model_dump(mode="json"))
++                st.info(result["assumptions"])
++                st.dataframe([{k:v for k,v in row.items() if k!="installments"} for row in result["scenarios"]],hide_index=True)
++                for row in result["scenarios"]:
++                    st.markdown("**"+row["name"]+" - monthly breakdown**")
++                    st.dataframe(row["installments"],hide_index=True)
++            except (ValidationError,InvalidOperation,ValueError):st.error("Enter valid nonnegative amounts and choose an EMI amount or percentage.")
++            except APIError as exc:st.error(str(exc))
+--- before/backend/test_loan_phase3c.py
++++ after/backend/test_loan_phase3c.py
+@@ -0,0 +1,122 @@
++"""Isolated simulation correctness/security tests."""
++import contextlib,json,unittest
++from datetime import date
++from decimal import Decimal
++from pydantic import ValidationError
++from backend import test_loan_phase3b as fixtures
++from backend import auth
++from services import database,loan_schedule_service as schedules
++from services.loan_simulation_service import simulate,SimulationError,SimulationRequest
++from services.loan_simulation_assistant import simulation_turn
++from services.agent_tools import execute_tool
++
++class SimulationTests(unittest.TestCase):
++    setUp=fixtures.TestLoanPhase3B.setUp
++    tearDown=fixtures.TestLoanPhase3B.tearDown
++    def prepare(self):
++        return schedules.generate_loan_repayment_schedule("demo-arjun",self.arjun_loan_ref)
++    def run_sim(self,scenarios=[]):return simulate("demo-arjun",self.arjun_loan_ref,{"scenarios":scenarios})
++    def snapshot(self):
++        with contextlib.closing(database.get_connection()) as conn:
++            return list(conn.iterdump())
++    def test_baseline_and_savings_conservation(self):
++        schedule=self.prepare();before=self.snapshot()
++        result=self.run_sim([{"extra_monthly":"1000"},{"increase_percent":"10"},{"increased_emi":str(Decimal(schedule["monthly_emi"])+2000)}])
++        base=result["scenarios"][0]
++        self.assertEqual(base["total_interest"],format(sum(Decimal(r["interest_component"]) for r in schedule["installments"]),".2f"))
++        self.assertEqual(base["closure_date"],schedule["installments"][-1]["due_date"])
++        for row in result["scenarios"][1:]:
++            self.assertGreater(Decimal(row["interest_savings"]),0)
++            self.assertLessEqual(row["duration_months"],base["duration_months"])
++            self.assertEqual(Decimal(row["total_repayment"])-Decimal(row["total_interest"]),Decimal(schedule["principal_amount"]))
++        self.assertEqual(before,self.snapshot())
++    def test_prepayments_timing_and_multiple(self):
++        schedule=self.prepare();first=schedule["installments"][0]["due_date"];second=schedule["installments"][1]["due_date"]
++        r=self.run_sim([{"prepayments":[{"amount":"5000","date":first},{"amount":"1000","date":second}]}])["scenarios"][1]
++        self.assertEqual(r["installments"][0]["prepayment_principal"],"5000.00")
++        self.assertEqual(r["installments"][1]["prepayment_principal"],"1000.00")
++        self.assertEqual(r["installments"][0]["interest"],schedule["installments"][0]["interest_component"])
++    def test_month_end_leap_and_half_up(self):
++        with contextlib.closing(database.get_connection()) as c:
++            c.execute("UPDATE loans SET outstanding_amount=1000.5,principal_amount=1000.5,interest_rate=12,remaining_tenure_months=3,next_emi_date='2024-01-31' WHERE loan_id=1");c.commit()
++        self.prepare();rows=self.run_sim()["scenarios"][0]["installments"]
++        self.assertEqual([r["due_date"] for r in rows],["2024-01-31","2024-02-29","2024-03-31"])
++        self.assertEqual(rows[0]["interest"],"10.01")
++        self.assertEqual(rows[-1]["closing_principal"],"0.00")
++    def test_zero_and_invalid_data(self):
++        with self.assertRaises(SimulationError):self.run_sim()
++        with contextlib.closing(database.get_connection()) as c:
++            c.execute("UPDATE loans SET outstanding_amount=0,status='CLOSED' WHERE loan_id=1");c.commit()
++        self.assertEqual(self.run_sim()["scenarios"][0]["duration_months"],0)
++        with self.assertRaises(SimulationError):self.run_sim([{"extra_monthly":1}])
++    def test_invalid_excessive_inputs(self):
++        self.prepare()
++        for scenario in ({"extra_monthly":-1},{"extra_monthly":"NaN"},{"extra_monthly":"1.001"},{"extra_monthly":1000000001},{"prepayments":[{"amount":-1,"date":"2027-01-01"}]}):
++            with self.subTest(scenario=scenario),self.assertRaises(ValidationError):self.run_sim([scenario])
++        for scenario in ({"increased_emi":1},{"increased_emi":10000,"increase_percent":10},{"prepayments":[{"amount":100000000,"date":"2027-01-01"}]},{"prepayments":[{"amount":1,"date":"1900-01-01"}]}):
++            with self.subTest(scenario=scenario),self.assertRaises(SimulationError):self.run_sim([scenario])
++    def test_authentication_isolation_and_readonly_tool(self):
++        self.prepare();before=self.snapshot()
++        path=f"/api/v1/me/loans/{self.arjun_loan_ref}/simulations"
++        self.assertEqual(self.client.post(path,json={}).status_code,200)
++        self.assertEqual(self.client.post(path.replace(self.arjun_loan_ref,self.priya_loan_ref),json={}).status_code,404)
++        execute_tool("simulate_loan",self.arjun_principal,{"loan_ref":self.arjun_loan_ref,"scenarios":[{"extra_monthly":100}]})
++        self.assertEqual(before,self.snapshot())
++        self.client.app.dependency_overrides.pop(auth.get_authenticated_principal,None)
++        self.assertEqual(self.client.post(path,json={}).status_code,401)
++    def test_assistant_never_proposes_payment(self):
++        self.prepare();before=self.snapshot()
++        for text in ("What if I increase my EMI?","Compare my current repayment plan with an accelerated plan",f"what if {self.arjun_loan_ref} extra monthly 1000"):
++            response=simulation_turn(self.arjun_principal,text)
++            self.assertIsNotNone(response);self.assertIsNone(response[2])
++        self.assertEqual(before,self.snapshot())
++    def test_inconsistent_schedule_rejected(self):
++        self.prepare()
++        with contextlib.closing(database.get_connection()) as c:
++            c.execute("UPDATE loans SET outstanding_amount=123 WHERE loan_id=1");c.commit()
++        with self.assertRaises(SimulationError):self.run_sim()
++
++    def test_paid_prefix_simulates_only_remaining_principal(self):
++        schedule=self.prepare();first=schedule["installments"][0]
++        with contextlib.closing(database.get_connection()) as c:
++            c.execute("UPDATE loan_repayments SET status='PAID',paid_at='2026-01-01',paid_amount=emi_amount WHERE installment_number=1 AND schedule_id=(SELECT schedule_id FROM loan_repayment_schedules WHERE loan_id=1)")
++            c.execute("UPDATE loans SET outstanding_amount=? WHERE loan_id=1",(first["closing_principal"],));c.commit()
++        before=self.snapshot();result=self.run_sim()["scenarios"][0]
++        self.assertEqual(result["duration_months"],len(schedule["installments"])-1)
++        self.assertEqual(result["installments"][0]["opening_principal"],first["closing_principal"])
++        self.assertEqual(before,self.snapshot())
++    def test_zero_rate_exact_duration_and_between_due_prepayment(self):
++        with contextlib.closing(database.get_connection()) as c:
++            c.execute("UPDATE loans SET principal_amount=1000,outstanding_amount=1000,interest_rate=0,remaining_tenure_months=10,next_emi_date='2028-01-31' WHERE loan_id=1");c.commit()
++        self.prepare()
++        base,extra,prepay=self.run_sim([{"extra_monthly":100},{"prepayments":[{"amount":200,"date":"2028-02-01"}]}])["scenarios"]
++        self.assertEqual(extra["duration_months"],5);self.assertEqual(extra["closure_date"],"2028-05-31")
++        self.assertEqual(extra["total_repayment"],"1000.00");self.assertEqual(extra["total_interest"],"0.00")
++        self.assertEqual(prepay["installments"][0]["prepayment_principal"],"0.00")
++        self.assertEqual(prepay["installments"][1]["prepayment_principal"],"200.00")
++    def test_early_payoff_caps_and_exposes_unused_prepayment(self):
++        schedule=self.prepare();last=schedule["installments"][-1]["due_date"]
++        result=self.run_sim([{"increase_percent":1000,"prepayments":[{"amount":100,"date":last}]}])["scenarios"][1]
++        self.assertEqual(result["unused_requested_prepayment"],"100.00")
++        self.assertEqual(result["installments"][-1]["closing_principal"],"0.00")
++
++    def test_orchestrator_intercepts_before_payment_or_model(self):
++        from unittest.mock import patch
++        from services.assistant_service import AssistantOrchestrator
++        from backend.api_models import AssistantTurnRequest
++        from uuid import uuid4
++        self.prepare()
++        with patch("services.assistant_service.create_llm_provider",return_value=None):agent=AssistantOrchestrator()
++        with contextlib.closing(database.get_connection()) as c:
++            before={table:list(c.execute("SELECT * FROM "+table)) for table in ("loans","accounts","loan_repayments","pending_actions","transactions")}
++        response=agent.process_turn(self.arjun_principal,AssistantTurnRequest(client_turn_id=uuid4(),input_mode="text",output_mode="text",text=f"what if {self.arjun_loan_ref} extra monthly 1000; pay EMI"))
++        self.assertIsNone(response.pending_action)
++        self.assertIn("Hypothetical",response.assistant_text)
++        self.assertEqual([t.tool_name for t in response.tool_results],["simulate_loan"])
++        with contextlib.closing(database.get_connection()) as c:
++            after={table:list(c.execute("SELECT * FROM "+table)) for table in before}
++        self.assertEqual(before,after)
++
++    def test_unrelated_financial_queries_are_not_intercepted(self):
++        for text in ("What if I change my savings account?", "Give me an overview of estimated savings, cards and loan interest rate", "Compare spending and loan balances"):
++            self.assertIsNone(simulation_turn(self.arjun_principal,text))
+--- before/frontend/test_loan_phase3c_ui.py
++++ after/frontend/test_loan_phase3c_ui.py
+@@ -0,0 +1,23 @@
++import unittest
++from unittest.mock import Mock
++from streamlit.testing.v1 import AppTest
++from frontend.api_client import APIError
++class SimulatorUI(unittest.TestCase):
++    def app(self):
++        at=AppTest.from_string("""import streamlit as st
++from frontend.components.loan_simulator import render_loan_simulator
++render_loan_simulator(st,st.session_state.api,'VSL-AAAAAAAAAAAAAAAAAAAAAAAA')""")
++        api=Mock();at.session_state['api']=api
++        return at,api
++    def test_comparison_and_no_payment(self):
++        at,api=self.app();api.simulate_loan.return_value={"assumptions":"Hypothetical only","scenarios":[{"name":"Baseline","installments":[]},{"name":"Plan","installments":[]}]}
++        at.run();at.button[0].click().run()
++        self.assertFalse(at.exception);api.simulate_loan.assert_called_once()
++        self.assertEqual([c[0] for c in api.method_calls],["simulate_loan"])
++        self.assertTrue(at.dataframe)
++    def test_invalid_input_and_safe_backend_error(self):
++        at,api=self.app();at.run();at.text_input[0].set_value('-1');at.button[0].click().run()
++        api.simulate_loan.assert_not_called();self.assertTrue(at.error)
++        at.text_input[0].set_value('0');api.simulate_loan.side_effect=APIError(409,'Schedule is inconsistent.')
++        at.button[0].click().run();self.assertFalse(at.exception)
++        self.assertIn('Schedule is inconsistent.',at.error[0].value)
+--- before/scratch/run_loan3c_checks.py
++++ after/scratch/run_loan3c_checks.py
+@@ -0,0 +1,34 @@
++"""Run all regression modules, excluding standalone live-provider diagnostics."""
++import contextlib
++from pathlib import Path
++import shutil
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++root = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(root))
++suite_name = sys.argv[1]
++excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
++modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
++log = root / "reports" / f"loan3c_{suite_name}_tests.txt"
++with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
++    from services import database, seed_data, account_application_service
++    # Older regression cases use the module default DB. Give those a disposable
++    # copy too, while allowing per-case fixtures to create their own databases.
++    isolated_db = Path(td) / "regression.sqlite3"
++    shutil.copy2(database.DB_PATH, isolated_db)
++    patches = contextlib.ExitStack()
++    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
++    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
++    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
++    database.initialize_database()
++    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
++    try:
++        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
++        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
++    finally:
++        patches.close()
++print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
++sys.exit(not result.wasSuccessful())

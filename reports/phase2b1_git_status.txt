@@ -1,0 +1,103 @@
+﻿ M .gitignore
+ M backend/account_application_routes.py
+ M backend/agent_routes.py
+ M backend/api_models.py
+ M backend/assistant_routes.py
+ M backend/assistant_voice_routes.py
+ M backend/auth.py
+ M backend/customer_routes.py
+ M backend/test_auth.py
+ M backend/test_conversational_support_assistant.py
+ M backend/test_customer_support_api.py
+ M backend/test_customer_support_assistant.py
+ M backend/test_legacy_customer_routes.py
+ M backend/test_llm_integration.py
+ M backend/test_pending_action_confirmation.py
+ M backend/test_phase3_refinements.py
+ M backend/test_phase4_voice_support.py
+ M backend/test_post_demo_refinements.py
+ M backend/test_prisma_speech.py
+ M backend/test_scam_assessments.py
+ M backend/test_scam_voice_assessments.py
+ M backend/test_speech_integration.py
+ M backend/test_transaction_risk_assistant.py
+ M backend/voice_routes.py
+ M data/audio/warning_kn.wav
+ M frontend/api_client.py
+ M frontend/app.py
+ M frontend/assets/styles.css
+ M frontend/components/account_application_chat.py
+ M frontend/components/conversation.py
+ M frontend/components/fintech_ui.py
+ M frontend/components/floating_assistant.py
+ M frontend/components/voice_capture/voice.js
+ M frontend/components/voice_composer.py
+ M frontend/components/wake_word.py
+ M frontend/pages/account_opening.py
+ M frontend/pages/assistant.py
+ M frontend/session_state.py
+ M frontend/test_assistant_submission.py
+ M frontend/test_phase3_voice_bridge.py
+ M frontend/test_phase5_copilot_ux.py
+ M frontend/test_session_state.py
+ M frontend/test_voice_lifecycle.js
+ M services/account_application_assistant.py
+ M services/account_application_service.py
+ M services/assistant_service.py
+ M services/banking_service.py
+ M services/database.py
+ M services/gnani_speech.py
+ M services/llm_adapters.py
+ M services/llm_interfaces.py
+ M services/notification_service.py
+ M services/pending_action_service.py
+ M services/seed_data.py
+ M services/speech_adapters.py
+ M services/support_draft_service.py
+?? backend/test_account_provisioning.py
+?? backend/test_assistant_reliability.py
+?? backend/test_demo_reliability.py
+?? backend/test_interrupted_support_workflow.py
+?? backend/test_phase2a_security.py
+?? backend/test_task1_regressions.py
+?? backend/test_task1_support_workflow.py
+?? backend/test_task1b_acceptance.py
+?? backend/test_task2_multilingual_intelligence.py
+?? backend/test_task2b_natural_voice_and_reports.py
+?? backend/test_task3_conversational_intelligence.py
+?? frontend/security_helpers.py
+?? frontend/test_account_provisioning.py
+?? frontend/test_demo_processing_readability.py
+?? frontend/test_interrupted_support_composer.py
+?? frontend/test_phase2a_security_ui.py
+?? frontend/test_sign_out.py
+?? frontend/test_task1b_layout_and_sync.py
+?? reports/AUTONOMOUS_ENGINEERING_SPRINT_REPORT.md
+?? reports/VAANISHIELD_COMPREHENSIVE_TECHNICAL_AUDIT.md
+?? reports/assistant_latency_after.json
+?? reports/assistant_latency_before.json
+?? reports/assistant_reliability.md
+?? reports/assistant_reliability_test_results.json
+?? reports/benchmark_assistant_latency.py
+?? reports/demo_backend_results.json
+?? reports/demo_frontend_results.json
+?? reports/final_demo_reliability.md
+?? reports/hands_free_workflow.md
+?? reports/logout_backend_auth_tests.txt
+?? reports/logout_frontend_tests.txt
+?? reports/logout_session_state_fix.md
+?? reports/logout_targeted_tests.txt
+?? reports/logout_voice_tests.txt
+?? reports/phase2b1_account_provisioning.md
+?? reports/phase2b1_backend_tests.txt
+?? reports/phase2b1_frontend_tests.txt
+?? reports/phase2b1_git_status.txt
+?? reports/phase2b1_initial_tests.txt
+?? reports/phase2b1_migration_verification.json
+?? reports/phase2b1_provisioning_tests.txt
+?? reports/phase2b1_targeted_tests.txt
+?? reports/phase2b1_ui_tests.txt
+?? reports/phase2b1_voice_tests.txt
+?? scratch/phase2b1_baseline/
+?? services/assistant_diagnostics.py
+?? services/rate_limiter.py

@@ -1,0 +1,7 @@
+{
+  "health_http_status": 200,
+  "health_body": "ok",
+  "root_http_status": 200,
+  "root_contains_streamlit": true,
+  "child_terminated": true
+}

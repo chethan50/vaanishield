@@ -15,6 +15,11 @@ PRISMA_URL = "https://api.vachana.ai/stt/v3"
 TIMBRE_URL = "https://api.vachana.ai/api/v1/tts/inference"
 TIMBRE_V25_URL = "https://api.vachana.ai/api/v1/tts/inference"
 
+# One kept-alive HTTPS connection pool for every Gnani call: each voice turn
+# makes a transcription and a speech request, and reusing the connection skips
+# a fresh TLS handshake (~0.15-0.2 s) on each.
+_SESSION = requests.Session()
+
 AUDIO_DIR = Path(__file__).resolve().parent.parent / "data" / "audio"
 
 
@@ -81,7 +86,7 @@ def transcribe_audio(
         data["speaker_names"] = json.dumps(list(speaker_names), ensure_ascii=False)
 
     with path.open("rb") as audio:
-        response = requests.post(
+        response = _SESSION.post(
             PRISMA_URL,
             headers=_get_headers(),
             data=data,
@@ -151,7 +156,7 @@ def synthesize_speech(
         },
     }
 
-    response = requests.post(
+    response = _SESSION.post(
         TIMBRE_URL,
         headers=_get_headers(json_content=True),
         json=payload,
@@ -181,27 +186,59 @@ def synthesize_speech(
     }
 
 
-def synthesize_speech_v25(text, language="en-IN", voice="Kaveri"):
-    """Return raw WAV bytes from the documented Timbre v2.5 REST endpoint."""
+# Speaking speed per language (1.0 = provider default, which suits the Riyaa
+# voice in every language). Override with VAANISHIELD_TTS_SPEED_EN_IN / _HI_IN / _KN_IN.
+DEFAULT_TTS_SPEED = {"en-IN": 1.0, "hi-IN": 1.0, "kn-IN": 1.0}
+
+# Timbre model and audio rate. timbre-v3.0 carries the Riyaa voice, which
+# speaks English, Hindi and Kannada. 24 kHz is plenty for speech and halves the
+# file the browser has to download. Override with VAANISHIELD_TIMBRE_MODEL and
+# VAANISHIELD_TTS_SAMPLE_RATE.
+DEFAULT_TIMBRE_MODEL = "timbre-v3.0"
+DEFAULT_TTS_SAMPLE_RATE = 24000
+
+
+def timbre_model():
+    return os.getenv("VAANISHIELD_TIMBRE_MODEL", "").strip() or DEFAULT_TIMBRE_MODEL
+
+
+def tts_sample_rate():
+    raw = os.getenv("VAANISHIELD_TTS_SAMPLE_RATE", "").strip()
+    return int(raw) if raw in {"16000", "22050", "24000", "44100", "48000"} else DEFAULT_TTS_SAMPLE_RATE
+
+
+def tts_speed(language):
+    default = DEFAULT_TTS_SPEED.get(language, 1.0)
+    raw = os.getenv("VAANISHIELD_TTS_SPEED_" + str(language).replace("-", "_").upper(), "")
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    return value if 0.5 <= value <= 1.5 else default
+
+
+def synthesize_speech_v25(text, language="en-IN", voice="Riyaa"):
+    """Return raw WAV bytes from the Timbre REST endpoint (model from timbre_model())."""
     if not text or not text.strip():
         raise ValueError("Speech text cannot be empty.")
 
     payload = {
         "text": text,
         "voice": voice,
-        "model": "timbre-v2.5",
+        "model": timbre_model(),
         "language": language,
         "language_code": language,
         "lang": language,
+        "speed": tts_speed(language),
         "audio_config": {
-            "sample_rate": 48000,
+            "sample_rate": tts_sample_rate(),
             "num_channels": 1,
             "sample_width": 2,
             "encoding": "linear_pcm",
             "container": "wav",
         },
     }
-    response = requests.post(
+    response = _SESSION.post(
         TIMBRE_V25_URL,
         headers=_get_headers(json_content=True),
         json=payload,

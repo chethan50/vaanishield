@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import logging
+import threading
+import time
 from uuid import UUID, uuid4
 
 from frontend.api_client import (
@@ -186,19 +189,85 @@ def _remember_failed_user_message(state, failed):
         })
 
 
+LIVE_STATUS_SLOT_KEY = "_vaani_live_status_slot"
+_LIVE_STATUS_POLL_SECONDS = 0.45
+
+
+def live_status_html(label: str, elapsed_seconds: int) -> str:
+    """The 'Vaani is checking your transactions… 3s' bubble shown while a turn runs."""
+    seconds = f'<span class="vaani-live-time">{elapsed_seconds}s</span>' if elapsed_seconds >= 2 else ""
+    return (
+        '<div class="vaani-live-status" role="status" aria-live="polite">'
+        '<span class="vaani-live-dot"></span>'
+        f'<span class="vaani-live-label">{html.escape(label)}</span>{seconds}</div>'
+    )
+
+
+def _send_with_live_status(api, state, payload):
+    """Send the turn; while it runs, show what Vaani is doing (polled from the backend)."""
+    slot = state.get(LIVE_STATUS_SLOT_KEY)
+    client_turn_id = payload.get("client_turn_id")
+    if slot is None or not client_turn_id or not hasattr(api, "progress_reader"):
+        return api.send_assistant_turn(payload)
+
+    outcome: dict = {}
+
+    def _worker():
+        try:
+            outcome["response"] = api.send_assistant_turn(payload)
+        except BaseException as exc:  # re-raised on the script thread below
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=_worker, name="vaani-turn", daemon=True)
+    worker.start()
+    started = time.monotonic()
+    shown = None
+    reader = None
+    try:
+        reader = api.progress_reader()
+    except Exception:  # noqa: BLE001 - progress is optional
+        reader = None
+    label = "Reading your message…" if payload.get("input_mode") != "speech" else "Listening to your message…"
+    try:
+        while worker.is_alive():
+            worker.join(_LIVE_STATUS_POLL_SECONDS)
+            if not worker.is_alive():
+                break
+            if reader is not None:
+                try:
+                    status = reader.get_turn_progress(client_turn_id) or {}
+                    if status.get("label") and not status.get("done"):
+                        label = str(status["label"])[:80]
+                except Exception:  # noqa: BLE001 - keep the last label on a missed poll
+                    pass
+            bubble = live_status_html(label, int(time.monotonic() - started))
+            if bubble != shown:
+                slot.markdown(bubble, unsafe_allow_html=True)
+                shown = bubble
+    finally:
+        worker.join()
+        try:
+            slot.empty()
+        except Exception:  # noqa: BLE001
+            pass
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["response"]
+
+
 def _send_turn(api, state, payload):
     is_voice_turn = payload.get("input_mode") == "speech" or bool(state.get("active_voice_component_event"))
     if is_voice_turn:
         _record_voice_diagnostic(state, "assistant_turn_started", payload.get("client_turn_id"), payload.get("input_mode"))
     try:
-        response = api.send_assistant_turn(payload)
+        response = _send_with_live_status(api, state, payload)
     except APIError as exc:
         failed = state.get("assistant_failed_turn") or {}
         if exc.status_code == 0:
             # The backend may have finished even though the response was lost.
             # Reuse the exact idempotency key once to retrieve its saved result.
             try:
-                response = api.send_assistant_turn(payload)
+                response = _send_with_live_status(api, state, payload)
             except APIError as retry_exc:
                 exc = retry_exc
             else:
@@ -252,8 +321,8 @@ def _send_turn(api, state, payload):
 
 
 def _send_turn_with_spinner(api, st, state, payload):
-    # No "preparing your response" banner: the busy send button is the only
-    # progress cue while Vaani works (same for text and voice).
+    # No "preparing your response" banner: a small live status bubble in the
+    # chat (see _send_with_live_status) says what Vaani is doing instead.
     return _send_turn(api, state, payload)
 
 
@@ -381,6 +450,9 @@ def _submit_once(api, st, state, *, text=None, audio=None, retry=False):
         )
         if state.get("active_voice_component_event"):
             payload["client_turn_id"] = state["active_voice_component_event"]
+        if state.get("active_voice_component_hands_free"):
+            # Voice chat: the server ignores clips that are not the customer's voice ID.
+            payload["hands_free"] = True
         _bind_account_review(state, payload)
         state["assistant_retry_payload"] = payload
         state["assistant_failed_turn"] = {
@@ -471,6 +543,13 @@ def _submit_once(api, st, state, *, text=None, audio=None, retry=False):
         if not isinstance(item, dict):
             continue
         nav = (item.get("data") or {}).get("ui_navigation")
+        if isinstance(nav, dict) and nav.get("feature") in FEATURE_SUBFEATURES:
+            # Vaani voice navigation ("take me to Insights"): any section, optional sub-page.
+            subfeat = nav.get("subfeature")
+            if subfeat not in FEATURE_SUBFEATURES[nav["feature"]]:
+                subfeat = None
+            request_navigation(state, nav["feature"], subfeat)
+            continue
         if isinstance(nav, dict):
             subfeat = nav.get("subfeature")
             target_feat = None
@@ -600,9 +679,24 @@ def _handle_voice_event(api, st, state, event):
         return True
     except (APIError, ValueError) as exc:
         state.pop("active_voice_component_event", None)
-        state.pop("active_voice_component_hands_free", None)
+        hands_free = bool(state.pop("active_voice_component_hands_free", None))
         stage = state.pop("voice_processing_stage", None)
         code = (exc.payload or {}).get("error_code", "") if isinstance(exc, APIError) and isinstance(exc.payload, dict) else ""
+        if hands_free and code == "EMPTY_TRANSCRIPT":
+            # Voice chat heard only noise. Nothing was said, so there is nothing to
+            # retry or show: the microphone just listens again. The "Voice message"
+            # placeholder bubble added for the failed turn goes too.
+            dropped = {f"failed-{turn_id}" for turn_id in (
+                (state.get("assistant_failed_turn") or {}).get("client_turn_id"), event_id) if turn_id}
+            state["conversation_messages"] = [
+                item for item in state.get("conversation_messages") or [] if item.get("id") not in dropped
+            ]
+            for key in ("assistant_failed_turn", "assistant_retry_payload", "voice_retry_audio"):
+                state.pop(key, None)
+            state["voice_component_response"] = {
+                "id": event_id, "error": True, "no_speech": True, "message": "Listening…",
+            }
+            st.rerun()
         if stage == "upload":
             message = "Audio upload failed. Check your connection and record again."
         elif isinstance(code, str) and (code.startswith("SPEECH_") or code in {"EMPTY_TRANSCRIPT", "AUDIO_UPLOAD_UNAVAILABLE"}):
@@ -683,6 +777,8 @@ def _handle_file_upload(st, api, state, uploaded_file, is_image: bool = False):
 
 
 def render(st, api, state, *, compact=False):
+    # A placeholder from the previous script run must never be written to.
+    state.pop(LIVE_STATUS_SLOT_KEY, None)
     # Capture what the user saw BEFORE this interaction refreshes the review.
     binding = state.get("account_chat_confirmation")
     state["account_review_for_turn"] = dict(binding) if isinstance(binding, dict) else None
@@ -741,6 +837,9 @@ def render(st, api, state, *, compact=False):
             except APIError:
                 st.caption("Application submission status is temporarily unavailable.")
         render_messages(st, state["conversation_messages"], state, api=api)
+        # Empty until a turn is sent; then shows "Checking your transactions…" etc.
+        if hasattr(st, "empty"):
+            state[LIVE_STATUS_SLOT_KEY] = st.empty()
         _render_account_workflow_controls(st, api, state)
         failed_turn = state.get("assistant_failed_turn")
         if failed_turn and state.get("assistant_retry_payload"):

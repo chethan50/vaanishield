@@ -78,7 +78,7 @@ class GnaniPrismaTranscriberTests(unittest.TestCase):
         self.assertIn("financial security", call.call_args.kwargs["topic"])
         self.assertEqual(
             call.call_args.kwargs["speaker_names"],
-            ("Arjun Sharma", "Priya Nair", "Rahul Verma"),
+            ("Chethan", "Priya Nair", "Rahul Verma"),
         )
 
     def test_explicit_language_hint_is_forwarded(self):
@@ -159,7 +159,7 @@ class GnaniPrismaRestRequestTests(unittest.TestCase):
                 "detected_language_code": "en-IN",
             }
             with patch.object(gnani_speech, "API_KEY", "mock-key"):
-                with patch.object(gnani_speech.requests, "post", return_value=response) as post:
+                with patch.object(gnani_speech._SESSION, "post", return_value=response) as post:
                     result = gnani_speech.transcribe_audio(audio_path, "indic-auto")
 
         self.assertEqual(result["transcript"], "Hello")
@@ -180,7 +180,7 @@ class GnaniPrismaRestRequestTests(unittest.TestCase):
             audio_path = Path(directory) / "sample.wav"
             audio_path.write_bytes(valid_wav())
             with patch.object(gnani_speech, "API_KEY", "mock-key"):
-                with patch.object(gnani_speech.requests, "post", return_value=response) as post:
+                with patch.object(gnani_speech._SESSION, "post", return_value=response) as post:
                     gnani_speech.transcribe_audio(
                         audio_path,
                         "en-IN,kn-IN,hi-IN",
@@ -207,7 +207,7 @@ class GnaniPrismaRestRequestTests(unittest.TestCase):
             audio_path = Path(directory) / "sample.wav"
             audio_path.write_bytes(valid_wav())
             with patch.object(gnani_speech, "API_KEY", "mock-key"):
-                with patch.object(gnani_speech.requests, "post", return_value=response):
+                with patch.object(gnani_speech._SESSION, "post", return_value=response):
                     with self.assertRaises(RuntimeError) as failure:
                         gnani_speech.transcribe_audio(audio_path)
         self.assertNotIn("private data", str(failure.exception))

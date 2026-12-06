@@ -126,7 +126,7 @@ class DemoSupportTests(unittest.TestCase):
                 upload=speech_storage.store_audio_upload(self.arjun,'question.wav','audio/wav',valid_wav())
                 response=Mock(status_code=200)
                 response.json.return_value={'success':False,'error':{'code':'INVALID_AUDIO','message':'private transcript'}}
-                with patch.object(gnani_speech,'API_KEY','offline-key'),patch.object(gnani_speech.requests,'post',return_value=response):
+                with patch.object(gnani_speech,'API_KEY','offline-key'),patch.object(gnani_speech._SESSION,'post',return_value=response):
                     request=AssistantTurnRequest(conversation_id=self.conversation,client_turn_id=uuid4(),input_mode='speech',
                         audio_upload_id=upload['audio_upload_id'],output_mode='text')
                     with self.assertLogs('services.speech_adapters',level='WARNING') as logs:
@@ -145,7 +145,7 @@ class DemoPrismaTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 path=Path(directory)/'question.wav'; path.write_bytes(valid_wav())
                 response=Mock(status_code=200); response.json.return_value=payload
-                with patch.object(gnani_speech,'API_KEY','offline'),patch.object(gnani_speech.requests,'post',return_value=response):
+                with patch.object(gnani_speech,'API_KEY','offline'),patch.object(gnani_speech._SESSION,'post',return_value=response):
                     with self.assertRaises(gnani_speech.PrismaTranscriptionError) as error:
                         gnani_speech.transcribe_audio(path)
                 self.assertEqual(error.exception.category,category)
@@ -156,7 +156,7 @@ class DemoPrismaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'question.wav'; path.write_bytes(valid_wav())
             response=Mock(status_code=200); response.json.side_effect=ValueError('private provider content')
-            with patch.object(gnani_speech,'API_KEY','offline'),patch.object(gnani_speech.requests,'post',return_value=response) as post:
+            with patch.object(gnani_speech,'API_KEY','offline'),patch.object(gnani_speech._SESSION,'post',return_value=response) as post:
                 with self.assertRaises(gnani_speech.PrismaTranscriptionError) as error:
                     gnani_speech.transcribe_audio(path)
                 self.assertEqual(error.exception.stage,'response_decode')

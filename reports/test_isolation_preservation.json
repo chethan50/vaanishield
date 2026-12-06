@@ -1,0 +1,31 @@
+{
+  "workspace_database_sha256_before": "1ba4bbf86dd27a596215ef6a994a505b007b1b335221d92bb981095575f89d26",
+  "workspace_database_sha256_after": "1ba4bbf86dd27a596215ef6a994a505b007b1b335221d92bb981095575f89d26",
+  "workspace_database_unchanged": true,
+  "baseline_files_checked": 599,
+  "missing_preexisting_files": [],
+  "changed_preexisting_files": [
+    "scratch/run_card_replacement_checks.py",
+    "backend/test_task1_support_workflow.py",
+    "scratch/run_loan3d_checks.py",
+    "backend/__init__.py",
+    "services/__init__.py",
+    "scratch/run_loan3c_checks.py",
+    "scratch/run_card_foundation_checks.py",
+    "scratch/run_loan3e_checks.py",
+    "scratch/run_transaction1_checks.py",
+    "scratch/run_account_ux_checks.py",
+    "services/database.py"
+  ],
+  "private_files_checked": 16,
+  "private_file_changes": [],
+  "incident_turns_checked": 6,
+  "incident_turns_identical": true,
+  "incident_conversations_checked": 5,
+  "incident_conversations_present": 5,
+  "ast_checks_passed": true,
+  "git_diff_check_passed": true,
+  "modified_tracked_files": 66,
+  "untracked_files": 419,
+  "startup_hook": "C:\\Users\\cc402\\OneDrive\\Desktop\\vaanishield\\.venv\\Lib\\site-packages\\vaanishield_test_isolation.pth"
+}

@@ -781,7 +781,7 @@ def _render_service_request_action(st, pending, api, state, *, seen_keys: set[st
         _send(True)
     if c2.button("Cancel", key=_unique_widget_key(f"sr-cancel-{confirmation_id}", seen_keys), use_container_width=True):
         _send(False)
-    st.caption("Want to change something? Just tell Vaani, e.g. \"make the tenure 24 months\".")
+    st.caption("Want to change something? Just tell Vaani, e.g. \"make the amount ₹5,000\".")
 
 
 def _render_account_security_action(st, pending, api, state, *, seen_keys: set[str] | None = None):

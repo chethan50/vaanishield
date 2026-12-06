@@ -1,0 +1,44 @@
+[
+  {
+    "width": 1440,
+    "buttons": [
+      {
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)"
+      },
+      {
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)"
+      },
+      {
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)"
+      },
+      {
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(85, 48, 146)"
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "buttons": [
+      {
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)"
+      },
+      {
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)"
+      },
+      {
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)"
+      },
+      {
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(85, 48, 146)"
+      }
+    ]
+  }
+]

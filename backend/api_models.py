@@ -153,6 +153,9 @@ class AssistantTurnRequest(ContractModel):
     response_language: LanguageCode | None = None
     attachments: list[DocumentAttachment] = Field(default_factory=list, max_length=5)
     account_review: AccountReviewBinding | None = None
+    # Hands-free voice chat: the clip is checked against the customer's voice ID
+    # (when one is saved) so other people's voices are ignored.
+    hands_free: bool = False
 
     @model_validator(mode="after")
     def validate_input_source(self):

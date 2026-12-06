@@ -1,0 +1,2797 @@
+--- baseline/backend/agent_routes.py
++++ backend/agent_routes.py
+@@ -4,15 +4,10 @@
+ 
+ from backend.auth import get_authenticated_principal
+ from services.banking_service import (
+-    CardConflictError,
+-    CardNotFoundError,
+-    CardSessionMismatchError,
+-    confirm_customer_card_block,
+     get_account_balance,
+     get_card_details,
+     get_customer_profile_by_key,
+     get_recent_transactions,
+-    request_customer_card_block,
+     search_transactions,
+ )
+ from services.principal import CustomerPrincipal
+@@ -202,84 +197,8 @@
+     }
+ 
+ 
+-@router.post("/request-card-block")
+-def agent_request_card_block(
+-    card_ref: str = Query(..., min_length=4, max_length=64),
+-    reason: str | None = Query(default=None, max_length=160),
+-    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+-):
+-    profile = _get_authenticated_profile(principal)
+-    try:
+-        result = request_customer_card_block(
+-            principal.customer_key,
+-            principal.session_id,
+-            card_ref,
+-            reason=reason,
+-        )
+-    except CardNotFoundError as exc:
+-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+-    except CardConflictError as exc:
+-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+-
+-    return {
+-        "success": True,
+-        "tool": "request_card_block",
+-        "customer_name": profile["name"],
+-        "card_ref": result["card_ref"],
+-        "card_type": result["card_type"],
+-        "last_four": result["last_four"],
+-        "current_status": result["status"],
+-        "confirmation_id": result["confirmation_id"],
+-        "expires_at": result["expires_at"],
+-        "requires_confirmation": True,
+-        "card_blocked": False,
+-        "message": result["message"],
+-        "data_type": "synthetic_demo_data",
+-    }
+-
+-
+-@router.post("/confirm-card-block")
+-def agent_confirm_card_block(
+-    card_ref: str = Query(..., min_length=4, max_length=64),
+-    confirmation_id: str = Query(..., min_length=8, max_length=64),
+-    confirmation_phrase: str = Query(...),
+-    reason: str | None = Query(default=None, max_length=160),
+-    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+-):
+-    if confirmation_phrase.strip().upper() != "CONFIRM BLOCK":
+-        raise HTTPException(
+-            status_code=400,
+-            detail="Explicit confirmation phrase is required.",
+-        )
+-
+-    profile = _get_authenticated_profile(principal)
+-    try:
+-        result = confirm_customer_card_block(
+-            principal.customer_key,
+-            principal.session_id,
+-            card_ref,
+-            confirmation_id,
+-            confirmed=True,
+-            reason=reason,
+-        )
+-    except CardNotFoundError as exc:
+-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+-    except CardSessionMismatchError as exc:
+-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+-    except CardConflictError as exc:
+-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+-
+-    return {
+-        "success": True,
+-        "tool": "confirm_card_block",
+-        "customer_name": profile["name"],
+-        "card_ref": result["card_ref"],
+-        "card_type": result["card_type"],
+-        "last_four": result["last_four"],
+-        "status": result["status"],
+-        "confirmation_id": result["confirmation_id"],
+-        "card_blocked": True,
+-        "already_blocked": False,
+-        "message": result["message"],
+-        "data_type": "synthetic_demo_data",
+-    }
++@router.post("/request-card-block", deprecated=True)
++@router.post("/confirm-card-block", deprecated=True)
++def retired_agent_card_mutation(principal: CustomerPrincipal = Depends(get_authenticated_principal)):
++    raise HTTPException(status_code=410,
++        detail="Legacy card mutations are retired. Use the authenticated /api/v1/me/cards confirmation workflow.")
+--- baseline/backend/api_models.py
++++ backend/api_models.py
+@@ -169,10 +169,14 @@
+     error_code: str | None = None
+ 
+ 
+-class CardBlockAction(ContractModel):
+-    action_type: Literal["block_card"]
+-    card_id: str
+-    reason: str | None = Field(default=None, max_length=500)
++CardOperation = Literal["freeze_card", "unfreeze_card", "block_card"]
++
++
++class CardOperationAction(ContractModel):
++    action_type: CardOperation
++    card_ref: str = Field(pattern=r"^VSC-[A-F0-9]{24}$")
++    expected_status: Literal["ACTIVE", "FROZEN", "BLOCKED"]
++    state_version: int = Field(ge=0)
+ 
+ 
+ class TransactionInvestigationAction(ContractModel):
+@@ -262,7 +266,7 @@
+ 
+ ActionProposal = Annotated[
+     Union[
+-        CardBlockAction, TransactionInvestigationAction, SupportTicketCreateAction,
++        CardOperationAction, TransactionInvestigationAction, SupportTicketCreateAction,
+         CreateInvestigationAction, LinkInvestigationEvidenceAction,
+         AddInvestigationNoteAction, ChangeInvestigationStatusAction,
+         CloseInvestigationAction,
+@@ -314,7 +318,14 @@
+     confirmation_method: Literal["button", "voice"] = "button"
+     conversation_id: UUID
+     original_turn_id: UUID
+-    action_type: Literal["create_support_ticket"]
++    action_type: Literal["create_support_ticket", "freeze_card", "unfreeze_card", "block_card"]
++    card_ref: str | None = Field(default=None, pattern=r"^VSC-[A-F0-9]{24}$")
++
++    @model_validator(mode="after")
++    def require_card_binding(self):
++        if self.action_type != "create_support_ticket" and self.card_ref is None:
++            raise ValueError("A card confirmation requires its exact card reference.")
++        return self
+ 
+ 
+ class ConfirmationResponse(ContractModel):
+@@ -429,8 +440,13 @@
+ 
+ 
+ class CardFreezeRequest(ContractModel):
+-    freeze: bool | None = None
+-    confirmed: bool = True
++    freeze: bool
++    confirmed: bool
++    confirmation_id: UUID
++
++
++class CardFreezeProposalRequest(ContractModel):
++    freeze: bool
+ 
+ 
+ class CardFreezeResponse(ContractModel):
+@@ -440,6 +456,10 @@
+     status: str
+     message: str
+     success: bool
++    confirmation_id: str
++    previous_status: str
++    changed: bool
++    operation: CardOperation
+ 
+ 
+ class CardBlockRequestPayload(ContractModel):
+@@ -459,7 +479,7 @@
+ 
+ class CardBlockConfirmPayload(ContractModel):
+     confirmation_id: str = Field(min_length=8, max_length=64)
+-    confirmed: bool = True
++    confirmed: bool
+     reason: str | None = Field(default=None, max_length=160)
+ 
+ 
+@@ -472,6 +492,9 @@
+     reason: str | None = None
+     success: bool
+     message: str
++    previous_status: str
++    changed: bool
++    operation: CardOperation
+ 
+ 
+ class SelfServiceLoan(ContractModel):
+--- baseline/backend/customer_routes.py
++++ backend/customer_routes.py
+@@ -11,6 +11,7 @@
+     CardBlockRequestPayload,
+     CardBlockRequestResponse,
+     CardFreezeRequest,
++    CardFreezeProposalRequest,
+     CardFreezeResponse,
+     SelfServiceAccount,
+     SelfServiceBalance,
+@@ -21,18 +22,12 @@
+ )
+ from backend.auth import get_authenticated_principal
+ from services.banking_service import (
+-    CardConflictError,
+-    CardNotFoundError,
+-    CardSessionMismatchError,
+-    confirm_customer_card_block,
+     get_account_balance,
+     get_card_details,
+     get_customer_profile_by_key,
+     get_loan_details,
+     get_recent_transactions,
+-    request_customer_card_block,
+     search_transactions,
+-    toggle_card_freeze,
+ )
+ from services.customer_context import get_customer_context, get_latest_transaction_period
+ from services.financial_advisor import (
+@@ -45,6 +40,10 @@
+     get_top_merchants,
+ )
+ from services.principal import CustomerPrincipal
++from services.pending_action_service import (
++    create_card_pending_action, confirm_card_pending_action,
++    PendingActionNotFound, PendingActionConflict,
++)
+ from services.transaction_risk_persistence import ensure_transaction_public_refs
+ 
+ 
+@@ -214,76 +213,64 @@
+     return [{key: value for key, value in row.items() if key != "card_id"} for row in rows]
+ 
+ 
++def _card_request(principal, card_ref, operation):
++    try:
++        return create_card_pending_action(principal, card_ref, operation)
++    except PendingActionNotFound:
++        raise HTTPException(status_code=404, detail="Card not found.") from None
++    except PendingActionConflict as exc:
++        raise HTTPException(status_code=409, detail=str(exc)) from None
++    except PermissionError:
++        raise HTTPException(status_code=401, detail="Authentication required.") from None
++
++
++def _confirm_card(principal, card_ref, operation, confirmation_id, confirmed):
++    try:
++        result = confirm_card_pending_action(principal, confirmation_id, card_ref=card_ref,
++            operation=operation, confirmed=confirmed)
++    except PendingActionNotFound:
++        raise HTTPException(status_code=404, detail="Card or confirmation not found.") from None
++    except PendingActionConflict as exc:
++        raise HTTPException(status_code=409, detail=str(exc)) from None
++    except PermissionError:
++        raise HTTPException(status_code=401, detail="Authentication required.") from None
++    if result.status == "expired":
++        raise HTTPException(status_code=409, detail="Confirmation has expired. Request a new confirmation.")
++    if result.action_result:
++        return result.action_result.data
++    card = next((c for c in get_card_details(_customer_id(principal)) if c["card_ref"] == card_ref), None)
++    if card is None:
++        raise HTTPException(status_code=404, detail="Card not found.")
++    return {"card_ref":card_ref,"card_type":card["card_type"],"last_four":card["last_four"],
++            "status":card["status"],"previous_status":card["status"],"changed":False,
++            "operation":operation,"confirmation_id":str(confirmation_id),"success":False,
++            "message":"Card operation cancelled. No change was made."}
++
++
++@router.post("/cards/{card_ref}/freeze-request", response_model=CardBlockRequestResponse)
++def request_freeze_card(card_ref: str, payload: CardFreezeProposalRequest,
++                        principal: CustomerPrincipal = Depends(get_authenticated_principal)):
++    return _card_request(principal, card_ref, "freeze_card" if payload.freeze else "unfreeze_card")
++
++
+ @router.post("/cards/{card_ref}/freeze", response_model=CardFreezeResponse)
+-def freeze_card(
+-    card_ref: str,
+-    freeze: bool | None = Query(default=None),
+-    payload: CardFreezeRequest | None = None,
+-    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+-):
+-    if payload is not None and not payload.confirmed:
+-        raise HTTPException(
+-            status_code=400,
+-            detail="Explicit confirmation is required to update card freeze status.",
+-        )
+-    effective_freeze = (
+-        payload.freeze
+-        if (payload is not None and payload.freeze is not None)
+-        else freeze
+-    )
+-    result = toggle_card_freeze(
+-        _customer_id(principal),
+-        card_ref,
+-        freeze=effective_freeze,
+-        require_card_ref=True,
+-    )
+-    if not result:
+-        raise HTTPException(status_code=404, detail="Card not found.")
+-    if not result.get("success") and result.get("status") == "BLOCKED":
+-        raise HTTPException(status_code=409, detail=result["message"])
+-    return result
++def freeze_card(card_ref: str, payload: CardFreezeRequest,
++                principal: CustomerPrincipal = Depends(get_authenticated_principal)):
++    return _confirm_card(principal, card_ref, "freeze_card" if payload.freeze else "unfreeze_card",
++                         payload.confirmation_id, payload.confirmed)
+ 
+ 
+ @router.post("/cards/{card_ref}/block-request", response_model=CardBlockRequestResponse)
+-def request_block_card(
+-    card_ref: str,
+-    payload: CardBlockRequestPayload | None = None,
+-    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+-):
+-    try:
+-        return request_customer_card_block(
+-            principal.customer_key,
+-            principal.session_id,
+-            card_ref,
+-            reason=payload.reason if payload is not None else None,
+-        )
+-    except CardNotFoundError as exc:
+-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+-    except CardConflictError as exc:
+-        raise HTTPException(status_code=409, detail=str(exc)) from exc
++def request_block_card(card_ref: str, payload: CardBlockRequestPayload | None = None,
++                       principal: CustomerPrincipal = Depends(get_authenticated_principal)):
++    # A free-text reason is never sent to a model or copied into audit/notification logs.
++    return _card_request(principal, card_ref, "block_card")
+ 
+ 
+ @router.post("/cards/{card_ref}/block", response_model=CardBlockConfirmResponse)
+-def confirm_block_card(
+-    card_ref: str,
+-    payload: CardBlockConfirmPayload,
+-    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+-):
+-    try:
+-        return confirm_customer_card_block(
+-            principal.customer_key,
+-            principal.session_id,
+-            card_ref,
+-            payload.confirmation_id,
+-            confirmed=payload.confirmed,
+-            reason=payload.reason,
+-        )
+-    except CardNotFoundError as exc:
+-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+-    except CardSessionMismatchError as exc:
+-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+-    except CardConflictError as exc:
+-        raise HTTPException(status_code=409, detail=str(exc)) from exc
++def confirm_block_card(card_ref: str, payload: CardBlockConfirmPayload,
++                       principal: CustomerPrincipal = Depends(get_authenticated_principal)):
++    return _confirm_card(principal, card_ref, "block_card", payload.confirmation_id, payload.confirmed)
+ 
+ 
+ @router.get("/loans", response_model=list[SelfServiceLoan])
+--- baseline/backend/test_post_demo_refinements.py
++++ backend/test_post_demo_refinements.py
+@@ -96,25 +96,12 @@
+         self.assertEqual(credit_card["available_credit_limit"], 145000.0)
+         self.assertEqual(credit_card["outstanding_amount"], 55000.0)
+ 
+-    def test_card_freeze_and_unfreeze_toggle(self):
+-        """Verify card freeze and unfreeze status controls."""
+-        customer_id = 4
+-        last_four = "5678"
+-
+-        # Freeze the active credit card
+-        freeze_res = toggle_card_freeze(customer_id, last_four, freeze=True)
+-        self.assertTrue(freeze_res["success"])
+-        self.assertEqual(freeze_res["status"], "FROZEN")
+-
+-        # Unfreeze it back
+-        unfreeze_res = toggle_card_freeze(customer_id, last_four, freeze=False)
+-        self.assertTrue(unfreeze_res["success"])
+-        self.assertEqual(unfreeze_res["status"], "ACTIVE")
+-
+-        # Verify blocked card cannot be unfrozen
+-        blocked_res = toggle_card_freeze(customer_id, "1234", freeze=False)
+-        self.assertFalse(blocked_res["success"])
+-        self.assertEqual(blocked_res["status"], "BLOCKED")
++    def test_legacy_card_toggle_is_retired(self):
++        """Numeric/customer-ID card mutations cannot bypass authenticated confirmation."""
++        from services.banking_service import CardConflictError
++        for freeze in (True, False):
++            with self.assertRaises(CardConflictError):
++                toggle_card_freeze(4, "5678", freeze=freeze)
+ 
+     def test_financial_intelligence_and_multi_month_data(self):
+         """Verify multi-month transactions and financial calculations."""
+--- baseline/frontend/api_client.py
++++ frontend/api_client.py
+@@ -343,14 +343,18 @@
+         self,
+         card_ref: str,
+         *,
+-        freeze: bool | None = None,
+-        confirmed: bool = True,
++        freeze: bool,
++        confirmed: bool,
++        confirmation_id: str,
+     ):
+         return self._json(
+             "POST",
+             f"/api/v1/me/cards/{card_ref}/freeze",
+-            json={"freeze": freeze, "confirmed": confirmed},
+-        )
++            json={"freeze": freeze, "confirmed": confirmed, "confirmation_id": confirmation_id},
++        )
++
++    def request_card_freeze(self, card_ref: str, *, freeze: bool):
++        return self._json("POST", f"/api/v1/me/cards/{card_ref}/freeze-request", json={"freeze": freeze})
+ 
+     def request_card_block(self, card_ref: str, *, reason: str | None = None):
+         payload = {"reason": reason} if reason is not None else {}
+@@ -365,7 +369,7 @@
+         card_ref: str,
+         confirmation_id: str,
+         *,
+-        confirmed: bool = True,
++        confirmed: bool,
+         reason: str | None = None,
+     ):
+         return self._json(
+@@ -467,7 +471,7 @@
+ 
+     def confirm_assistant_action(
+         self, confirmation_id, *, confirmed, conversation_id, original_turn_id,
+-        action_type="create_support_ticket",
++        action_type="create_support_ticket", card_ref=None,
+     ):
+         return self._json(
+             "POST", f"/api/v1/assistant/confirmations/{confirmation_id}",
+@@ -477,6 +481,7 @@
+                 "conversation_id": str(conversation_id),
+                 "original_turn_id": str(original_turn_id),
+                 "action_type": action_type,
++                **({"card_ref": card_ref} if card_ref is not None else {}),
+             },
+         )
+ 
+--- baseline/frontend/app.py
++++ frontend/app.py
+@@ -14,11 +14,8 @@
+ 
+ from frontend.api_client import APIError
+ from frontend.security_helpers import (
+-    execute_card_freeze_toggle,
+     fetch_kyc_status_summary,
+-    finalize_card_block,
+     load_security_activity_rows,
+-    start_card_block_request,
+ )
+ from frontend.components.fintech_ui import (
+     format_inr,
+@@ -1477,135 +1474,8 @@
+                                 st.info("💳 Debit card transactions are debited directly from your primary savings account.")
+ 
+                             st.markdown("#### Security & Card Controls")
+-                            pending_blocks = st.session_state.setdefault("pending_card_block", {})
+-                            pending_for_card = pending_blocks.get(card_ref) if card_ref else None
+-                            c_ctrl1, c_ctrl2 = st.columns(2)
+-
+-                            with c_ctrl1:
+-                                if status == "FROZEN":
+-                                    freeze_confirmed = st.checkbox(
+-                                        f"Confirm unfreezing card •••• {last4}",
+-                                        key=f"confirm_unfreeze_chk_{card_ref or last4}_{idx}",
+-                                    )
+-                                    if st.button(
+-                                        "🔓 Unfreeze Card",
+-                                        key=f"unfreeze_{card_ref or last4}_{idx}",
+-                                        type="primary",
+-                                        use_container_width=True,
+-                                        disabled=not card_ref or not freeze_confirmed,
+-                                    ):
+-                                        ok, res = execute_card_freeze_toggle(
+-                                            api,
+-                                            card_ref,
+-                                            freeze=False,
+-                                            confirmed=freeze_confirmed,
+-                                        )
+-                                        if ok:
+-                                            st.success(res.get("message", f"Card •••• {last4} has been unfrozen successfully."))
+-                                            st.rerun()
+-                                        else:
+-                                            st.error(res)
+-                                elif status == "ACTIVE":
+-                                    freeze_confirmed = st.checkbox(
+-                                        f"Confirm temporarily freezing card •••• {last4}",
+-                                        key=f"confirm_freeze_chk_{card_ref or last4}_{idx}",
+-                                    )
+-                                    if st.button(
+-                                        "❄️ Freeze Card",
+-                                        key=f"freeze_{card_ref or last4}_{idx}",
+-                                        type="secondary",
+-                                        use_container_width=True,
+-                                        disabled=not card_ref or not freeze_confirmed,
+-                                    ):
+-                                        ok, res = execute_card_freeze_toggle(
+-                                            api,
+-                                            card_ref,
+-                                            freeze=True,
+-                                            confirmed=freeze_confirmed,
+-                                        )
+-                                        if ok:
+-                                            st.warning(res.get("message", f"Card •••• {last4} is now temporarily frozen."))
+-                                            st.rerun()
+-                                        else:
+-                                            st.error(res)
+-                                else:
+-                                    st.error("🚫 Card is permanently blocked.")
+-
+-                            with c_ctrl2:
+-                                if status == "BLOCKED":
+-                                    st.info("Permanent block is active for this card.")
+-                                elif pending_for_card:
+-                                    st.warning(
+-                                        f"⚠️ Confirm permanent block for card •••• {last4} "
+-                                        f"(Reason: {pending_for_card.get('reason') or 'Not specified'}). "
+-                                        "This cannot be undone from self-service."
+-                                    )
+-                                    conf_c1, conf_c2 = st.columns(2)
+-                                    with conf_c1:
+-                                        if st.button(
+-                                            "Confirm Permanent Block",
+-                                            type="primary",
+-                                            key=f"confirm_block_{card_ref or last4}_{idx}",
+-                                            use_container_width=True,
+-                                        ):
+-                                            ok, res = finalize_card_block(
+-                                                api,
+-                                                card_ref,
+-                                                pending_for_card.get("confirmation_id"),
+-                                                confirmed=True,
+-                                                reason=pending_for_card.get("reason"),
+-                                            )
+-                                            if ok:
+-                                                pending_blocks.pop(card_ref, None)
+-                                                st.success(res.get("message", f"Card •••• {last4} permanently blocked."))
+-                                                st.rerun()
+-                                            else:
+-                                                st.error(res)
+-                                    with conf_c2:
+-                                        if st.button(
+-                                            "Cancel Block",
+-                                            key=f"cancel_block_{card_ref or last4}_{idx}",
+-                                            use_container_width=True,
+-                                        ):
+-                                            finalize_card_block(
+-                                                api,
+-                                                card_ref,
+-                                                pending_for_card.get("confirmation_id"),
+-                                                confirmed=False,
+-                                                reason=pending_for_card.get("reason"),
+-                                            )
+-                                            pending_blocks.pop(card_ref, None)
+-                                            st.info("Card block request cancelled.")
+-                                            st.rerun()
+-                                else:
+-                                    with st.popover("🚨 Report Lost / Block", use_container_width=True):
+-                                        st.write(f"Request permanent block for card •••• {last4}?")
+-                                        st.caption("Step 1 of 2: Initiates a single-use confirmation token. Card remains unchanged until confirmed.")
+-                                        block_reason = st.selectbox(
+-                                            "Select reason",
+-                                            ["Lost Card", "Stolen Card", "Suspicious / Fraudulent Transaction"],
+-                                            key=f"reason_{card_ref or last4}_{idx}",
+-                                        )
+-                                        if st.button(
+-                                            "Request Permanent Block",
+-                                            type="primary",
+-                                            key=f"req_block_{card_ref or last4}_{idx}",
+-                                            disabled=not card_ref,
+-                                        ):
+-                                            ok, res = start_card_block_request(
+-                                                api,
+-                                                card_ref,
+-                                                reason=block_reason,
+-                                            )
+-                                            if ok:
+-                                                pending_blocks[card_ref] = {
+-                                                    "confirmation_id": res.get("confirmation_id"),
+-                                                    "reason": block_reason,
+-                                                    "expires_at": res.get("expires_at"),
+-                                                }
+-                                                st.rerun()
+-                                            else:
+-                                                st.error(res)
++                            from frontend.components.card_operations import render_card_controls
++                            render_card_controls(st, api, st.session_state, card)
+ 
+                             with st.expander("⚙️ View & Customize Transaction Limits"):
+                                 st.markdown(f"**Domestic ATM Cash Withdrawal:** {money(daily_lim)} per day")
+--- baseline/frontend/components/conversation.py
++++ frontend/components/conversation.py
+@@ -687,6 +687,7 @@
+ 
+ 
+ def render_messages(st, messages: list[dict], state, api=None):
++    from services.card_privacy import redact_card_text
+     outcomes = state.setdefault("support_action_outcomes", {})
+     seen_keys: set[str] = set()
+     for item in messages:
+@@ -702,7 +703,7 @@
+     for message in messages:
+         role = message.get("role", "assistant")
+         with st.chat_message("user" if role == "user" else "assistant"):
+-            text = _normalize_markdown_text(message.get("text") or "")
++            text = redact_card_text(_normalize_markdown_text(message.get("text") or ""))
+             if role == "user":
+                 clean_user_text, att_chips = _display_user_text_and_attachments(text)
+                 for att in att_chips:
+@@ -809,7 +810,10 @@
+                 message.get("pending_action") or message.get("support_close_confirmation")
+             ):
+                 action_type = ((message.get("pending_action") or {}).get("action") or {}).get("action_type")
+-                if action_type in {
++                if action_type in {"freeze_card", "unfreeze_card", "block_card"}:
++                    from frontend.components.card_operations import render_chat_card_confirmation
++                    render_chat_card_confirmation(st, api, state, message["pending_action"], seen_keys=seen_keys)
++                elif action_type in {
+                     "create_investigation", "link_investigation_evidence", "add_investigation_note",
+                     "change_investigation_status", "close_investigation",
+                 }:
+--- baseline/frontend/session_state.py
++++ frontend/session_state.py
+@@ -83,6 +83,9 @@
+     "session_validated_at": None,
+     "last_api_error": None,
+     "pending_card_block": {},
++    "pending_card_actions": {},
++    "card_action_outcomes": {},
++    "card_operation_notice": None,
+     "assistant_retry_payload": None,
+     "assistant_failed_turn": None,
+     "pending_scam_assessment_id": None,
+@@ -255,6 +258,9 @@
+     state.pop("last_audio_submission_key", None)
+     state["assistant_submission_in_progress"] = False
+     state["pending_card_block"] = {}
++    state["pending_card_actions"] = {}
++    state["card_action_outcomes"] = {}
++    state["card_operation_notice"] = None
+     state["last_api_error"] = None
+     state["last_audio_hash"] = None
+     state.pop("voice_session_scope", None)
+--- baseline/services/agent_tools.py
++++ services/agent_tools.py
+@@ -49,7 +49,7 @@
+     get_support_case_events,
+     list_support_cases,
+ )
+-from services.pending_action_service import create_pending_action
++from services.pending_action_service import create_pending_action, create_card_pending_action
+ from services.transaction_risk_persistence import (
+     create_transaction_assessment,
+     ensure_transaction_public_refs,
+@@ -264,6 +264,12 @@
+     {
+         "name": "get_card_details",
+         "description": "Retrieve the customer's card details."
++    },
++    {
++        "name": "propose_card_operation",
++        "description": "Prepare an owner-scoped card action for explicit confirmation. Never executes a card change.",
++        "parameters": {"card_ref": "opaque card reference from the authenticated card list",
++                       "operation": "freeze_card, unfreeze_card or block_card"},
+     },
+     {
+         "name": "get_loan_details",
+@@ -669,6 +675,14 @@
+             "customer_close_eligible": True,
+         }
+ 
++    elif tool_name == "propose_card_operation":
++        validate_arguments(arguments, ["card_ref", "operation"], required=["card_ref", "operation"])
++        if conversation_id is None or original_turn_id is None:
++            raise ValueError("The card proposal context is unavailable.")
++        pending = create_card_pending_action(principal, arguments["card_ref"], arguments["operation"],
++            conversation_id=conversation_id, original_turn_id=original_turn_id)
++        return pending.model_dump(mode="json")
++
+     # Scam tool context is injected by the trusted orchestration layer. The
+     # model schemas intentionally expose no text, customer or assessment IDs.
+     if tool_name == "assess_current_scam_message":
+@@ -811,7 +825,10 @@
+     # Cards
+     elif tool_name == "get_card_details":
+         validate_arguments(arguments, [])
+-        return get_card_details(customer_id)
++        # The assistant needs selection/status facts, never cardholder data,
++        # payment details, account balances or internal numeric identifiers.
++        return [{key: row[key] for key in ("card_ref", "card_type", "last_four", "status", "card_network")
++                 if key in row} for row in get_card_details(customer_id)]
+ 
+     # Loans
+     elif tool_name == "get_loan_details":
+--- baseline/services/assistant_service.py
++++ services/assistant_service.py
+@@ -227,7 +227,8 @@
+ 
+ def _redact_memory_text(value, limit=480):
+     """Bound and redact conversational text before it is sent for summarization."""
+-    text = re.sub(r"\s+", " ", str(value or "")).strip()
++    from services.card_assistant import redact_card_text
++    text = re.sub(r"\s+", " ", redact_card_text(value)).strip()
+     text = re.sub(
+         r"\b(otp|one[- ]time password|pin|cvv|password|passcode)\s*(?:is|:|=|-)?\s*[A-Za-z0-9-]{2,}",
+         r"\1 [redacted]", text, flags=re.I,
+@@ -2984,7 +2985,7 @@
+     "generate_budget_recommendations", "generate_financial_advisory_report",
+     "assess_current_scam_message", "get_scam_assessment",
+     "list_support_tickets", "get_support_ticket", "get_support_ticket_events",
+-    "propose_support_ticket", "prepare_support_ticket_close",
++    "propose_support_ticket", "prepare_support_ticket_close", "propose_card_operation",
+     "assess_transaction_risk", "list_transaction_risk_assessments",
+     "get_transaction_risk_assessment",
+     "list_investigations", "get_investigation", "propose_create_investigation",
+@@ -2994,6 +2995,10 @@
+ _APPLICATION_REF_SCHEMA = {"type": "string", "pattern": r"^VSA-[A-F0-9]{16}$"}
+ _ACCOUNT_TYPE_SCHEMA = {"type": "string", "enum": ["SAVINGS", "SALARY", "CURRENT"]}
+ _TOOL_PARAMETERS = {
++    "propose_card_operation": {
++        "card_ref": {"type": "string", "pattern": r"^VSC-[A-F0-9]{24}$"},
++        "operation": {"type": "string", "enum": ["freeze_card", "unfreeze_card", "block_card"]},
++    },
+     "get_recent_transactions": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}},
+     "search_transactions": {
+         "merchant": {"type": "string", "maxLength": 160},
+@@ -3130,6 +3135,8 @@
+         tool_name = definition["name"]
+         if tool_name == "calculate_emi":
+             required = ["principal", "annual_interest_rate", "tenure_months"]
++        elif tool_name == "propose_card_operation":
++            required = ["card_ref", "operation"]
+         elif tool_name in {
+             "get_monthly_transaction_summary", "compare_monthly_spending", "calculate_savings_rate", "detect_unusual_spending",
+             "generate_budget_recommendations", "generate_financial_advisory_report",
+@@ -3443,7 +3450,10 @@
+         return safe
+     if isinstance(value, (list, tuple)):
+         return [_safe_value(item) for item in value]
+-    if isinstance(value, (str, int, float, bool)) or value is None:
++    if isinstance(value, str):
++        from services.card_privacy import redact_card_text
++        return redact_card_text(value)
++    if isinstance(value, (int, float, bool)) or value is None:
+         return value
+     return str(value)
+ 
+@@ -4582,7 +4592,8 @@
+             history = conversation_service.get_recent_conversation_turns(
+                 principal, conversation_id, limit=_history_turn_limit()
+             )
+-        history = redact_application_history(history)
++        from services.card_assistant import redact_card_history
++        history = redact_card_history(redact_application_history(history))
+         historical_scam_reference = re.search(
+             r"\b(?:why|explain|tell me why)\b.{0,90}\b(?:first|previous|earlier|original|that|the)\s+(?:suspicious\s+|scam\s+)?message\b|"
+             r"\b(?:first|previous|earlier|original)\s+(?:suspicious\s+|scam\s+)?message\b.{0,90}\b(?:risky|suspicious|scam|unsafe|dangerous)\b",
+@@ -6123,6 +6134,16 @@
+                                 guarded=True, response_length=len(text),
+                             )
+                             return text, all_results, scam_assessment, pending_action, None
++                        if call.name == "propose_card_operation":
++                            pending_action = PendingAction.model_validate(data)
++                            if (pending_action.conversation_id != UUID(str(conversation_id))
++                                or pending_action.original_turn_id != UUID(str(original_turn_id))):
++                                raise ValueError("Card proposal context did not match.")
++                            result.status = "needs_confirmation"
++                            result.summary = "Prepared a card action; explicit confirmation is required."
++                            result.data = {"confirmation_id": str(pending_action.confirmation_id)}
++                            all_results.append(result)
++                            return pending_action.summary, all_results, scam_assessment, pending_action, None
+                         if call.name in investigation_mutation_tools:
+                             pending_action = PendingAction.model_validate(data)
+                             if (
+@@ -7570,13 +7591,14 @@
+             transcript = input_text
+ 
+         doc_context = ""
+-        persisted_text = input_text
++        from services.card_privacy import redact_card_text
++        persisted_text = redact_card_text(input_text)
+         has_attachments = bool(getattr(request, "attachments", None))
+         if has_attachments:
+             from services.document_processing_service import format_document_context_for_prompt
+             doc_context = format_document_context_for_prompt(request.attachments)
+             if doc_context:
+-                persisted_text = f"{doc_context}\n\nCustomer Message:\n{input_text}"
++                persisted_text = redact_card_text(f"{doc_context}\n\nCustomer Message:\n{input_text}")
+ 
+         output_mode = {
+             "speech_and_text": "both",
+@@ -7604,7 +7626,15 @@
+         transaction_risk_assessment = None
+         pending_action = None
+         support_close_confirmation = None
+-        if self.llm_provider is not None or self._llm_provider_error is not None:
++        from services.card_assistant import run_card_turn
++        card_turn = None if has_attachments or _has_scam_intent(input_text) else run_card_turn(
++            principal, input_text, response_language, execute_tool,
++            conversation_id=conversation_id, original_turn_id=user_turn["turn_id"],
++            history=conversation_service.get_recent_conversation_turns(principal, conversation_id, limit=4),
++        )
++        if card_turn is not None:
++            assistant_text, tool_results, pending_action = card_turn
++        elif self.llm_provider is not None or self._llm_provider_error is not None:
+             try:
+                 assistant_text, tool_results, scam_assessment, pending_action, support_close_confirmation = self._llm_response(
+                     principal, conversation_id, response_language, input_text, correlation_id,
+@@ -7790,6 +7820,8 @@
+             locals().get("tool_result")
+         ]
+         current_tool_results = [item for item in current_tool_results if item is not None]
++        assistant_text = redact_card_text(assistant_text)
++        transcript = redact_card_text(transcript) if transcript else None
+         formatting_started = time.perf_counter()
+         structured_banking_read = assistant_text.startswith(
+             "Here are the requested banking details from the available records:"
+@@ -7873,7 +7905,7 @@
+             response_language=response_language,
+             speech_output=speech_output,
+             speech_error_code=speech_error_code,
+-            tool_results=tool_results if (self.llm_provider is not None or self._llm_provider_error is not None) else ([tool_result] if tool_result is not None else []),
++            tool_results=current_tool_results,
+             scam_assessment=scam_assessment,
+             transaction_risk_assessment=transaction_risk_assessment,
+             pending_action=pending_action,
+--- baseline/services/banking_service.py
++++ services/banking_service.py
+@@ -394,92 +394,9 @@
+         conn.close()
+ 
+ 
+-def toggle_card_freeze(
+-    customer_id: int,
+-    last_four: str,
+-    freeze: bool | None = None,
+-    *,
+-    require_card_ref: bool = False,
+-) -> dict | None:
+-    """Toggle or set freeze status on a customer-owned card, with audit logging and notification."""
+-    identifier = str(last_four or "").strip()
+-    if require_card_ref and not CARD_REF_PATTERN.match(identifier):
+-        return None
+-
+-    conn = get_connection()
+-    try:
+-        conn.execute("BEGIN IMMEDIATE")
+-        card = _resolve_customer_card(conn, customer_id, identifier)
+-        if not card:
+-            conn.rollback()
+-            return None
+-
+-        resolved_last_four = card["last_four"]
+-        card_ref = card["card_ref"]
+-        current_status = str(card["status"] or "").upper()
+-        if current_status == "BLOCKED":
+-            conn.rollback()
+-            return {
+-                "card_ref": card_ref,
+-                "card_type": card["card_type"],
+-                "last_four": resolved_last_four,
+-                "status": "BLOCKED",
+-                "message": "Card is permanently blocked and cannot be unfrozen.",
+-                "success": False,
+-            }
+-
+-        if freeze is None:
+-            new_status = "ACTIVE" if current_status == "FROZEN" else "FROZEN"
+-        else:
+-            new_status = "FROZEN" if freeze else "ACTIVE"
+-
+-        changed = new_status != current_status
+-        if changed:
+-            conn.execute(
+-                """
+-                UPDATE cards
+-                SET status = ?
+-                WHERE card_id = ?
+-                """,
+-                (new_status, card["card_id"]),
+-            )
+-            action_name = "CARD_FROZEN" if new_status == "FROZEN" else "CARD_UNFROZEN"
+-            notif_action = "FROZEN" if new_status == "FROZEN" else "UNFROZEN"
+-            conn.execute(
+-                """
+-                INSERT INTO audit_logs (customer_id, action, details)
+-                VALUES (?, ?, ?)
+-                """,
+-                (
+-                    customer_id,
+-                    action_name,
+-                    f"card_ref={card_ref}|last_four={resolved_last_four}|status={new_status}",
+-                ),
+-            )
+-            _notify_card_security_event(
+-                card["customer_key"],
+-                card_ref=card_ref,
+-                last_four=resolved_last_four,
+-                card_type=card["card_type"],
+-                action=notif_action,
+-                event_ref=f"card-{notif_action.lower()}-{card_ref}-{secrets.token_hex(6)}",
+-                conn=conn,
+-            )
+-        conn.commit()
+-
+-        return {
+-            "card_ref": card_ref,
+-            "card_type": card["card_type"],
+-            "last_four": resolved_last_four,
+-            "status": new_status,
+-            "message": f"Card •••• {resolved_last_four} is now {new_status.lower()}.",
+-            "success": True,
+-        }
+-    except Exception:
+-        conn.rollback()
+-        raise
+-    finally:
+-        conn.close()
++def toggle_card_freeze(*args, **kwargs):
++    """Retired numeric/customer-ID mutation; use principal-bound pending actions."""
++    raise CardConflictError("Legacy card mutations are retired. Use the authenticated card confirmation workflow.")
+ 
+ 
+ def _sanitize_block_reason(reason: str | None) -> str | None:
+@@ -491,512 +408,21 @@
+     return cleaned[:160]
+ 
+ 
+-def request_customer_card_block(
+-    customer_key: str,
+-    session_id: str,
+-    card_ref: str,
+-    *,
+-    reason: str | None = None,
+-) -> dict:
+-    """Create a single-use, session-bound, time-limited confirmation for permanent card block."""
+-    if not CARD_REF_PATTERN.match(str(card_ref or "").strip()):
+-        raise CardNotFoundError("Card not found.")
+-
+-    session_id_str = str(session_id)
+-    clean_reason = _sanitize_block_reason(reason)
+-    now = _utc_now()
+-    now_str = _format_utc(now)
+-    expires_at = now + timedelta(seconds=CARD_BLOCK_CONFIRMATION_TTL_SECONDS)
+-    expires_str = _format_utc(expires_at)
+-
+-    conn = get_connection()
+-    try:
+-        conn.execute("BEGIN IMMEDIATE")
+-        card = conn.execute(
+-            """
+-            SELECT c.card_id, c.card_type, c.last_four, c.status, r.card_ref,
+-                   cust.customer_id, cust.customer_key
+-            FROM cards c
+-            JOIN accounts a ON c.account_id = a.account_id
+-            JOIN customers cust ON a.customer_id = cust.customer_id
+-            JOIN card_public_refs r ON c.card_id = r.card_id
+-            WHERE r.card_ref = ? AND cust.customer_key = ?
+-            """,
+-            (card_ref, customer_key),
+-        ).fetchone()
+-        if not card:
+-            conn.rollback()
+-            raise CardNotFoundError("Card not found.")
+-
+-        if str(card["status"] or "").upper() == "BLOCKED":
+-            conn.rollback()
+-            raise CardConflictError("Card is already permanently blocked.")
+-
+-        conn.execute(
+-            """
+-            UPDATE card_action_confirmations
+-            SET status = 'expired'
+-            WHERE customer_key = ?
+-              AND card_id = ?
+-              AND status = 'pending'
+-              AND expires_at <= ?
+-            """,
+-            (customer_key, card["card_id"], now_str),
+-        )
+-
+-        confirmation_id = f"cbk_{secrets.token_hex(12)}"
+-        conn.execute(
+-            """
+-            INSERT INTO card_action_confirmations (
+-                confirmation_id, customer_key, session_id, card_id,
+-                action_type, reason, status, created_at, expires_at
+-            )
+-            VALUES (?, ?, ?, ?, 'block_card', ?, 'pending', ?, ?)
+-            """,
+-            (
+-                confirmation_id,
+-                customer_key,
+-                session_id_str,
+-                card["card_id"],
+-                clean_reason,
+-                now_str,
+-                expires_str,
+-            ),
+-        )
+-        conn.execute(
+-            """
+-            INSERT INTO audit_logs (customer_id, action, details)
+-            VALUES (?, 'CARD_BLOCK_REQUESTED', ?)
+-            """,
+-            (
+-                card["customer_id"],
+-                f"card_ref={card_ref}|last_four={card['last_four']}|confirmation_id={confirmation_id}",
+-            ),
+-        )
+-        conn.commit()
+-        return {
+-            "confirmation_id": confirmation_id,
+-            "card_ref": card_ref,
+-            "card_type": card["card_type"],
+-            "last_four": card["last_four"],
+-            "status": card["status"],
+-            "reason": clean_reason,
+-            "expires_at": expires_at.isoformat(),
+-            "message": (
+-                f"Confirmation required to permanently block card •••• {card['last_four']}. "
+-                "Card status remains unchanged until confirmed."
+-            ),
+-        }
+-    except Exception:
+-        conn.rollback()
+-        raise
+-    finally:
+-        conn.close()
+-
+-
+-def confirm_customer_card_block(
+-    customer_key: str,
+-    session_id: str,
+-    card_ref: str,
+-    confirmation_id: str,
+-    *,
+-    confirmed: bool = True,
+-    reason: str | None = None,
+-) -> dict:
+-    """Confirm (or decline) a pending single-use permanent card block."""
+-    if not CARD_REF_PATTERN.match(str(card_ref or "").strip()):
+-        raise CardNotFoundError("Card not found.")
+-
+-    session_id_str = str(session_id)
+-    clean_reason = _sanitize_block_reason(reason)
+-    now = _utc_now()
+-    now_str = _format_utc(now)
+-
+-    conn = get_connection()
+-    try:
+-        conn.execute("BEGIN IMMEDIATE")
+-        card = conn.execute(
+-            """
+-            SELECT c.card_id, c.card_type, c.last_four, c.status, r.card_ref,
+-                   cust.customer_id, cust.customer_key
+-            FROM cards c
+-            JOIN accounts a ON c.account_id = a.account_id
+-            JOIN customers cust ON a.customer_id = cust.customer_id
+-            JOIN card_public_refs r ON c.card_id = r.card_id
+-            WHERE r.card_ref = ? AND cust.customer_key = ?
+-            """,
+-            (card_ref, customer_key),
+-        ).fetchone()
+-        if not card:
+-            conn.rollback()
+-            raise CardNotFoundError("Card not found.")
+-
+-        conf = conn.execute(
+-            """
+-            SELECT confirmation_id, customer_key, session_id, card_id,
+-                   action_type, reason, status, expires_at
+-            FROM card_action_confirmations
+-            WHERE confirmation_id = ?
+-            """,
+-            (confirmation_id,),
+-        ).fetchone()
+-        if (
+-            not conf
+-            or conf["customer_key"] != customer_key
+-            or conf["card_id"] != card["card_id"]
+-        ):
+-            conn.rollback()
+-            raise CardNotFoundError("Card block confirmation not found.")
+-
+-        if conf["session_id"] != str(session_id):
+-            conn.rollback()
+-            raise CardSessionMismatchError(
+-                "Confirmation belongs to a different session. Please request a new confirmation."
+-            )
+-
+-        if conf["status"] != "pending":
+-            conn.rollback()
+-            raise CardConflictError("Confirmation has already been used or cancelled.")
+-
+-        if _parse_utc(conf["expires_at"]) <= now:
+-            conn.execute(
+-                """
+-                UPDATE card_action_confirmations
+-                SET status = 'expired', consumed_at = ?
+-                WHERE confirmation_id = ? AND status = 'pending'
+-                """,
+-                (now_str, confirmation_id),
+-            )
+-            conn.commit()
+-            raise CardConflictError("Confirmation has expired. Please request a new confirmation.")
+-
+-        if not confirmed:
+-            conn.execute(
+-                """
+-                UPDATE card_action_confirmations
+-                SET status = 'declined', consumed_at = ?
+-                WHERE confirmation_id = ? AND status = 'pending'
+-                """,
+-                (now_str, confirmation_id),
+-            )
+-            conn.execute(
+-                """
+-                INSERT INTO audit_logs (customer_id, action, details)
+-                VALUES (?, 'CARD_BLOCK_DECLINED', ?)
+-                """,
+-                (
+-                    card["customer_id"],
+-                    f"card_ref={card_ref}|last_four={card['last_four']}|confirmation_id={confirmation_id}",
+-                ),
+-            )
+-            conn.commit()
+-            return {
+-                "card_ref": card_ref,
+-                "card_type": card["card_type"],
+-                "last_four": card["last_four"],
+-                "status": card["status"],
+-                "confirmation_id": confirmation_id,
+-                "reason": conf["reason"],
+-                "success": False,
+-                "message": f"Card block cancelled. Card •••• {card['last_four']} remains {card['status'].lower()}.",
+-            }
+-
+-        if str(card["status"] or "").upper() == "BLOCKED":
+-            conn.execute(
+-                """
+-                UPDATE card_action_confirmations
+-                SET status = 'expired', consumed_at = ?
+-                WHERE confirmation_id = ? AND status = 'pending'
+-                """,
+-                (now_str, confirmation_id),
+-            )
+-            conn.commit()
+-            raise CardConflictError("Card is already permanently blocked.")
+-
+-        effective_reason = clean_reason or conf["reason"] or "Reported by cardholder"
+-        consumed = conn.execute(
+-            """
+-            UPDATE card_action_confirmations
+-            SET status = 'executed', consumed_at = ?, reason = ?
+-            WHERE confirmation_id = ? AND status = 'pending'
+-            """,
+-            (now_str, effective_reason, confirmation_id),
+-        )
+-        if consumed.rowcount != 1:
+-            conn.rollback()
+-            raise CardConflictError("Confirmation has already been consumed.")
+-
+-        conn.execute(
+-            """
+-            UPDATE cards
+-            SET status = 'BLOCKED'
+-            WHERE card_id = ?
+-            """,
+-            (card["card_id"],),
+-        )
+-        conn.execute(
+-            """
+-            INSERT INTO audit_logs (customer_id, action, details)
+-            VALUES (?, 'CARD_BLOCK_CONFIRMED', ?)
+-            """,
+-            (
+-                card["customer_id"],
+-                f"card_ref={card_ref}|last_four={card['last_four']}|confirmation_id={confirmation_id}|reason={effective_reason}",
+-            ),
+-        )
+-        _notify_card_security_event(
+-            customer_key,
+-            card_ref=card_ref,
+-            last_four=card["last_four"],
+-            card_type=card["card_type"],
+-            action="BLOCKED",
+-            reason=effective_reason,
+-            event_ref=f"card-block-{confirmation_id}",
+-            conn=conn,
+-        )
+-        conn.commit()
+-
+-        return {
+-            "card_ref": card_ref,
+-            "card_type": card["card_type"],
+-            "last_four": card["last_four"],
+-            "status": "BLOCKED",
+-            "confirmation_id": confirmation_id,
+-            "reason": effective_reason,
+-            "success": True,
+-            "message": f"Card •••• {card['last_four']} has been permanently blocked.",
+-        }
+-    except Exception:
+-        conn.rollback()
+-        raise
+-    finally:
+-        conn.close()
+-
+-
+-# --------------------------------------------------
+-# REQUEST CARD BLOCK
+-# --------------------------------------------------
+-
+-def request_card_block(customer_id, card_id):
+-    """
+-    Creates a pending card-block request.
+-    The card remains ACTIVE until confirmation.
+-    """
+-
+-    conn = get_connection()
+-
+-    try:
+-        conn.execute("BEGIN IMMEDIATE")
+-
+-        card = conn.execute("""
+-            SELECT
+-                c.card_id,
+-                c.card_type,
+-                c.last_four,
+-                c.status
+-            FROM cards c
+-            JOIN accounts a ON c.account_id = a.account_id
+-            WHERE c.card_id = ?
+-              AND a.customer_id = ?
+-        """, (card_id, customer_id)).fetchone()
+-
+-        if not card:
+-            conn.rollback()
+-            return None
+-
+-        card = dict(card)
+-
+-        if card["status"].upper() != "ACTIVE":
+-            conn.rollback()
+-
+-            return {
+-                "card": card,
+-                "request_pending": False,
+-                "already_blocked": card["status"].upper() == "BLOCKED",
+-                "message": f"Card status is {card['status']}.",
+-            }
+-
+-        pending_details = f"card_id={card_id}|status=PENDING"
+-
+-        existing = conn.execute("""
+-            SELECT log_id
+-            FROM audit_logs
+-            WHERE customer_id = ?
+-              AND action = 'CARD_BLOCK_REQUESTED'
+-              AND details = ?
+-            ORDER BY log_id DESC
+-            LIMIT 1
+-        """, (customer_id, pending_details)).fetchone()
+-
+-        if existing:
+-            conn.commit()
+-
+-            return {
+-                "card": card,
+-                "request_pending": True,
+-                "already_blocked": False,
+-                "message": "A card-block request is already awaiting confirmation.",
+-            }
+-
+-        conn.execute("""
+-            INSERT INTO audit_logs (
+-                customer_id,
+-                action,
+-                details
+-            )
+-            VALUES (?, ?, ?)
+-        """, (
+-            customer_id,
+-            "CARD_BLOCK_REQUESTED",
+-            pending_details,
+-        ))
+-
+-        conn.commit()
+-
+-        return {
+-            "card": card,
+-            "request_pending": True,
+-            "already_blocked": False,
+-            "message": "Block request created. Card is still ACTIVE.",
+-        }
+-
+-    except Exception:
+-        conn.rollback()
+-        raise
+-
+-    finally:
+-        conn.close()
+-
+-
+-# --------------------------------------------------
+-# CONFIRM CARD BLOCK
+-# --------------------------------------------------
+-
+-def confirm_card_block(customer_id, card_id):
+-    """
+-    Blocks a card only when a matching pending request exists.
+-    Updates the audit record so the same request cannot be reused.
+-    """
+-
+-    conn = get_connection()
+-
+-    try:
+-        conn.execute("BEGIN IMMEDIATE")
+-
+-        card = conn.execute("""
+-            SELECT
+-                c.card_id,
+-                c.card_type,
+-                c.last_four,
+-                c.status
+-            FROM cards c
+-            JOIN accounts a ON c.account_id = a.account_id
+-            WHERE c.card_id = ?
+-              AND a.customer_id = ?
+-        """, (card_id, customer_id)).fetchone()
+-
+-        if not card:
+-            conn.rollback()
+-            return None
+-
+-        card = dict(card)
+-
+-        if card["status"].upper() == "BLOCKED":
+-            conn.commit()
+-
+-            return {
+-                "card": card,
+-                "blocked": True,
+-                "already_blocked": True,
+-                "message": "This card is already blocked.",
+-            }
+-
+-        if card["status"].upper() != "ACTIVE":
+-            conn.rollback()
+-
+-            return {
+-                "card": card,
+-                "blocked": False,
+-                "already_blocked": False,
+-                "message": f"Card cannot be blocked from status {card['status']}.",
+-            }
+-
+-        pending_details = f"card_id={card_id}|status=PENDING"
+-
+-        pending = conn.execute("""
+-            SELECT log_id
+-            FROM audit_logs
+-            WHERE customer_id = ?
+-              AND action = 'CARD_BLOCK_REQUESTED'
+-              AND details = ?
+-            ORDER BY log_id DESC
+-            LIMIT 1
+-        """, (customer_id, pending_details)).fetchone()
+-
+-        if not pending:
+-            conn.rollback()
+-
+-            return {
+-                "card": card,
+-                "blocked": False,
+-                "already_blocked": False,
+-                "message": "No pending card-block request exists.",
+-            }
+-
+-        # Update card status.
+-        conn.execute("""
+-            UPDATE cards
+-            SET status = 'BLOCKED'
+-            WHERE card_id = ?
+-        """, (card_id,))
+-
+-        # Mark the pending request as confirmed.
+-        # This prevents the same request from being reused.
+-        conn.execute("""
+-            UPDATE audit_logs
+-            SET details = ?
+-            WHERE log_id = ?
+-        """, (
+-            f"card_id={card_id}|status=CONFIRMED",
+-            pending["log_id"],
+-        ))
+-
+-        # Record the completed card-block operation.
+-        conn.execute("""
+-            INSERT INTO audit_logs (
+-                customer_id,
+-                action,
+-                details
+-            )
+-            VALUES (?, ?, ?)
+-        """, (
+-            customer_id,
+-            "CARD_BLOCK_CONFIRMED",
+-            f"card_id={card_id}|status=BLOCKED",
+-        ))
+-
+-        conn.commit()
+-
+-        card["status"] = "BLOCKED"
+-
+-        return {
+-            "card": card,
+-            "blocked": True,
+-            "already_blocked": False,
+-            "message": "Card successfully marked as BLOCKED in the demo database.",
+-        }
+-
+-    except Exception:
+-        conn.rollback()
+-        raise
+-
+-    finally:
+-        conn.close()
+-
+-
+-# --------------------------------------------------
+-# LOAN DETAILS
+-# --------------------------------------------------
++def request_customer_card_block(*args, **kwargs):
++    raise CardConflictError("Legacy card confirmations are retired. Request a new authenticated pending action.")
++
++
++def confirm_customer_card_block(*args, **kwargs):
++    raise CardConflictError("Legacy card confirmations are retired. Request a new authenticated pending action.")
++
++
++def request_card_block(*args, **kwargs):
++    raise CardConflictError("Numeric card mutations are retired. Use an authenticated opaque card reference.")
++
++
++def confirm_card_block(*args, **kwargs):
++    raise CardConflictError("Numeric card mutations are retired. Use an authenticated opaque card reference.")
++
+ 
+ def get_loan_details(customer_id):
+     profile = get_customer_profile_by_reference(customer_id)
+--- baseline/services/database.py
++++ services/database.py
+@@ -130,6 +130,54 @@
+     conn.row_factory = sqlite3.Row
+     conn.execute("PRAGMA foreign_keys = ON")
+     return conn
++
++
++def _upgrade_card_pending_actions(conn):
++    conn.execute("SAVEPOINT card_pending_upgrade")
++    try:
++        _upgrade_card_pending_actions_schema(conn)
++    except Exception:
++        conn.execute("ROLLBACK TO card_pending_upgrade")
++        conn.execute("RELEASE card_pending_upgrade")
++        raise
++    conn.execute("RELEASE card_pending_upgrade")
++
++
++def _upgrade_card_pending_actions_schema(conn):
++    """Preserve all pending rows while extending the existing confirmation store.
++
++    SQLite cannot alter a CHECK or NOT NULL constraint. Copy and rename within
++    the initializer's transaction; no customer/card records are rebuilt.
++    """
++    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'pending_actions'").fetchone()[0]
++    if "'freeze_card'" not in sql:
++        conn.execute("""CREATE TABLE pending_actions_card_upgrade (
++            confirmation_id TEXT PRIMARY KEY, customer_key TEXT NOT NULL,
++            session_id TEXT, conversation_id TEXT, original_turn_id TEXT,
++            action_type TEXT NOT NULL CHECK (action_type IN
++                ('create_support_ticket','freeze_card','unfreeze_card','block_card')),
++            action_json TEXT NOT NULL,
++            status TEXT NOT NULL DEFAULT 'pending'
++                CHECK (status IN ('pending','executed','declined','expired')),
++            created_at TEXT NOT NULL, expires_at TEXT NOT NULL, consumed_at TEXT,
++            result_ticket_ref TEXT, action_context TEXT,
++            CHECK (status != 'pending' OR (session_id IS NOT NULL AND session_id != '' AND
++                ((action_type = 'create_support_ticket' AND conversation_id IS NOT NULL AND original_turn_id IS NOT NULL)
++                 OR (action_type != 'create_support_ticket' AND action_context IS NOT NULL)))),
++            FOREIGN KEY (conversation_id) REFERENCES conversations(conversation_id),
++            FOREIGN KEY (original_turn_id) REFERENCES conversation_turns(turn_id)
++        )""")
++        conn.execute("""INSERT INTO pending_actions_card_upgrade
++            (confirmation_id,customer_key,session_id,conversation_id,original_turn_id,
++             action_type,action_json,status,created_at,expires_at,consumed_at,result_ticket_ref)
++            SELECT confirmation_id,customer_key,session_id,conversation_id,original_turn_id,
++             action_type,action_json,status,created_at,expires_at,consumed_at,result_ticket_ref
++            FROM pending_actions""")
++        conn.execute("DROP TABLE pending_actions")
++        conn.execute("ALTER TABLE pending_actions_card_upgrade RENAME TO pending_actions")
++    card_columns = {row['name'] for row in conn.execute("PRAGMA table_info(cards)")}
++    if "state_version" not in card_columns:
++        conn.execute("ALTER TABLE cards ADD COLUMN state_version INTEGER NOT NULL DEFAULT 0")
+ 
+ 
+ def initialize_database():
+@@ -551,6 +599,7 @@
+                 "consumed_at = COALESCE(consumed_at, created_at) "
+                 "WHERE original_turn_id IS NULL OR original_turn_id = ''"
+             )
++        _upgrade_card_pending_actions(conn)
+         conn.execute(
+             "CREATE INDEX IF NOT EXISTS idx_pending_actions_owner_session_expiry "
+             "ON pending_actions(customer_key, session_id, status, expires_at)"
+--- baseline/services/pending_action_service.py
++++ services/pending_action_service.py
+@@ -11,6 +11,7 @@
+ from backend.api_models import (
+     ConfirmationRequest,
+     ConfirmationResponse,
++    CardOperationAction,
+     PendingAction,
+     SupportTicketCreateAction,
+     ToolExecutionResult,
+@@ -202,6 +203,14 @@
+     request: ConfirmationRequest,
+ ) -> ConfirmationResponse:
+     """Confirm, decline, or expire an action atomically with its side effect."""
++    if request.action_type in {"freeze_card", "unfreeze_card", "block_card"}:
++        if not request.card_ref:
++            raise PendingActionConflict("Confirmation card reference does not match.")
++        return confirm_card_pending_action(
++            principal, confirmation_id, card_ref=request.card_ref,
++            operation=request.action_type, confirmed=request.confirmed,
++            conversation_id=request.conversation_id, original_turn_id=request.original_turn_id,
++        )
+     _customer_id(principal)
+     confirmation_id = str(confirmation_id)
+     conversation_id = str(request.conversation_id)
+@@ -335,3 +344,108 @@
+             status="executed",
+             action_result=result,
+         )
++
++
++def create_card_pending_action(principal, card_ref, operation, *, conversation_id=None, original_turn_id=None):
++    """Use the existing pending-action lifecycle for both dashboard and chat proposals."""
++    from services.card_operations import owned_card, validate_operation
++    _customer_id(principal)
++    now = _now()
++    confirmation_id = uuid4()
++    context = "card_dashboard"
++    if conversation_id is not None or original_turn_id is not None:
++        try:
++            conversation_id = str(UUID(str(conversation_id)))
++            original_turn_id = str(UUID(str(original_turn_id)))
++        except (ValueError, TypeError, AttributeError):
++            raise PendingActionNotFound("Confirmation context not found.") from None
++        context = f"conversation:{conversation_id}:{original_turn_id}"
++    with _transaction() as conn:
++        card = owned_card(conn, principal, card_ref)
++        validate_operation(card, operation)
++        if conversation_id:
++            origin = conn.execute("""SELECT 1 FROM conversations c
++                JOIN conversation_turns t ON t.conversation_id = c.conversation_id
++                WHERE c.customer_key = ? AND c.conversation_id = ? AND t.turn_id = ?
++                AND t.role = 'user' AND t.deleted_at IS NULL""",
++                (principal.customer_key, conversation_id, original_turn_id)).fetchone()
++            if not origin:
++                raise PendingActionNotFound("Confirmation context not found.")
++        action = CardOperationAction(action_type=operation, card_ref=card_ref,
++                                     expected_status=card["status"], state_version=card["state_version"])
++        encoded = action.model_dump_json()
++        now_text = _timestamp(now)
++        _clear_expired_payloads(conn, now_text)
++        previous = conn.execute("""SELECT confirmation_id, action_json, expires_at FROM pending_actions
++            WHERE customer_key = ? AND session_id = ? AND action_context = ? AND status = 'pending'
++            AND action_type IN ('freeze_card','unfreeze_card','block_card')""",
++            (principal.customer_key, str(principal.session_id), context)).fetchall()
++        for row in previous:
++            data = json.loads(row["action_json"])
++            if data.get("card_ref") != card_ref:
++                continue
++            if conversation_id and row["action_json"] == encoded:
++                return PendingAction(confirmation_id=UUID(row["confirmation_id"]), conversation_id=UUID(conversation_id),
++                    original_turn_id=UUID(original_turn_id), summary=card_proposal_summary(card, operation),
++                    action=action, expires_at=_parse_timestamp(row["expires_at"]))
++            conn.execute("UPDATE pending_actions SET status = 'declined', action_json = '{}', consumed_at = ? WHERE confirmation_id = ?",
++                         (now_text, row["confirmation_id"]))
++        expires_at = now + timedelta(seconds=_ttl_seconds())
++        conn.execute("""INSERT INTO pending_actions (confirmation_id,customer_key,session_id,conversation_id,
++            original_turn_id,action_type,action_json,status,created_at,expires_at,action_context)
++            VALUES (?,?,?,?,?,?,?,'pending',?,?,?)""",
++            (str(confirmation_id),principal.customer_key,str(principal.session_id),conversation_id,
++             original_turn_id,operation,encoded,now_text,_timestamp(expires_at),context))
++    if conversation_id:
++        return PendingAction(confirmation_id=confirmation_id, conversation_id=UUID(conversation_id),
++            original_turn_id=UUID(original_turn_id), summary=card_proposal_summary(card, operation),
++            action=action, expires_at=expires_at)
++    return {"confirmation_id": str(confirmation_id), "card_ref": card_ref, "card_type": card["card_type"],
++            "last_four": card["last_four"], "status": card["status"], "expires_at": _timestamp(expires_at),
++            "message": card_proposal_summary(card, operation)}
++
++
++def card_proposal_summary(card, operation):
++    label = {"freeze_card": "Temporarily freeze", "unfreeze_card": "Unfreeze", "block_card": "Permanently block"}[operation]
++    notice = " This is permanent and cannot be undone here." if operation == "block_card" else " Temporary freezing can be reversed with a separately confirmed unfreeze."
++    return f"{label} {card['card_type'].lower()} card ending {card['last_four']}?{notice} No change has been made. Confirm to proceed."
++
++
++def confirm_card_pending_action(principal, confirmation_id, *, card_ref, operation, confirmed,
++                                conversation_id=None, original_turn_id=None):
++    from services.card_operations import owned_card, apply_confirmed_operation
++    _customer_id(principal)
++    with _transaction() as conn:
++        owned_card(conn, principal, card_ref)
++        now_text = _timestamp(_now())
++        _clear_expired_payloads(conn, now_text)
++        row = conn.execute("SELECT * FROM pending_actions WHERE confirmation_id = ?", (str(confirmation_id),)).fetchone()
++        if row is None or row["customer_key"] != principal.customer_key or row["session_id"] != str(principal.session_id):
++            raise PendingActionNotFound("Confirmation not found.")
++        context = f"conversation:{conversation_id}:{original_turn_id}" if conversation_id is not None else "card_dashboard"
++        if row["action_context"] != context or row["action_type"] != operation:
++            raise PendingActionConflict("Confirmation context or operation does not match.")
++        if row["status"] == "expired":
++            return ConfirmationResponse(confirmation_id=UUID(str(confirmation_id)), status="expired")
++        if row["status"] != "pending":
++            raise PendingActionConflict("Confirmation has already been used or cancelled.")
++        try:
++            action = CardOperationAction.model_validate_json(row["action_json"])
++        except ValidationError:
++            raise PendingActionConflict("The stored card action is invalid.") from None
++        if action.card_ref != card_ref or action.action_type != operation:
++            raise PendingActionConflict("Confirmation card or operation does not match.")
++        if conversation_id:
++            origin = conn.execute("""SELECT 1 FROM conversation_turns t JOIN conversations c
++                ON c.conversation_id = t.conversation_id WHERE t.turn_id = ? AND c.conversation_id = ?
++                AND c.customer_key = ? AND t.role = 'user' AND t.deleted_at IS NULL""",
++                (str(original_turn_id),str(conversation_id),principal.customer_key)).fetchone()
++            if not origin:
++                raise PendingActionConflict("Originating customer turn is no longer valid.")
++        result = apply_confirmed_operation(conn, principal, action, confirmation_id) if confirmed else None
++        status = "executed" if confirmed else "declined"
++        conn.execute("UPDATE pending_actions SET status = ?, action_json = '{}', consumed_at = ? WHERE confirmation_id = ? AND status = 'pending'",
++                     (status,now_text,str(confirmation_id)))
++        return ConfirmationResponse(confirmation_id=UUID(str(confirmation_id)), status=status,
++            action_result=ToolExecutionResult(tool_call_id=UUID(str(confirmation_id)), tool_name=operation,
++                status="succeeded", summary=result["message"], data=result) if result else None)
+--- baseline/backend/test_phase2a_security.py
++++ backend/test_phase2a_security.py
+@@ -95,28 +95,29 @@
+             f"/api/v1/me/cards/{card_ref}/freeze",
+             json={"freeze": True, "confirmed": False},
+         )
+-        self.assertEqual(unconf.status_code, 400)
++        self.assertEqual(unconf.status_code, 422)
+ 
+         # Raw last_four or numeric id rejected on card_ref route
+         self.assertEqual(
+-            self.client.post(f"/api/v1/me/cards/{active_card['last_four']}/freeze").status_code,
++            self.client.post(f"/api/v1/me/cards/{active_card['last_four']}/freeze-request", json={"freeze":True}).status_code,
+             404,
+         )
+-        self.assertEqual(self.client.post("/api/v1/me/cards/1/freeze").status_code, 404)
+-
+-        # Freeze happy path
++        self.assertEqual(self.client.post("/api/v1/me/cards/1/freeze-request", json={"freeze":True}).status_code, 404)
++
++        # Freeze/unfreeze require server-issued, operation-bound confirmations.
++        freeze_token = self.client.post(f"/api/v1/me/cards/{card_ref}/freeze-request", json={"freeze":True}).json()["confirmation_id"]
+         frozen = self.client.post(
+             f"/api/v1/me/cards/{card_ref}/freeze",
+-            json={"freeze": True, "confirmed": True},
++            json={"freeze": True, "confirmed": True, "confirmation_id":freeze_token},
+         )
+         self.assertEqual(frozen.status_code, 200, frozen.text)
+         self.assertEqual(frozen.json()["status"], "FROZEN")
+         self.assertNotIn("card_id", frozen.json())
+ 
+-        # Unfreeze happy path
++        unfreeze_token = self.client.post(f"/api/v1/me/cards/{card_ref}/freeze-request", json={"freeze":False}).json()["confirmation_id"]
+         unfrozen = self.client.post(
+             f"/api/v1/me/cards/{card_ref}/freeze",
+-            json={"freeze": False, "confirmed": True},
++            json={"freeze": False, "confirmed": True, "confirmation_id":unfreeze_token},
+         )
+         self.assertEqual(unfrozen.status_code, 200, unfrozen.text)
+         self.assertEqual(unfrozen.json()["status"], "ACTIVE")
+@@ -184,7 +185,7 @@
+                 404,
+             )
+             self.assertEqual(
+-                priya_client.post(f"/api/v1/me/cards/{card_ref}/freeze").status_code,
++                priya_client.post(f"/api/v1/me/cards/{card_ref}/freeze-request",json={"freeze":True}).status_code,
+                 404,
+             )
+ 
+@@ -204,14 +205,14 @@
+                 f"/api/v1/me/cards/{card_ref}/block",
+                 json={"confirmation_id": conf_id_2, "confirmed": True},
+             )
+-            self.assertEqual(mismatch.status_code, 403)
++            self.assertEqual(mismatch.status_code, 404)
+ 
+         # Expiry enforcement
+         past = (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+         conn = database.get_connection()
+         try:
+             conn.execute(
+-                "UPDATE card_action_confirmations SET expires_at = ? WHERE confirmation_id = ?",
++                "UPDATE pending_actions SET expires_at = ? WHERE confirmation_id = ?",
+                 (past, conf_id_2),
+             )
+             conn.commit()
+@@ -253,8 +254,8 @@
+         # Blocked card cannot be unfrozen
+         self.assertEqual(
+             self.client.post(
+-                f"/api/v1/me/cards/{card_ref}/freeze",
+-                json={"freeze": False, "confirmed": True},
++                f"/api/v1/me/cards/{card_ref}/freeze-request",
++                json={"freeze": False},
+             ).status_code,
+             409,
+         )
+--- baseline/frontend/security_helpers.py
++++ frontend/security_helpers.py
+@@ -18,18 +18,22 @@
+     card_ref: str | None,
+     *,
+     freeze: bool,
+-    confirmed: bool = True,
++    confirmed: bool,
++    confirmation_id: str | None = None,
+ ) -> tuple[bool, dict[str, Any] | str]:
+     """Call backend freeze/unfreeze endpoint using opaque card_ref with explicit confirmation."""
+     if not card_ref:
+         return False, "Card reference is unavailable. Refresh the page and try again."
+     if not confirmed:
+         return False, "Please confirm the card freeze action before proceeding."
++    if not confirmation_id:
++        return False, "Request a card action confirmation before proceeding."
+     try:
+         result = api.toggle_card_freeze(
+             card_ref,
+             freeze=freeze,
+             confirmed=confirmed,
++            confirmation_id=confirmation_id,
+         )
+         return True, result
+     except APIError as exc:
+@@ -61,7 +65,7 @@
+     card_ref: str | None,
+     confirmation_id: str | None,
+     *,
+-    confirmed: bool = True,
++    confirmed: bool,
+     reason: str | None = None,
+ ) -> tuple[bool, dict[str, Any] | str]:
+     """Confirm or cancel a pending single-use permanent card block via API."""
+--- baseline/frontend/test_phase2a_security_ui.py
++++ frontend/test_phase2a_security_ui.py
+@@ -36,14 +36,14 @@
+             self._response(200, [{"login_result": "SUCCESS"}]),
+         ]
+ 
+-        self.api.toggle_card_freeze(card_ref, freeze=True, confirmed=True)
++        self.api.toggle_card_freeze(card_ref, freeze=True, confirmed=True, confirmation_id="operation-token")
+         self.api.request_card_block(card_ref, reason="Lost Card")
+         self.api.confirm_card_block(card_ref, "cbk_1234567890", confirmed=True, reason="Lost Card")
+         self.api.get_security_activity(limit=10)
+ 
+         calls = self.session.request.call_args_list
+         self.assertEqual(calls[0].args, ("POST", f"http://localhost:8000/api/v1/me/cards/{card_ref}/freeze"))
+-        self.assertEqual(calls[0].kwargs["json"], {"freeze": True, "confirmed": True})
++        self.assertEqual(calls[0].kwargs["json"], {"freeze": True, "confirmed": True, "confirmation_id":"operation-token"})
+ 
+         self.assertEqual(calls[1].args, ("POST", f"http://localhost:8000/api/v1/me/cards/{card_ref}/block-request"))
+         self.assertEqual(calls[1].kwargs["json"], {"reason": "Lost Card"})
+@@ -70,7 +70,7 @@
+         api.toggle_card_freeze.assert_not_called()
+ 
+         api.toggle_card_freeze.side_effect = APIError(409, "Card is permanently blocked.")
+-        ok_err, msg_err = execute_card_freeze_toggle(api, "VSC-" + "1" * 24, freeze=False, confirmed=True)
++        ok_err, msg_err = execute_card_freeze_toggle(api, "VSC-" + "1" * 24, freeze=False, confirmed=True, confirmation_id="operation-token")
+         self.assertFalse(ok_err)
+         self.assertEqual(msg_err, "Card is permanently blocked.")
+ 
+--- baseline/backend/test_assistant_service.py
++++ backend/test_assistant_service.py
+@@ -315,15 +315,27 @@
+         self.assertEqual(len(history["items"]), 2)
+ 
+     def test_state_changing_request_never_executes_without_confirmation(self):
+-        with patch("services.assistant_service.execute_tool") as execute:
++        from services.agent_tools import execute_tool as actual_execute_tool
++        conn=database.get_connection()
++        try:
++            conn.execute("INSERT INTO accounts(customer_id,account_number,account_type,balance,status) VALUES(1,'VS-CARD-TEST','SAVINGS',0,'ACTIVE')")
++            conn.execute("INSERT INTO cards(account_id,card_type,last_four,status) VALUES(1,'CREDIT','4321','ACTIVE')")
++            conn.commit()
++        finally:
++            conn.close()
++        with patch("services.assistant_service.execute_tool",wraps=actual_execute_tool) as execute:
+             response = self.orchestrator.process_turn(
+                 self.principal, turn_request("Please block my card")
+             )
+-        execute.assert_not_called()
+-        self.assertEqual(
+-            response.tool_results[0].error_code, "CONFIRMATION_FLOW_UNAVAILABLE"
+-        )
+-        self.assertIn("No action was taken", response.assistant_text)
++        self.assertEqual([call.args[0] for call in execute.call_args_list],["get_card_details","propose_card_operation"])
++        self.assertEqual(response.pending_action.action.action_type,"block_card")
++        self.assertIn("No change has been made",response.assistant_text)
++        conn=database.get_connection()
++        try:
++            self.assertEqual(conn.execute("SELECT status FROM cards").fetchone()[0],"ACTIVE")
++            self.assertEqual(conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action = 'CARD_BLOCK_CONFIRMED'").fetchone()[0],0)
++        finally:
++            conn.close()
+ 
+     def test_support_ticket_creation_routing_precedes_banking_lookups(self):
+         creation_prompts = (
+--- /dev/null
++++ services/card_operations.py
+@@ -0,0 +1,76 @@
++"""Principal-scoped synthetic card state transitions. No bank network is contacted."""
++import json
++import re
++from datetime import datetime, timezone
++
++from services import database
++from services.customer_support_service import _customer_id
++from services.pending_action_service import PendingActionConflict, PendingActionNotFound
++from services.notification_service import create_card_security_notification
++
++CARD_OPERATIONS = frozenset({"freeze_card", "unfreeze_card", "block_card"})
++CARD_REF = re.compile(r"VSC-[A-F0-9]{24}")
++
++
++def owned_card(conn, principal, card_ref):
++    """Unknown and foreign references have exactly the same safe failure."""
++    _customer_id(principal)
++    if not isinstance(card_ref, str) or not CARD_REF.fullmatch(card_ref):
++        raise PendingActionNotFound("Card not found.")
++    if conn.execute("SELECT 1 FROM revoked_sessions WHERE session_id = ?", (str(principal.session_id),)).fetchone():
++        raise PermissionError("Authentication required.")
++    session = conn.execute("SELECT revoked_at FROM auth_sessions WHERE session_id = ?", (str(principal.session_id),)).fetchone()
++    if session and session["revoked_at"]:
++        raise PermissionError("Authentication required.")
++    row = conn.execute("""SELECT c.card_id, c.card_type, c.last_four, c.status,
++            c.state_version, r.card_ref, a.customer_id
++        FROM cards c JOIN accounts a ON a.account_id = c.account_id
++        JOIN customers owner ON owner.customer_id = a.customer_id
++        JOIN card_public_refs r ON r.card_id = c.card_id
++        WHERE owner.customer_key = ? AND r.card_ref = ?""", (principal.customer_key, card_ref)).fetchone()
++    if row is None:
++        raise PendingActionNotFound("Card not found.")
++    return dict(row)
++
++
++def validate_operation(card, operation):
++    if operation not in CARD_OPERATIONS:
++        raise PendingActionConflict("Unsupported card operation.")
++    if card["status"] not in {"ACTIVE", "FROZEN", "BLOCKED"}:
++        raise PendingActionConflict("This card's status does not support this operation.")
++    if card["status"] == "BLOCKED":
++        raise PendingActionConflict("Card is permanently blocked. It cannot be frozen or reactivated.")
++
++
++def apply_confirmed_operation(conn, principal, action, confirmation_id):
++    """Trusted pending-action dispatch only; transition/audit/notification share its transaction."""
++    card = owned_card(conn, principal, action.card_ref)
++    validate_operation(card, action.action_type)
++    if card["state_version"] != action.state_version or card["status"] != action.expected_status:
++        raise PendingActionConflict("Card status changed after this proposal. Review it and request a new confirmation.")
++    target = {"freeze_card": "FROZEN", "unfreeze_card": "ACTIVE", "block_card": "BLOCKED"}[action.action_type]
++    changed = card["status"] != target
++    now = datetime.now(timezone.utc).isoformat()
++    if changed:
++        updated = conn.execute("""UPDATE cards SET status = ?, state_version = state_version + 1
++            WHERE card_id = ? AND state_version = ? AND status = ?""",
++            (target, card["card_id"], action.state_version, action.expected_status))
++        if updated.rowcount != 1:
++            raise PendingActionConflict("Card status changed. Request a new confirmation.")
++        event = {"freeze_card": "CARD_FROZEN", "unfreeze_card": "CARD_UNFROZEN", "block_card": "CARD_BLOCK_CONFIRMED"}[action.action_type]
++        details = {"card_ref": action.card_ref, "operation": action.action_type,
++                   "previous_state": card["status"], "new_state": target, "timestamp": now,
++                   "actor": principal.customer_key, "outcome": "succeeded", "confirmation_id": str(confirmation_id)}
++        conn.execute("INSERT INTO audit_logs (customer_id, action, details) VALUES (?, ?, ?)",
++                     (card["customer_id"], event, json.dumps(details, separators=(",", ":"))))
++        notified = create_card_security_notification(principal.customer_key,
++            card_ref=action.card_ref, last_four=card["last_four"], card_type=card["card_type"],
++            action={"FROZEN": "FROZEN", "ACTIVE": "UNFROZEN", "BLOCKED": "BLOCKED"}[target],
++            event_ref=f"card-operation-{confirmation_id}", conn=conn)
++        if not notified:
++            raise PendingActionConflict("The card notification could not be recorded. No change was made.")
++    description = {"FROZEN": "temporarily frozen", "ACTIVE": "active", "BLOCKED": "permanently blocked"}[target]
++    return {"card_ref": action.card_ref, "card_type": card["card_type"], "last_four": card["last_four"],
++            "status": target, "previous_status": card["status"], "changed": changed,
++            "operation": action.action_type, "confirmation_id": str(confirmation_id), "success": True,
++            "message": f"Card ending {card['last_four']} is {'now' if changed else 'already'} {description}."}
+--- /dev/null
++++ services/card_assistant.py
+@@ -0,0 +1,90 @@
++"""Deterministic card selection/proposals; generated tool calls cannot execute them."""
++import re
++from uuid import uuid4
++
++from backend.api_models import PendingAction, ToolExecutionResult
++from services.pending_action_service import PendingActionNotFound, PendingActionConflict
++from services.card_privacy import SECRET, redact_card_text, has_card_number
++
++CARD_WORD = re.compile(r"\bcard\b|कार्ड|ಕಾರ್ಡ್", re.I)
++
++
++def redact_card_history(turns):
++    return [{**turn, **{key: redact_card_text(turn[key]) for key in
++             ("user_text_or_transcript", "assistant_response_text") if turn.get(key)}} for turn in turns]
++
++
++def _localized(language, english, hindi, kannada):
++    return {"hi-IN": hindi, "kn-IN": kannada}.get(language, english)
++
++
++def run_card_turn(principal, text, language, execute, *, conversation_id, original_turn_id, history=()):
++    normalized = str(text or "").strip()
++    if has_card_number(normalized):
++        return ("Please use only the last four digits or the card selector. Do not share full card numbers.", [], None)
++    if not CARD_WORD.search(normalized):
++        # Continue only an immediately preceding, explicit card-selection question.
++        previous = next((t.get("assistant_response_text", "") for t in reversed(history) if t.get("role") == "assistant"), "")
++        if (normalized.casefold() in {"yes", "confirm", "confirm block", "हाँ", "ಹೌದು"}
++            and "card ending" in previous and "No change has been made" in previous):
++            return "Use the card action's Confirm or Cancel button below. A general acknowledgement does not change card state.", [], None
++        if "Choose a card to " not in previous or not re.fullmatch(r"(?:VSC-[A-F0-9]{24}|(?:ending\s+)?\d{4}|(?:my\s+)?(?:credit|debit)(?:\s+card)?)\.?", normalized, re.I):
++            return None
++        operation = next((v for v in ("unfreeze_card", "freeze_card", "block_card") if f"Choose a card to {v}:" in previous), None)
++    else:
++        if has_card_number(normalized) or SECRET.search(normalized):
++            return ("Please use the card selector or only the last four digits. Do not share card numbers, PINs, CVVs, passwords or OTPs.", [], None)
++        operation = None
++        for name, pattern in (
++            ("unfreeze_card", r"\b(?:unfreeze|unblock)\b|अनफ्री[जज़]|ಅನ್.?ಫ್ರೀಜ್|ಅನ್ಫ್ರೀಜ್"),
++            ("freeze_card", r"\bfreeze\b|फ्री[जज़]|ಫ್ರೀಜ್"),
++            ("block_card", r"\bblock\b|ब्लॉक|ಬ್ಲಾಕ್"),
++        ):
++            if re.search(pattern, normalized, re.I):
++                operation = name
++                break
++        if operation is None and not re.search(r"\b(?:show|status|active|blocked|frozen)\b|स्थिति|ಸ್ಥಿತಿ", normalized, re.I):
++            return None
++        if operation is None and re.search(r"\b(?:balance|transactions?|loans?|spending|account)\b", normalized, re.I):
++            return None
++    # Preserve the established owner-scoped read pipeline for card-status queries.
++    if operation is None:
++        return None
++    cards = execute("get_card_details", principal, {})
++    safe_cards = [{key: card.get(key) for key in ("card_ref", "card_type", "last_four", "status")} for card in cards]
++    results = [ToolExecutionResult(tool_call_id=uuid4(), tool_name="get_card_details", status="succeeded",
++        summary="Retrieved the authenticated customer's card status.", data={"cards": safe_cards})]
++    candidates = list(cards)
++    refs = re.findall(r"VSC-[A-F0-9]{24}", normalized, re.I)
++    if len(refs) > 1:
++        return "Choose one card at a time using Card Management. No change has been made.", results, None
++    if refs:
++        candidates = [c for c in candidates if c.get("card_ref") == refs[0].upper()]
++    digits = re.findall(r"(?<!\d)\d{4}(?!\d)", normalized)
++    if len(digits) > 1:
++        return "Choose one card at a time using Card Management. No change has been made.", results, None
++    if digits:
++        candidates = [c for c in candidates if c.get("last_four") == digits[-1]]
++    card_type = "CREDIT" if re.search(r"credit|क्रेडिट|ಕ್ರೆಡಿಟ್", normalized, re.I) else "DEBIT" if re.search(r"debit|डेबिट|ಡೆಬಿಟ್", normalized, re.I) else None
++    if card_type:
++        candidates = [c for c in candidates if c.get("card_type") == card_type]
++    if not candidates:
++        return "Card not found for this signed-in customer. Choose a card from Card Management.", results, None
++    if len(candidates) != 1:
++        choices = "; ".join(f"{c['card_type']} ending {c['last_four']} ({c['status']})" for c in candidates)
++        return f"Choose a card to {operation}: {choices}. Reply with the card type or last four digits. No change has been made.", results, None
++    try:
++        data = execute("propose_card_operation", principal,
++            {"card_ref": candidates[0]["card_ref"], "operation": operation},
++            conversation_id=conversation_id, original_turn_id=original_turn_id)
++        pending = PendingAction.model_validate(data)
++    except PendingActionNotFound:
++        return "Card not found.", results, None
++    except PendingActionConflict as exc:
++        return str(exc), results, None
++    results.append(ToolExecutionResult(tool_call_id=uuid4(), tool_name="propose_card_operation", status="needs_confirmation",
++        summary="Prepared a card action; no card state changed.", data={"confirmation_id": str(pending.confirmation_id)}))
++    intro = _localized(language, "Review the card action below and explicitly confirm it.",
++        "कोई कार्रवाई नहीं हुई है। नीचे कार्ड की कार्रवाई की समीक्षा करें और स्पष्ट पुष्टि करें।",
++        "ಯಾವುದೇ ಬದಲಾವಣೆ ಆಗಿಲ್ಲ. ಕೆಳಗಿನ ಕಾರ್ಡ್ ಕಾರ್ಯವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಸ್ಪಷ್ಟವಾಗಿ ದೃಢೀಕರಿಸಿ.")
++    return f"{intro} {pending.summary}", results, pending
+--- /dev/null
++++ services/card_privacy.py
+@@ -0,0 +1,22 @@
++"""Pure text redaction shared by assistant boundaries and conversation display."""
++import re
++
++CARD_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){12,19}(?!\d)")
++SECRET = re.compile(
++    r"\b(?:pin|cvv|otp)\b\s*(?:is|:|=)?\s*\d{3,8}\b|"
++    r"\b(?:password|passcode)\b\s*(?:is|:|=)\s*\S+", re.I,
++)
++OPAQUE_REFERENCE = re.compile(
++    r"(\b(?:VSA-[A-F0-9]{16}|VSC-[A-F0-9]{24}|VS-[A-F0-9]{32}|INV-[A-F0-9]{32}|TR-[A-F0-9]{48})\b|"
++    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)", re.I,
++)
++
++
++def has_card_number(text):
++    return bool(CARD_NUMBER.search(OPAQUE_REFERENCE.sub("", str(text or ""))))
++
++
++def redact_card_text(text):
++    parts = OPAQUE_REFERENCE.split(str(text or ""))
++    return "".join(part if index % 2 else SECRET.sub("[credential omitted]",
++        CARD_NUMBER.sub("[card number omitted]", part)) for index, part in enumerate(parts))
+--- /dev/null
++++ frontend/components/card_operations.py
+@@ -0,0 +1,106 @@
++"""Small native Streamlit controls for server-confirmed synthetic card operations."""
++from frontend.api_client import APIError
++from frontend.session_state import sign_out
++
++
++def _show_error(st, state, exc):
++    if exc.status_code == 401:
++        sign_out(state)
++        st.rerun()
++    st.error(str(exc))
++
++
++def render_card_controls(st, api, state, card):
++    ref = card.get("card_ref")
++    status = card.get("status")
++    pending = state.setdefault("pending_card_actions", {})
++    notice = state.get("card_operation_notice")
++    if isinstance(notice, dict) and notice.get("card_ref") == ref:
++        st.success(notice["message"])
++        state.pop("card_operation_notice", None)
++    allowed = bool(ref and status in {"ACTIVE", "FROZEN"})
++    if status == "BLOCKED":
++        st.info("Permanently blocked. This card cannot be unfrozen or reactivated.")
++        pending.pop(ref, None)
++    elif not allowed:
++        st.info("This card is unavailable for security operations. Refresh its status before proceeding.")
++    left, right = st.columns(2)
++    freeze = status != "FROZEN"
++    operation = "freeze_card" if freeze else "unfreeze_card"
++    if left.button("Freeze Card" if freeze else "Unfreeze Card", key=f"card-prepare-freeze-{ref}", disabled=not allowed, width="stretch"):
++        try:
++            proposal = api.request_card_freeze(ref, freeze=freeze)
++            pending[ref] = {**proposal, "operation": operation}
++            st.rerun()
++        except APIError as exc:
++            _show_error(st, state, exc)
++    if right.button("Permanently Block Card", key=f"card-prepare-block-{ref}", disabled=not allowed, width="stretch"):
++        try:
++            proposal = api.request_card_block(ref)
++            pending[ref] = {**proposal, "operation": "block_card"}
++            st.rerun()
++        except APIError as exc:
++            _show_error(st, state, exc)
++    proposal = pending.get(ref)
++    if not proposal or not allowed:
++        return
++    with st.container(border=True):
++        st.markdown("#### Confirm card operation")
++        st.warning(proposal["message"])
++        st.caption(f"Confirmation expires at {proposal['expires_at']}. Card status remains {status} until confirmed.")
++        accept, decline = st.columns(2)
++        confirm = accept.button("Confirm permanent block" if proposal["operation"] == "block_card" else "Confirm unfreeze" if proposal["operation"] == "unfreeze_card" else "Confirm freeze",
++            key=f"card-confirm-{proposal['confirmation_id']}", type="primary", width="stretch")
++        cancel = decline.button("Cancel", key=f"card-cancel-{proposal['confirmation_id']}", width="stretch")
++        if confirm or cancel:
++            try:
++                if proposal["operation"] == "block_card":
++                    result = api.confirm_card_block(ref, proposal["confirmation_id"], confirmed=confirm)
++                else:
++                    result = api.toggle_card_freeze(ref, freeze=proposal["operation"] == "freeze_card",
++                        confirmed=confirm, confirmation_id=proposal["confirmation_id"])
++                pending.pop(ref, None)
++                state["card_operation_notice"] = {"card_ref": ref, "message": result["message"]}
++                st.rerun()
++            except APIError as exc:
++                if exc.status_code in {404, 409}:
++                    pending.pop(ref, None)
++                _show_error(st, state, exc)
++
++
++def render_chat_card_confirmation(st, api, state, pending, *, seen_keys=None):
++    from frontend.components.conversation import support_confirmation_state
++    if str(pending.get("conversation_id")) != str(state.get("conversation_id")):
++        st.caption("Reopen this conversation to review its card proposal.")
++        return
++    confirmation_id = pending["confirmation_id"]
++    key = f"card-action-{confirmation_id}"
++    if seen_keys is not None:
++        if key in seen_keys:
++            return
++        seen_keys.add(key)
++    outcomes = state.setdefault("card_action_outcomes", {})
++    outcome = outcomes.get(confirmation_id, {})
++    status = support_confirmation_state(pending, outcome)
++    if status != "pending":
++        if status == "executed":
++            st.success(((outcome.get("action_result") or {}).get("data") or {}).get("message", "Confirmed card operation completed."))
++        else:
++            st.info(f"Card confirmation {status}. Request a new proposal if needed.")
++        return
++    with st.container(border=True):
++        st.markdown("#### Card operation confirmation")
++        st.warning(pending["summary"])
++        accept, decline = st.columns(2)
++        confirm = accept.button("Confirm permanent block" if pending["action"]["action_type"] == "block_card" else "Confirm card action",
++                                key=f"chat-card-confirm-{confirmation_id}", type="primary")
++        cancel = decline.button("Cancel", key=f"chat-card-cancel-{confirmation_id}")
++        if confirm or cancel:
++            try:
++                result = api.confirm_assistant_action(confirmation_id, confirmed=confirm,
++                    conversation_id=pending["conversation_id"], original_turn_id=pending["original_turn_id"],
++                    action_type=pending["action"]["action_type"], card_ref=pending["action"]["card_ref"])
++                outcomes[confirmation_id] = result
++                st.rerun()
++            except APIError as exc:
++                _show_error(st, state, exc)
+--- /dev/null
++++ backend/test_card_operations.py
+@@ -0,0 +1,217 @@
++"""Cookie-authenticated card operations against disposable SQLite databases only."""
++from concurrent.futures import ThreadPoolExecutor
++import contextlib
++import json
++import unittest
++from unittest.mock import patch
++from uuid import uuid4
++
++from fastapi.testclient import TestClient
++from backend import main
++from backend.test_account_provisioning import ProvisioningFixture
++from services import database
++from services.banking_service import get_card_details
++from services.conversation_service import create_conversation, save_user_turn
++from services.pending_action_service import create_card_pending_action, confirm_card_pending_action, PendingActionConflict
++
++
++class CardFixture(ProvisioningFixture):
++    def setUp(self):
++        super().setUp()
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("INSERT INTO accounts(customer_id,account_number,account_type,balance,status) VALUES(2,'VS20000002','SAVINGS',100,'ACTIVE')")
++            conn.executemany("INSERT INTO cards(account_id,card_type,last_four,status,expiry_date) VALUES(?,?,?,?,?)", [
++                (1,"CREDIT","9001","ACTIVE","12/29"), (1,"DEBIT","9002","FROZEN","12/29"),
++                (1,"DEBIT","9003","BLOCKED","12/29"), (2,"CREDIT","9001","ACTIVE","12/29"),
++            ])
++            conn.commit()
++        self.cards = {c["status"]: c for c in get_card_details(1)}
++        self.foreign = get_card_details(2)[0]
++        self.login()
++
++    def prepare(self, ref, operation, *, expected=200):
++        path = "block-request" if operation == "block_card" else "freeze-request"
++        response = self.client.post(f"/api/v1/me/cards/{ref}/{path}",
++            json={} if operation == "block_card" else {"freeze": operation == "freeze_card"})
++        self.assertEqual(response.status_code, expected, response.text)
++        return response.json()
++
++    def confirm(self, ref, operation, token, *, confirmed=True, expected=200):
++        path = "block" if operation == "block_card" else "freeze"
++        body = {"confirmed": confirmed, "confirmation_id": token}
++        if path == "freeze": body["freeze"] = operation == "freeze_card"
++        response = self.client.post(f"/api/v1/me/cards/{ref}/{path}", json=body)
++        self.assertEqual(response.status_code, expected, response.text)
++        return response.json()
++
++    def card_status(self, ref):
++        return next(c["status"] for c in get_card_details(1) if c["card_ref"] == ref)
++
++    def security_audits(self):
++        return self.rows("SELECT * FROM audit_logs WHERE action IN ('CARD_FROZEN','CARD_UNFROZEN','CARD_BLOCK_CONFIRMED')")
++
++
++class CardOperationTests(CardFixture, unittest.TestCase):
++    def test_card_retrieval_uses_owner_opaque_references_and_masks_data(self):
++        response = self.client.get("/api/v1/me/cards")
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(len(response.json()), 3)
++        for card in response.json():
++            self.assertRegex(card["card_ref"], r"^VSC-[A-F0-9]{24}$")
++            self.assertNotIn("card_id", card)
++            self.assertNotIn("customer_id", card)
++            self.assertNotIn("card_number", card)
++        self.assertNotIn(self.foreign["card_ref"], response.text)
++
++    def test_freeze_unfreeze_and_repeated_intents_are_idempotent(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        for operation, target, changed in (("freeze_card","FROZEN",True), ("freeze_card","FROZEN",False),
++                                           ("unfreeze_card","ACTIVE",True), ("unfreeze_card","ACTIVE",False)):
++            before = self.card_status(ref)
++            proposal = self.prepare(ref, operation)
++            self.assertEqual(self.card_status(ref), before)
++            result = self.confirm(ref, operation, proposal["confirmation_id"])
++            self.assertEqual(result["status"], target)
++            self.assertEqual(result["changed"], changed)
++            self.confirm(ref, operation, proposal["confirmation_id"], expected=409)
++        self.assertEqual(len(self.security_audits()), 2)
++        self.assertEqual(len(self.rows("SELECT * FROM notifications WHERE event_ref LIKE 'card-operation-%'")), 2)
++        self.assertEqual(get_card_details(2)[0]["status"], "ACTIVE")
++
++    def test_block_active_and_frozen_cards_and_never_unblock(self):
++        for previous in ("ACTIVE", "FROZEN"):
++            ref = self.cards[previous]["card_ref"]
++            proposal = self.prepare(ref, "block_card")
++            self.assertIn("permanent", proposal["message"].lower())
++            self.assertEqual(self.card_status(ref), previous)
++            result = self.confirm(ref, "block_card", proposal["confirmation_id"])
++            self.assertEqual(result["previous_status"], previous)
++            self.assertEqual(result["status"], "BLOCKED")
++            for operation in ("freeze_card", "unfreeze_card", "block_card"):
++                self.prepare(ref, operation, expected=409)
++            self.confirm(ref,"unfreeze_card",proposal["confirmation_id"],expected=409)
++        self.assertEqual(len(self.security_audits()), 2)
++
++    def test_foreign_unknown_and_nonopaque_cards_cannot_be_mutated(self):
++        unknown = "VSC-" + "0" * 24
++        for operation in ("freeze_card", "unfreeze_card", "block_card"):
++            foreign = self.prepare(self.foreign["card_ref"], operation, expected=404)
++            absent = self.prepare(unknown, operation, expected=404)
++            self.assertEqual(foreign, absent)
++            for ref in ("9001", "1", "invalid-ref"):
++                self.prepare(ref, operation, expected=404)
++            self.confirm(self.foreign["card_ref"], operation, str(uuid4()), expected=404)
++        self.assertFalse(self.security_audits())
++
++    def test_missing_body_or_token_cannot_bypass_confirmation(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        for kwargs in ({}, {"params":{"freeze":True}}, {"json":{"freeze":True,"confirmed":True}},
++                       {"json":{"freeze":True,"confirmed":False}}):
++            response = self.client.post(f"/api/v1/me/cards/{ref}/freeze", **kwargs)
++            self.assertEqual(response.status_code, 422, response.text)
++        proposal = self.prepare(ref,"freeze_card")
++        self.confirm(ref,"freeze_card",proposal["confirmation_id"],confirmed=False)
++        self.assertEqual(self.card_status(ref), "ACTIVE")
++        self.assertFalse(self.security_audits())
++
++    def test_confirmation_is_bound_to_card_and_operation(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        token = self.prepare(ref,"freeze_card")["confirmation_id"]
++        self.confirm(self.cards["FROZEN"]["card_ref"],"freeze_card",token,expected=409)
++        self.confirm(ref,"unfreeze_card",token,expected=409)
++        self.confirm(ref,"block_card",token,expected=409)
++        self.assertEqual(self.card_status(ref), "ACTIVE")
++        self.assertFalse(self.security_audits())
++        self.confirm(ref,"freeze_card",token)
++
++    def test_expiry_is_recorded_without_state_change_or_success_audit(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        token = self.prepare(ref,"block_card")["confirmation_id"]
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE pending_actions SET expires_at = '2000-01-01T00:00:00+00:00' WHERE confirmation_id = ?", (token,))
++            conn.commit()
++        self.confirm(ref,"block_card",token,expected=409)
++        self.assertEqual(self.rows("SELECT status FROM pending_actions WHERE confirmation_id = ?",(token,))[0]["status"], "expired")
++        self.assertEqual(self.card_status(ref), "ACTIVE")
++        self.assertFalse(self.security_audits())
++
++    def test_confirmation_is_bound_to_session_and_logout_revocation(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        token = self.prepare(ref,"block_card")["confirmation_id"]
++        self.assertEqual(self.client.delete("/api/v1/auth/demo/session").status_code, 200)
++        self.confirm(ref,"block_card",token,expected=401)
++        self.login()
++        self.confirm(ref,"block_card",token,expected=404)
++        self.assertEqual(self.card_status(ref), "ACTIVE")
++
++    def test_unauthenticated_routes_and_legacy_routes_have_no_bypass(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        with TestClient(main.app) as other:
++            for path in ("freeze-request","block-request","freeze","block"):
++                self.assertEqual(other.post(f"/api/v1/me/cards/{ref}/{path}",json={}).status_code,401)
++            self.assertEqual(other.get("/api/v1/me/cards").status_code,401)
++            self.assertEqual(other.post("/api/agent/request-card-block",headers={"X-VaaniShield-Token":"demo-token"}).status_code,401)
++        for path in ("request-card-block","confirm-card-block"):
++            self.assertEqual(self.client.post(f"/api/agent/{path}").status_code,410)
++        from services import banking_service
++        for name in ("request_card_block","confirm_card_block","request_customer_card_block","confirm_customer_card_block","toggle_card_freeze"):
++            with self.assertRaises(banking_service.CardConflictError):
++                getattr(banking_service,name)(1,1)
++
++    def test_atomic_rollback_when_notification_cannot_be_created(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        token = self.prepare(ref,"block_card")["confirmation_id"]
++        with patch("services.card_operations.create_card_security_notification", return_value=False):
++            self.confirm(ref,"block_card",token,expected=409)
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++        self.assertFalse(self.security_audits())
++        self.assertEqual(self.rows("SELECT status FROM pending_actions WHERE confirmation_id = ?",(token,))[0]["status"],"pending")
++        self.confirm(ref,"block_card",token)
++
++    def test_audit_has_actual_transition_actor_timestamp_and_no_pii(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        token = self.prepare(ref,"freeze_card")["confirmation_id"]
++        self.confirm(ref,"freeze_card",token)
++        audit = self.security_audits()[0]
++        details = json.loads(audit["details"])
++        self.assertEqual(details["card_ref"],ref)
++        self.assertEqual(details["operation"],"freeze_card")
++        self.assertEqual(details["previous_state"],"ACTIVE")
++        self.assertEqual(details["new_state"],"FROZEN")
++        self.assertEqual(details["actor"],"demo-arjun")
++        self.assertEqual(details["outcome"],"succeeded")
++        self.assertTrue(details["timestamp"])
++        self.assertEqual(audit["customer_id"],1)
++        self.assertNotIn(self.password,audit["details"])
++        self.assertNotIn("@",audit["details"])
++
++    def test_concurrent_confirmation_executes_once(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        token = self.prepare(ref,"freeze_card")["confirmation_id"]
++        cookies = dict(self.client.cookies)
++        def confirm():
++            with TestClient(main.app) as client:
++                client.cookies.update(cookies)
++                return client.post(f"/api/v1/me/cards/{ref}/freeze",json={"freeze":True,"confirmed":True,"confirmation_id":token}).status_code
++        with ThreadPoolExecutor(max_workers=2) as pool:
++            statuses = list(pool.map(lambda _:confirm(),range(2)))
++        self.assertEqual(sorted(statuses),[200,409])
++        self.assertEqual(len(self.security_audits()),1)
++
++    def test_state_version_rejects_old_chat_proposal_after_state_cycles(self):
++        ref = self.cards["ACTIVE"]["card_ref"]
++        conversation = create_conversation(self.arjun)["conversation_id"]
++        turn = save_user_turn(self.arjun,conversation,input_type="text",text_or_transcript="Freeze my card",requested_output_mode="text")["turn_id"]
++        pending = create_card_pending_action(self.arjun,ref,"freeze_card",conversation_id=conversation,original_turn_id=turn)
++        for operation in ("freeze_card","unfreeze_card"):
++            token = self.prepare(ref,operation)["confirmation_id"]
++            self.confirm(ref,operation,token)
++        with self.assertRaises(PendingActionConflict):
++            confirm_card_pending_action(self.arjun,pending.confirmation_id,card_ref=ref,operation="freeze_card",confirmed=True,
++                conversation_id=conversation,original_turn_id=turn)
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++        self.assertEqual(len(self.security_audits()),2)
++
++
++if __name__ == "__main__":
++    unittest.main()
+--- /dev/null
++++ backend/test_card_assistant.py
+@@ -0,0 +1,169 @@
++"""Card proposals use the established tool and confirmation path, never LLM execution."""
++import json
++import unittest
++from unittest.mock import Mock, patch
++
++from backend.test_card_operations import CardFixture
++from frontend.api_client import VaaniShieldAPI, build_text_turn_request
++from services.assistant_service import AssistantOrchestrator
++from services.agent_tools import execute_tool
++from services.llm_adapters import MockLLMProvider, LLMResponse
++from services.pending_action_service import PendingActionNotFound
++
++
++class CardAssistantTests(CardFixture, unittest.TestCase):
++    def setUp(self):
++        super().setUp()
++        self.provider = MockLLMProvider([])
++        self.agent = AssistantOrchestrator(llm_provider=self.provider, transcriber=Mock(), synthesizer=Mock())
++        self.api = VaaniShieldAPI("http://testserver", session=self.client)
++        self.conversation = self.api.create_conversation()["conversation_id"]
++        patcher = patch("backend.assistant_routes.process_assistant_turn",side_effect=self.agent.process_turn)
++        patcher.start()
++        self.addCleanup(patcher.stop)
++
++    def turn(self,text,language="en-IN"):
++        return self.api.send_assistant_turn(build_text_turn_request(self.conversation,text,"text",response_language=language))
++
++    def test_selection_then_permanent_block_waits_for_exact_explicit_confirmation(self):
++        first = self.turn("Block my card permanently")
++        self.assertIsNone(first.get("pending_action"))
++        self.assertIn("Choose a card",first["assistant_text"])
++        next_turn = self.turn("credit")
++        pending = next_turn["pending_action"]
++        self.assertEqual(pending["action"]["card_ref"],self.cards["ACTIVE"]["card_ref"])
++        self.assertEqual(pending["action"]["action_type"],"block_card")
++        self.assertIn("permanent",next_turn["assistant_text"].lower())
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.assertEqual(self.provider.requests,[])
++        result = self.api.confirm_assistant_action(pending["confirmation_id"],confirmed=True,
++            conversation_id=pending["conversation_id"],original_turn_id=pending["original_turn_id"],
++            action_type="block_card",card_ref=pending["action"]["card_ref"])
++        self.assertEqual(result["status"],"executed")
++        self.assertEqual(result["action_result"]["data"]["status"],"BLOCKED")
++        self.assertEqual(len(self.security_audits()),1)
++
++    def test_chat_confirmation_binds_card_operation_conversation_and_originating_turn(self):
++        from uuid import uuid4
++        response=self.turn("Freeze my credit card")
++        pending=response["pending_action"]
++        base={"confirmed":True,"conversation_id":pending["conversation_id"],
++              "original_turn_id":pending["original_turn_id"],"action_type":"freeze_card",
++              "card_ref":pending["action"]["card_ref"]}
++        path=f"/api/v1/assistant/confirmations/{pending['confirmation_id']}"
++        for changed in ({"conversation_id":str(uuid4())},{"original_turn_id":str(uuid4())},
++                        {"action_type":"block_card"},{"card_ref":self.cards["FROZEN"]["card_ref"]}):
++            result=self.client.post(path,json={**base,**changed})
++            self.assertEqual(result.status_code,409,result.text)
++        self.assertFalse(self.security_audits())
++        self.assertEqual(self.client.post(path,json=base).status_code,200)
++        self.assertEqual(self.client.post(path,json=base).status_code,409)
++
++    def test_tools_cannot_bypass_scope_or_context_or_execute_directly(self):
++        for row in execute_tool("get_card_details",self.arjun,{}):
++            self.assertTrue(set(row) <= {"card_ref","card_type","last_four","status","card_network"})
++        with self.assertRaises(ValueError):
++            execute_tool("propose_card_operation",self.arjun,{"card_ref":self.cards["ACTIVE"]["card_ref"],"operation":"block_card"})
++        for direct in ("block_card","freeze_card","unfreeze_card"):
++            with self.assertRaises(ValueError): execute_tool(direct,self.arjun,{})
++        response=self.turn("Freeze my credit card")
++        pending=response["pending_action"]
++        for arguments in (
++            {"card_ref":self.foreign["card_ref"],"operation":"freeze_card"},
++            {"card_ref":self.cards["ACTIVE"]["card_ref"],"operation":"freeze_card","customer_id":2},
++        ):
++            with self.assertRaises((PendingActionNotFound,ValueError)):
++                execute_tool("propose_card_operation",self.arjun,arguments,
++                    conversation_id=pending["conversation_id"],original_turn_id=pending["original_turn_id"])
++        self.assertFalse(self.security_audits())
++
++    def test_hindi_kannada_and_code_mixed_requests_create_only_proposals(self):
++        for text, language in (("मेरा क्रेडिट कार्ड फ्रीज करो","hi-IN"),
++                               ("ನನ್ನ ಕ್ರೆಡಿಟ್ ಕಾರ್ಡ್ ಫ್ರೀಜ್ ಮಾಡಿ","kn-IN"),
++                               ("Mera credit card block kar do","hi-IN")):
++            with self.subTest(text=text):
++                response=self.turn(text,language)
++                self.assertIsNotNone(response.get("pending_action"),response)
++                self.assertEqual(response["response_language"],language)
++                self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.assertFalse(self.security_audits())
++        self.assertEqual(self.provider.requests,[])
++
++    def test_card_status_preserves_the_existing_owner_scoped_read_pipeline(self):
++        from services.llm_interfaces import LLMToolCall
++        self.provider.responses.extend([
++            LLMResponse(text="",tool_calls=(LLMToolCall(call_id="card-read",name="get_card_details",arguments={}),)),
++            LLMResponse(text="Credit ending 9001: ACTIVE. Debit ending 9003: BLOCKED.",tool_calls=()),
++        ])
++        response=self.turn("Show my card status")
++        for fact in ("9001", "ACTIVE", "9003", "BLOCKED"):
++            self.assertIn(fact,response["assistant_text"])
++        self.assertIn("get_card_details",{item["tool_name"] for item in response["tool_results"]})
++        self.assertIsNone(response.get("pending_action"))
++
++    def test_offline_card_proposal_returns_all_tool_results_without_executing(self):
++        import os
++        from backend.test_account_opening import make_turn_request
++        with patch.dict(os.environ,{"VAANISHIELD_LLM_PROVIDER":"rule_based"}):
++            agent=AssistantOrchestrator()
++        response=agent.process_turn(self.arjun,make_turn_request(text="Freeze my credit card",conversation_id=self.conversation))
++        self.assertIsNotNone(response.pending_action)
++        self.assertEqual({item.tool_name for item in response.tool_results},{"get_card_details","propose_card_operation"})
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++
++    def test_full_card_number_is_not_sent_to_model_in_current_or_later_turn(self):
++        number="4111111111111111"
++        response=self.turn(f"Freeze my card {number}")
++        self.assertIsNone(response.get("pending_action"))
++        self.assertNotIn(number,response["assistant_text"])
++        self.assertEqual(self.provider.requests,[])
++        self.provider.responses.extend([LLMResponse(text="How can I help you?",tool_calls=())])
++        self.turn("Hello, can you help me?")
++        sent=json.dumps([[m.content for m in req[0]] for req in self.provider.requests])
++        self.assertNotIn(number,sent)
++
++    def test_voice_request_prepares_same_bound_card_action(self):
++        from uuid import uuid4
++        from backend.test_account_opening import make_turn_request
++        from services.speech_interfaces import Transcription
++        self.agent.transcriber.transcribe.return_value=Transcription(text="Freeze my credit card",languages=("en-IN",))
++        response=self.agent.process_turn(self.arjun,make_turn_request(text=None,conversation_id=self.conversation,
++            input_mode="speech",audio_upload_id=uuid4(),response_language="en-IN"))
++        self.assertEqual(response.transcript,"Freeze my credit card")
++        self.assertEqual(response.pending_action.action.action_type,"freeze_card")
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.assertEqual(self.provider.requests,[])
++
++    def test_generic_acknowledgement_does_not_execute_permanent_block(self):
++        self.turn("Block my credit card permanently")
++        response=self.turn("yes")
++        self.assertIn("Confirm or Cancel",response["assistant_text"])
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.assertFalse(self.security_audits())
++
++    def test_unsolicited_llm_tool_call_cannot_even_prepare_card_action(self):
++        from services.llm_interfaces import LLMToolCall
++        self.provider.responses.extend([
++            LLMResponse(text="",tool_calls=(LLMToolCall(call_id="injected",name="propose_card_operation",
++                arguments={"card_ref":self.cards["ACTIVE"]["card_ref"],"operation":"block_card"}),)),
++            LLMResponse(text="How can I help?",tool_calls=()),
++        ])
++        self.turn("Hello, how can you help me today?")
++        self.assertTrue(self.provider.requests)
++        self.assertEqual(self.rows("SELECT * FROM pending_actions WHERE action_type = 'block_card'"),[])
++        self.assertFalse(self.security_audits())
++
++    def test_redaction_preserves_opaque_refs_but_removes_numbers_and_credentials(self):
++        from services.card_privacy import redact_card_text, has_card_number
++        for prefix,length in (("VSC",24),("VSA",16),("VS",32),("INV",32),("TR",48)):
++            ref=prefix+"-"+"1"*length
++            self.assertEqual(redact_card_text(ref),ref)
++            self.assertFalse(has_card_number(ref))
++        text="card 4111 1111 1111 1111; PIN: 5432; CVV: 987; password: SyntheticSecret"
++        redacted=redact_card_text(text)
++        for value in ("4111","5432","987","SyntheticSecret"):
++            self.assertNotIn(value,redacted)
++        self.assertEqual(redact_card_text("PIN code 560038"),"PIN code 560038")
++
++
++if __name__ == "__main__": unittest.main()
+--- /dev/null
++++ backend/test_card_migration.py
+@@ -0,0 +1,78 @@
++"""Existing support confirmations survive the card schema upgrade atomically."""
++import contextlib
++import sqlite3
++import unittest
++from unittest.mock import Mock
++
++from backend.test_card_operations import CardFixture
++from services import database
++from services.conversation_service import create_conversation, save_user_turn
++from services.pending_action_service import create_pending_action, confirm_pending_action
++from backend.api_models import ConfirmationRequest
++
++
++class CardMigrationTests(CardFixture, unittest.TestCase):
++    def legacy_store(self, *, old_session_schema=False):
++        cid=create_conversation(self.arjun)["conversation_id"]
++        turn=save_user_turn(self.arjun,cid,input_type="text",text_or_transcript="Create a support ticket",requested_output_mode="text")["turn_id"]
++        proposal=create_pending_action(self.arjun,cid,turn,{"action_type":"create_support_ticket",
++            "category":"digital_banking","priority":"MEDIUM","subject":"Synthetic sign-in issue"})
++        with contextlib.closing(database.get_connection()) as conn:
++            before=dict(conn.execute("SELECT * FROM pending_actions WHERE confirmation_id = ?",(str(proposal.confirmation_id),)).fetchone())
++            context_columns="" if old_session_schema else "session_id TEXT NOT NULL, original_turn_id TEXT NOT NULL,"
++            conn.execute(f"""CREATE TABLE legacy_pending (
++                confirmation_id TEXT PRIMARY KEY, customer_key TEXT NOT NULL,
++                {context_columns} conversation_id TEXT NOT NULL,
++                action_type TEXT NOT NULL CHECK(action_type = 'create_support_ticket'),
++                action_json TEXT NOT NULL,status TEXT NOT NULL, created_at TEXT NOT NULL,
++                expires_at TEXT NOT NULL, consumed_at TEXT, result_ticket_ref TEXT)""")
++            columns=[r[1] for r in conn.execute("PRAGMA table_info(legacy_pending)")]
++            names=",".join(columns)
++            conn.execute(f"INSERT INTO legacy_pending({names}) SELECT {names} FROM pending_actions")
++            conn.execute("DROP TABLE pending_actions")
++            conn.execute("ALTER TABLE legacy_pending RENAME TO pending_actions")
++            conn.commit()
++        return proposal,before
++
++    def test_upgrade_preserves_support_confirmation_and_customer_card_data(self):
++        proposal,before=self.legacy_store()
++        customers=self.rows("SELECT * FROM customers")
++        cards=self.rows("SELECT * FROM cards")
++        database.initialize_database()
++        database.initialize_database()
++        after=self.rows("SELECT * FROM pending_actions WHERE confirmation_id = ?",(str(proposal.confirmation_id),))[0]
++        self.assertEqual(before,after)
++        self.assertEqual(self.rows("SELECT * FROM customers"),customers)
++        self.assertEqual(self.rows("SELECT * FROM cards"),cards)
++        request=ConfirmationRequest(confirmed=True,conversation_id=proposal.conversation_id,
++            original_turn_id=proposal.original_turn_id,action_type="create_support_ticket")
++        self.assertEqual(confirm_pending_action(self.arjun,proposal.confirmation_id,request).status,"executed")
++        self.assertEqual(len(self.rows("SELECT * FROM support_cases")),1)
++
++    def test_older_unbound_rows_are_retained_but_expired(self):
++        proposal,_=self.legacy_store(old_session_schema=True)
++        database.initialize_database()
++        row=self.rows("SELECT * FROM pending_actions WHERE confirmation_id = ?",(str(proposal.confirmation_id),))[0]
++        self.assertEqual(row["status"],"expired")
++        self.assertEqual(row["action_json"],"{}")
++        self.assertIsNone(row["session_id"])
++        self.assertIsNone(row["original_turn_id"])
++
++    def test_failed_upgrade_rolls_back_schema_and_rows(self):
++        proposal,before=self.legacy_store()
++        with contextlib.closing(database.get_connection()) as conn:
++            wrapped=Mock(wraps=conn)
++            def execute(sql,*args):
++                if sql.startswith("ALTER TABLE pending_actions_card_upgrade RENAME"):
++                    raise sqlite3.OperationalError("Synthetic upgrade failure")
++                return conn.execute(sql,*args)
++            wrapped.execute.side_effect=execute
++            with self.assertRaises(sqlite3.OperationalError): database._upgrade_card_pending_actions(wrapped)
++            row=dict(conn.execute("SELECT * FROM pending_actions WHERE confirmation_id = ?",(str(proposal.confirmation_id),)).fetchone())
++            self.assertEqual({k:before[k] for k in row},row)
++            self.assertFalse(conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'pending_actions_card_upgrade'").fetchone())
++            database._upgrade_card_pending_actions(conn)
++            conn.commit()
++
++
++if __name__ == "__main__": unittest.main()
+--- /dev/null
++++ frontend/test_card_operations.py
+@@ -0,0 +1,136 @@
++"""Native Streamlit card controls and API contracts using a temporary database."""
++from datetime import datetime, timezone
++from pathlib import Path
++import unittest
++from unittest.mock import Mock, patch
++
++from streamlit.testing.v1 import AppTest
++from backend.test_card_operations import CardFixture
++from frontend.api_client import VaaniShieldAPI, build_text_turn_request
++from frontend.components.conversation import messages_from_turn_response
++from services.assistant_service import AssistantOrchestrator
++from services.llm_adapters import MockLLMProvider
++
++
++class CardOperationsUITests(CardFixture, unittest.TestCase):
++    def app(self, ref):
++        at=AppTest.from_string('''
++import streamlit as st
++from frontend.components.card_operations import render_card_controls
++card=next(c for c in st.session_state.api.get_my_cards() if c['card_ref']==st.session_state.ref)
++render_card_controls(st,st.session_state.api,st.session_state,card)
++''')
++        at.session_state["api"]=VaaniShieldAPI("http://testserver",session=self.client)
++        at.session_state["ref"]=ref
++        at.run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        return at
++
++    def test_freeze_and_unfreeze_wait_for_explicit_confirmation(self):
++        ref=self.cards["ACTIVE"]["card_ref"]
++        at=self.app(ref)
++        for target in ("FROZEN","ACTIVE"):
++            before=self.card_status(ref)
++            at.button(key=f"card-prepare-freeze-{ref}").click().run(timeout=30)
++            self.assertFalse(at.exception,str(at.exception))
++            self.assertEqual(self.card_status(ref),before)
++            self.assertTrue(at.warning)
++            next(button for button in at.button if button.key.startswith("card-confirm-")).click().run(timeout=30)
++            self.assertFalse(at.exception,str(at.exception))
++            self.assertEqual(self.card_status(ref),target)
++            self.assertTrue(any("Card ending" in item.value for item in at.success))
++
++    def test_cancelled_block_leaves_card_active_then_block_disables_controls(self):
++        ref=self.cards["ACTIVE"]["card_ref"]
++        at=self.app(ref)
++        at.button(key=f"card-prepare-block-{ref}").click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertIn("permanent"," ".join(item.value for item in at.warning).lower())
++        next(button for button in at.button if button.key.startswith("card-cancel-")).click().run(timeout=30)
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++        at.button(key=f"card-prepare-block-{ref}").click().run(timeout=30)
++        next(button for button in at.button if button.key.startswith("card-confirm-")).click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(self.card_status(ref),"BLOCKED")
++        self.assertTrue(all(button.disabled for button in at.button))
++
++    def test_full_dashboard_renders_native_controls_and_no_frontend_database_mutation(self):
++        at=AppTest.from_file(str(Path(__file__).with_name("app.py")))
++        for key,value in {"api_client":VaaniShieldAPI("http://testserver",session=self.client),
++            "authenticated":True,"customer":{"customer_key":"demo-arjun","display_name":"Arjun"},
++            "session_validated_at":datetime.now(timezone.utc),"main_feature":"Banking Information",
++            "subfeature_banking_information":"Cards"}.items(): at.session_state[key]=value
++        at.run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertTrue(any(button.key==f"card-prepare-block-{self.cards['ACTIVE']['card_ref']}" for button in at.button))
++        source=Path(__file__).with_name("app.py").read_text(encoding="utf-8")
++        self.assertNotIn("UPDATE cards",source)
++        self.assertNotIn("sqlite3",source)
++
++    def test_chat_card_confirmation_uses_exact_pending_card_context(self):
++        api=VaaniShieldAPI("http://testserver",session=self.client)
++        agent=AssistantOrchestrator(llm_provider=MockLLMProvider([]),transcriber=Mock(),synthesizer=Mock())
++        conversation=api.create_conversation()["conversation_id"]
++        with patch("backend.assistant_routes.process_assistant_turn",side_effect=agent.process_turn):
++            response=api.send_assistant_turn(build_text_turn_request(conversation,"Block my credit card permanently","text"))
++        at=AppTest.from_string('''
++import streamlit as st
++from frontend.components.conversation import render_messages
++from frontend.session_state import initialize_session_state
++initialize_session_state(st.session_state)
++render_messages(st,st.session_state.messages,st.session_state,api=st.session_state.api)
++''')
++        for key,value in {"api":api,"conversation_id":conversation,"messages":messages_from_turn_response(response,input_text="Block my credit card permanently")}.items():
++            at.session_state[key]=value
++        at.run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        key=f"chat-card-confirm-{response['pending_action']['confirmation_id']}"
++        at.button(key=key).click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"BLOCKED")
++        self.assertFalse(any(button.key==key for button in at.button))
++
++    def test_operation_notice_is_rendered_under_its_own_card(self):
++        at=AppTest.from_string('''
++import streamlit as st
++from frontend.components.card_operations import render_card_controls
++cards=st.session_state.api.get_my_cards()
++for card,tab in zip(cards,st.tabs([c['last_four'] for c in cards])):
++    with tab:
++        render_card_controls(st,st.session_state.api,st.session_state,card)
++''')
++        at.session_state["api"]=VaaniShieldAPI("http://testserver",session=self.client)
++        at.session_state["card_operation_notice"]={"card_ref":self.cards["FROZEN"]["card_ref"],"message":"Card ending 9002 is now active."}
++        at.run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertFalse(at.tabs[0].get("success"))
++        self.assertTrue(at.tabs[1].get("success"))
++
++    def test_expired_server_confirmation_displays_safe_backend_reason(self):
++        import contextlib
++        from services import database
++        ref=self.cards["ACTIVE"]["card_ref"]
++        at=self.app(ref)
++        at.button(key=f"card-prepare-block-{ref}").click().run(timeout=30)
++        token=at.session_state["pending_card_actions"][ref]["confirmation_id"]
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE pending_actions SET expires_at = '2000-01-01T00:00:00+00:00' WHERE confirmation_id = ?",(token,))
++            conn.commit()
++        at.button(key=f"card-confirm-{token}").click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertTrue(any("expired" in error.value for error in at.error))
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++        self.assertFalse(self.security_audits())
++
++    def test_sign_out_clears_card_proposals_receipts_and_notices(self):
++        from frontend.session_state import sign_out
++        state={"pending_card_actions":{"card":"proposal"},"card_action_outcomes":{"id":"receipt"},
++               "card_operation_notice":{"card_ref":"card","message":"private operation"}}
++        sign_out(state,api_factory=Mock)
++        self.assertEqual(state["pending_card_actions"],{})
++        self.assertEqual(state["card_action_outcomes"],{})
++        self.assertIsNone(state["card_operation_notice"])
++
++
++if __name__ == "__main__": unittest.main()
+--- /dev/null
++++ scratch/run_card_foundation_checks.py
+@@ -0,0 +1,34 @@
++"""Run all regression modules, excluding standalone live-provider diagnostics."""
++import contextlib
++from pathlib import Path
++import shutil
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++root = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(root))
++suite_name = sys.argv[1]
++excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
++modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
++log = root / "reports" / f"card_foundation_{suite_name}_tests.txt"
++with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
++    from services import database, seed_data, account_application_service
++    # Older regression cases use the module default DB. Give those a disposable
++    # copy too, while allowing per-case fixtures to create their own databases.
++    isolated_db = Path(td) / "regression.sqlite3"
++    shutil.copy2(database.DB_PATH, isolated_db)
++    patches = contextlib.ExitStack()
++    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
++    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
++    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
++    database.initialize_database()
++    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
++    try:
++        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
++        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
++    finally:
++        patches.close()
++print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
++sys.exit(not result.wasSuccessful())

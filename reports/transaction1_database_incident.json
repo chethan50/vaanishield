@@ -1,0 +1,54 @@
+{
+  "window_start_utc": "2026-11-15 03:34:00",
+  "window_end_utc": "2026-11-15 03:36:00",
+  "conversation_turns_in_window": 20,
+  "known_test_matches": [
+    {
+      "turn_id": "74209ad0-788d-430e-b32a-8a648607d793",
+      "conversation_id": "c601a243-d488-4846-855e-d3fc17a894d4",
+      "created_at": "2026-11-15 03:35:08",
+      "matches_test_file": "backend\\test_phase3_refinements.py",
+      "source_line": 101
+    },
+    {
+      "turn_id": "413a0205-3a86-4eeb-a46a-c5044df371ec",
+      "conversation_id": "73ae16ed-8615-44e7-93ba-7bc3b65bf398",
+      "created_at": "2026-11-15 03:35:08",
+      "matches_test_file": "backend\\test_phase3_refinements.py",
+      "source_line": 91
+    },
+    {
+      "turn_id": "a04515ca-88be-45ec-843a-5279cbc0c475",
+      "conversation_id": "01665e74-7782-4ab1-8dc5-0d1953e11642",
+      "created_at": "2026-11-15 03:35:08",
+      "matches_test_file": "backend\\test_phase3_refinements.py",
+      "source_line": 101
+    },
+    {
+      "turn_id": "ca3867e8-d792-413f-9ab5-ee9e5c19a6fe",
+      "conversation_id": "c3b292b9-cc11-4370-af99-a08315341fe6",
+      "created_at": "2026-11-15 03:35:08",
+      "matches_test_file": "backend\\test_phase3_refinements.py",
+      "source_line": 176
+    },
+    {
+      "turn_id": "25a55ee8-7091-4b72-8156-d04dfea4ce3e",
+      "conversation_id": "c3b292b9-cc11-4370-af99-a08315341fe6",
+      "created_at": "2026-11-15 03:35:08",
+      "matches_test_file": "backend\\test_phase3_refinements.py",
+      "source_line": 206
+    },
+    {
+      "turn_id": "1579f875-10b0-464a-b8f0-fdc89fd6af22",
+      "conversation_id": "85a299d8-9513-4188-a55a-32ef8163cd46",
+      "created_at": "2026-11-15 03:35:09",
+      "matches_test_file": "backend\\test_phase3_refinements.py",
+      "source_line": 139
+    }
+  ],
+  "database_not_restored": true,
+  "cause": "Directly invoked regression module lacked a disposable outer database wrapper; default-path conversation persistence was possible.",
+  "workspace_database_hash_before": "01edbf2f3a854839402009ce87362f8733556b00863ace364861001384676142",
+  "workspace_database_hash_after": "1ba4bbf86dd27a596215ef6a994a505b007b1b335221d92bb981095575f89d26",
+  "matched_conversations": 5
+}

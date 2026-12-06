@@ -419,6 +419,35 @@ class SmsThreatIntelligenceTests(unittest.TestCase):
         # Priya cannot see Arjun's ingested SMS event
         self.assertEqual(self.client.get("/api/v1/me/scam/sms-threats").json()["items"], [])
 
+    def test_same_customer_can_re_pair_a_phone_but_another_customer_cannot_take_it(self) -> None:
+        first = self._pair_device_for_current_customer(device_id="nord3-arjun")
+        heartbeat = lambda token: self.client.post(  # noqa: E731
+            "/api/v1/devices/heartbeat", headers={"Authorization": f"Bearer {token}"}, json={"app_version": "1.0.0"})
+        self.assertEqual(heartbeat(first["device_token"]).status_code, 200)
+
+        # The laptop's address changed: the same customer pairs the same phone again.
+        second = self._pair_device_for_current_customer(device_id="nord3-arjun")
+        self.assertNotEqual(second["device_token"], first["device_token"])
+        self.assertEqual(heartbeat(second["device_token"]).status_code, 200)
+        self.assertEqual(heartbeat(first["device_token"]).status_code, 401, "the old token stops working")
+        devices = self.client.get("/api/v1/me/scam/devices").json()["items"]
+        self.assertEqual([d["device_id"] for d in devices], ["nord3-arjun"], "one record, history kept")
+
+        # The code that re-paired cannot be used again.
+        reuse = self.client.post("/api/v1/devices/pair", json={
+            "pairing_code": second["pairing_code"], "device_id": "nord3-arjun", "device_name": "x",
+            "device_model": "x", "android_version": "14", "app_version": "1.0.0"})
+        self.assertIn(reuse.status_code, (401, 409))
+
+        # Another customer cannot claim this phone's ID.
+        self.active_customer_key = "demo-priya"
+        code = self.client.post("/api/v1/me/scam/devices/pair-token", json={"device_name": "x"}).json()["pairing_code"]
+        stolen = self.client.post("/api/v1/devices/pair", json={
+            "pairing_code": code, "device_id": "nord3-arjun", "device_name": "x",
+            "device_model": "x", "android_version": "14", "app_version": "1.0.0"})
+        self.assertEqual(stolen.status_code, 409)
+        self.assertEqual(heartbeat(second["device_token"]).status_code, 200, "Arjun's phone keeps working")
+
     # =========================================================================
     # 3. MULTILINGUAL SMS INGESTION, VALIDATION, REDACTION & DEDUPLICATION
     # =========================================================================

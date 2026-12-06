@@ -503,7 +503,7 @@ def pair_device(
             "SELECT id, customer_key, status FROM paired_devices WHERE device_id = ? AND id <> ?",
             (clean_device_id, row["id"]),
         ).fetchone()
-        if existing_device is not None:
+        if existing_device is not None and existing_device["customer_key"] != row["customer_key"]:
             conn.rollback()
             raise DeviceConflictError("Device ID is already registered.")
 
@@ -516,6 +516,44 @@ def pair_device(
             ).fetchone()
             if not token_collision:
                 break
+
+        if existing_device is not None:
+            # The same customer pairs the same phone again (new laptop address, app
+            # reinstalled, token lost). Keep its record and history, issue a fresh
+            # token (the old one stops working) and use up this pairing code.
+            conn.execute(
+                """
+                UPDATE paired_devices
+                SET device_name = ?, device_model = ?, android_version = ?, app_version = ?,
+                    status = 'ACTIVE', token_hash = ?, paired_at = ?, last_seen_at = ?,
+                    revoked_at = NULL, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    device_name.strip()[:120], device_model.strip()[:120], android_version.strip()[:32],
+                    app_version.strip()[:32], token_hash, now_iso, now_iso, now_iso, existing_device["id"],
+                ),
+            )
+            # The code's placeholder row is removed, so it is gone (not reusable) and
+            # does not show up as an extra device in the customer's device list.
+            cur = conn.execute(
+                "DELETE FROM paired_devices WHERE id = ? AND status = 'PENDING' AND paired_at IS NULL",
+                (row["id"],),
+            )
+            if cur.rowcount != 1:
+                conn.rollback()
+                raise PairingCodeReusedError("Pairing code has already been used.")
+            conn.commit()
+            return {
+                "device_id": clean_device_id,
+                "device_name": device_name.strip()[:120],
+                "device_model": device_model.strip()[:120],
+                "android_version": android_version.strip()[:32],
+                "app_version": app_version.strip()[:32],
+                "status": "ACTIVE",
+                "device_token": raw_token,
+                "paired_at": now_iso,
+            }
 
         cur = conn.execute(
             """

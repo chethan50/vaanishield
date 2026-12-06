@@ -1,0 +1,75 @@
+# Render Blueprint for VaaniShield: Render dashboard -> New -> Blueprint -> pick this repo.
+# Values marked "sync: false" are asked for once in the dashboard and never stored in git.
+# Full walkthrough: docs/DEPLOYMENT.md
+
+envVarGroups:
+  - name: vaanishield-demo-personas
+    envVars:
+      # Passwords for the three synthetic demo personas (the sign-in page fills them in).
+      - key: VAANISHIELD_DEMO_ARJUN_PASSWORD
+        sync: false
+      - key: VAANISHIELD_DEMO_PRIYA_PASSWORD
+        sync: false
+      - key: VAANISHIELD_DEMO_RAHUL_PASSWORD
+        sync: false
+
+services:
+  # ---------------------------------------------------------------- API
+  - type: web
+    name: vaanishield-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: /app/deploy/start-api.sh
+    region: singapore          # closest Render region to India
+    plan: starter              # a persistent disk needs a paid instance
+    numInstances: 1            # SQLite on one disk: scale the plan, not the count
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: vaanishield-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - fromGroup: vaanishield-demo-personas
+      - key: VAANISHIELD_ENV
+        value: production
+      - key: VAANISHIELD_PUBLIC_DEMO
+        value: "true"
+      - key: VAANISHIELD_DEMO_COOKIE_SECURE
+        value: "true"
+      - key: VAANISHIELD_DEMO_SESSION_SECRET
+        generateValue: true
+      - key: VAANISHIELD_ACTION_TOKEN
+        generateValue: true
+      - key: VAANISHIELD_TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: GNANI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: VAANISHIELD_LLM_PROVIDER
+        value: groq
+      - key: PYTHON_VERSION
+        value: "3.11"
+
+  # ---------------------------------------------------------------- Web UI
+  - type: web
+    name: vaanishield-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: /app/deploy/start-web.sh
+    region: singapore
+    plan: starter              # Streamlit keeps a websocket open per visitor; free instances sleep
+    numInstances: 1            # Streamlit sessions live in memory; see docs/DEPLOYMENT.md before adding more
+    healthCheckPath: /_stcore/health
+    autoDeploy: true
+    envVars:
+      - fromGroup: vaanishield-demo-personas
+      - key: VAANISHIELD_ENV
+        value: production
+      # The API's public https:// address, e.g. https://vaanishield-api.onrender.com
+      - key: VAANISHIELD_API_BASE
+        sync: false
+      # Shown to the Android companion when pairing (normally the same address).
+      - key: VAANISHIELD_PUBLIC_API_URL
+        sync: false

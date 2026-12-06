@@ -1,0 +1,46 @@
+{
+  "suite": "backend.test_assistant_reliability",
+  "run": 22,
+  "failures": 0,
+  "errors": 0,
+  "live_provider": false,
+  "other_runs": [
+    {
+      "suite": "backend.test_llm_integration + backend.test_assistant_service + then-21 new tests",
+      "run": 143,
+      "passed": 142,
+      "failures": 1,
+      "baseline_reproduced": true
+    },
+    {
+      "suite": "final 22 new tests + repeated scam-call test + GroqAdapterTests",
+      "run": 36,
+      "passed": 36,
+      "failures": 0
+    },
+    {
+      "suite": "six feature regression modules",
+      "run": 71,
+      "passed": 63,
+      "failures": 8,
+      "baseline_reproduced": true
+    },
+    {
+      "suite": "nine frontend regression modules, including Node lifecycle runner",
+      "run": 102,
+      "passed": 102,
+      "failures": 0
+    }
+  ],
+  "baseline_failures": [
+    "backend.test_llm_integration.LLMOrchestrationTests.test_native_script_banking_intents_are_tool_gated (Kannada balance response language)",
+    "backend.test_phase3_refinements.Phase3RefinementTests.test_markdown_table_prose_converts_bold_markers_and_copilot_has_sticky_plus_button (old UI source assertion)",
+    "backend.test_phase3_refinements.Phase3RefinementTests.test_wake_word_greeting_is_english_and_filters_english_voices (old wake component source assertion)",
+    "backend.test_phase4_voice_support.TestPhase4NotificationCenter.test_sync_notifications_loan_emi_and_idempotency",
+    "backend.test_phase4_voice_support.TestPhase4VoiceSupportFlow.test_voice_support_ticket_multi_turn_persists_and_merges_slots",
+    "backend.test_conversational_support_assistant.ConversationalSupportAssistantTests.test_english_conversational_slot_filling_three_steps",
+    "backend.test_conversational_support_assistant.ConversationalSupportAssistantTests.test_hindi_conversational_slot_filling_three_steps",
+    "backend.test_conversational_support_assistant.ConversationalSupportAssistantTests.test_kannada_conversational_slot_filling_three_steps",
+    "backend.test_transaction_risk_assistant.TransactionRiskAssistantTests.test_requested_hindi_labels_are_preserved_and_english_engine_text_is_disclosed"
+  ]
+}

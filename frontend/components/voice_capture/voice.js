@@ -37,6 +37,9 @@
       this.pending = null; this.seenResponses = new Set(); this.chunks = [];
       this.installOffered = false; this.installing = false; this.installLock = env.installLock || {active:false};
       this.mode = 'on_device'; this.quickEnds = 0;
+      // Voice chat: after each spoken answer, listen for the next question
+      // automatically (ends on silence) instead of waiting for "Hey Vaani".
+      this.conversational = false;
     }
     status(state, text) { this.state = state; this.statusText = text; this.env.status(state, text); }
     trace(stage, id, kind) { if (this.env.trace) this.env.trace(stage, id || null, kind || null); }
@@ -56,7 +59,7 @@
       if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
       if (this.context) { this.context.close().catch(() => {}); this.context = null; }
     }
-    interrupt() { this.generation++; clearTimeout(this.recoveryTimer); this.env.stopPlayback(); this.stopRecognition(); this.release(); this.chunks = []; this.wakeChunks = []; this.wakeSamples = 0; this.finishing = false; }
+    interrupt() { this.monitoring = false; this.monitorToken = null; this.bargeDucked = false; this.generation++; clearTimeout(this.recoveryTimer); this.env.stopPlayback(); this.stopRecognition(); this.release(); this.chunks = []; this.wakeChunks = []; this.wakeSamples = 0; this.finishing = false; }
     stop() {
       this.enabled = false; this.interrupt(); this.pending = null; this.pendingKind = null; this.installOffered = false;
       this.status('IDLE', 'Microphone off. Click mic to record.');
@@ -304,13 +307,21 @@
       const generation = this.generation;
       this.status('STARTING', 'Requesting microphone permission…');
       try {
-        const stream = await this.env.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, channelCount:1}});
+        // Voice chat turns automatic gain off: with it on, the browser boosts a
+        // voice across the room until it is as loud as the customer's own, and
+        // the "quieter than you" check below cannot tell them apart.
+        const handsFreeChat = automatic && this.conversational;
+        const audio = {echoCancellation:true, noiseSuppression:true, channelCount:1};
+        if (handsFreeChat) audio.autoGainControl = false;
+        const stream = await this.env.getUserMedia({audio});
         if (generation !== this.generation || this.env.hidden()) { stream.getTracks().forEach(t => t.stop()); return; }
-        this.stream = stream;
+        this.stream = stream; this.rawGain = handsFreeChat;
         this.context = new this.env.AudioContext(); await this.context.resume();
         if (generation !== this.generation) return;
         this.rate = this.context.sampleRate; this.chunks = []; this.samples = 0;
-        this.speechMs = 0; this.silenceMs = 0; this.automatic = automatic;
+        this.speechMs = 0; this.silenceMs = 0; this.automatic = automatic; this.noiseFloor = 0.008; this.levels = [];
+        // Voice chat opens the mic by itself, so first measure the room for 0.3 s.
+        this.calibrateMs = automatic && this.conversational ? 300 : 0; this.calibration = [];
         this.source = this.context.createMediaStreamSource(stream);
         // ScriptProcessor is widely available in the supported Streamlit browsers.
         // It processes locally and is disconnected immediately after a bounded turn.
@@ -326,11 +337,36 @@
       this.chunks.push(new Float32Array(data)); this.samples += data.length;
       const ms = data.length / this.rate * 1000;
       const rms = Math.sqrt(data.reduce((s, x) => s + x * x, 0) / data.length);
-      if (rms > 0.018) { this.speechMs += ms; this.silenceMs = 0; } else this.silenceMs += ms;
+      // Speech must stand out from the room's own noise (fan, AC, traffic), which
+      // the floor learns: it drops quickly to quiet levels and rises slowly.
+      if (this.calibrateMs > 0) {
+        this.calibrateMs -= ms; this.calibration.push(rms);
+        if (this.calibrateMs <= 0) {
+          this.noiseFloor = Math.max(0.008, this.calibration.reduce((a, b) => a + b, 0) / this.calibration.length);
+        }
+        if (this.samples / this.rate >= 30) this.finish();
+        return;
+      }
+      const floor = this.noiseFloor || 0.008;
+      // In voice chat, someone talking nearby (a phone call across the room)
+      // reaches the mic much quieter than the customer, who sits close to it.
+      // Once we know how loud the customer speaks, quieter voices are ignored.
+      const nearGate = this.conversational && this.userLevel ? this.userLevel * 0.4 : 0;
+      // Without automatic gain a normal voice is quieter, so the fixed minimum is lower.
+      const voiced = rms > Math.max(this.rawGain ? 0.012 : 0.018, floor * 2.5, nearGate);
+      if (voiced && this.levels && this.levels.length < 600) this.levels.push(rms);
+      // Real speech has quiet gaps that pull the floor back down; steady noise does not.
+      this.noiseFloor = rms < floor ? floor + (rms - floor) * 0.5 : floor + (rms - floor) * (voiced ? 0.02 : 0.05);
+      if (voiced) { this.speechMs += ms; this.silenceMs = 0; } else this.silenceMs += ms;
+      // Voice chat waits longer before it decides you've finished, so a pause
+      // to think ("I sent money to my friend... ten thousand...") is not the end.
+      const endSilence = this.conversational ? 1600 : 1100;
       if (this.samples / this.rate >= 30 ||
-          (this.automatic && this.speechMs >= 200 && this.silenceMs >= 1100)) this.finish();
+          (this.automatic && this.speechMs >= 200 && this.silenceMs >= endSilence)) this.finish();
       else if (this.automatic && this.speechMs === 0 && this.samples / this.rate >= 10) {
-        this.interrupt(); this.standby();
+        this.interrupt();
+        if (this.enabled) this.standby();
+        else this.status('IDLE', this.conversational ? 'Voice chat paused · tap the mic to talk' : 'Microphone off. Click mic to record.');
       }
     }
     finish() {
@@ -339,8 +375,19 @@
         return;
       }
       this.finishing = true;
-      const chunks = this.chunks; this.chunks = []; this.release();
-      if (!chunks.length || this.speechMs < 100) {
+      let chunks = this.chunks; this.chunks = []; this.release();
+      const minSpeech = this.automatic ? 250 : 100;
+      if (chunks.length && this.speechMs >= minSpeech && this.silenceMs > 400 && this.rate) {
+        // Drop the silence that ended the recording (keep 0.4 s): less to upload and transcribe.
+        let drop = Math.floor((this.silenceMs - 400) / 1000 * this.rate);
+        while (chunks.length > 1 && drop >= chunks[chunks.length - 1].length) drop -= chunks.pop().length;
+      }
+      if (!chunks.length || this.speechMs < minSpeech) {
+        if (this.automatic && this.conversational && chunks.length) {
+          // Only noise was heard in voice chat: keep listening instead of sending it.
+          this.finishing = false; this.noSpeech();
+          return;
+        }
         const generation = this.generation;
         this.finishing = false;
         this.status('ERROR', 'No speech captured. Click mic to retry.');
@@ -351,6 +398,11 @@
         }
         return;
       }
+      if (this.levels && this.levels.length >= 3) {
+        const sorted = [...this.levels].sort((a, b) => a - b);
+        this.lastLevel = sorted[Math.floor(sorted.length / 2)];   // the customer's typical speaking level
+        this.lastRawGain = !!this.rawGain;
+      }
       const bytes = wav(chunks, this.rate);
       const stopStage = this.automatic ? 'wake_command_recording_stopped' : 'push_to_talk_recording_stopped';
       const kindLabel = this.automatic ? 'wake_followup' : 'push_to_talk';
@@ -358,6 +410,88 @@
       this.trace('audio_event_created', this.recordingId, 'audio');
       this.status('PROCESSING', 'Uploading audio · Transcribing and preparing your response…');
       this.send({kind:'audio', audio:this.env.base64(bytes)}, this.recordingId);
+    }
+    // Voice chat barge-in: while Vaani speaks, listen quietly. If you start
+    // talking, she goes silent at once and records what you say (keeping the
+    // words already spoken). If the server finds no question from you in it (a
+    // fan, a bang, someone else talking), she picks up where she stopped. Vaani's own voice leaking into the mic is tracked as a
+    // moving noise floor, so only speech clearly louder than it counts.
+    async listenForBargeIn(generation) {
+      if (!this.conversational || !this.env.getUserMedia || !this.env.AudioContext) return;
+      const token = {}; this.monitorToken = token;
+      const live = () => token === this.monitorToken && generation === this.generation && this.state === 'SPEAKING';
+      let stream;
+      try { stream = await this.env.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1}}); }
+      catch (_) { return; }
+      if (!live()) { stream.getTracks().forEach(t => t.stop()); return; }
+      const context = new this.env.AudioContext();
+      try { await context.resume(); } catch (_) {}
+      if (!live()) { stream.getTracks().forEach(t => t.stop()); context.close().catch(() => {}); return; }
+      this.release();
+      this.stream = stream; this.context = context; this.rate = context.sampleRate;
+      this.monitoring = true; this.bargeChunks = []; this.bargeSamples = 0;
+      this.bargeMs = 0; this.bargeLoudMs = 0; this.bargeFloor = 0.01;
+      this.source = context.createMediaStreamSource(stream);
+      this.processor = context.createScriptProcessor(4096, 1, 1);
+      this.processor.onaudioprocess = event => this.monitor(event.inputBuffer.getChannelData(0));
+      this.source.connect(this.processor); this.processor.connect(context.destination);
+    }
+    monitor(data) {
+      if (!this.monitoring || this.state !== 'SPEAKING') return;
+      const ms = data.length / this.rate * 1000;
+      const rms = Math.sqrt(data.reduce((s, x) => s + x * x, 0) / data.length);
+      this.bargeChunks.push(new Float32Array(data)); this.bargeSamples += data.length;
+      while (this.bargeChunks.length > 1 && this.bargeSamples - this.bargeChunks[0].length >= this.rate) {
+        this.bargeSamples -= this.bargeChunks.shift().length;   // keep about one second of pre-roll
+      }
+      this.bargeMs += ms;
+      // Loud enough to stand out from Vaani's own echo; once the customer's level
+      // is known, also close to it (so a voice across the room does not cut her off).
+      const threshold = Math.max(0.035, this.bargeFloor * 2.5, this.userLevel ? Math.min(this.userLevel * 0.45, 0.08) : 0);
+      const loud = rms > threshold;
+      // The floor follows Vaani's echo quickly and the customer's voice slowly.
+      this.bargeFloor += (rms - this.bargeFloor) * (this.bargeMs < 500 ? 0.5 : loud ? 0.02 : 0.15);
+      if (this.bargeMs < 500) return;               // let the echo level settle first
+      // Speech has short gaps between words, so quiet chunks only slowly undo progress.
+      this.bargeLoudMs = loud ? this.bargeLoudMs + ms : Math.max(0, this.bargeLoudMs - ms / 3);
+      if (this.bargeLoudMs >= 300) this.bargeIn();
+    }
+    bargeIn() {
+      if (!this.monitoring) return;
+      this.monitoring = false; this.monitorToken = null;
+      this.generation++; clearTimeout(this.recoveryTimer);
+      const preroll = this.bargeChunks; this.bargeChunks = []; this.bargeSamples = 0;
+      this.pending = null; this.pendingKind = null;
+      this.recordingId = this.env.id();
+      this.trace('voice_chat_barge_in', this.recordingId, 'wake_followup');
+      // Pause rather than discard: the server decides whether it was really you.
+      // The interrupted answer's response() sees the new generation either way.
+      this.bargeDucked = !!(this.env.duckPlayback && this.env.duckPlayback());
+      if (!this.bargeDucked) this.env.stopPlayback();
+      this.chunks = preroll; this.samples = preroll.reduce((n, c) => n + c.length, 0);
+      this.speechMs = this.bargeLoudMs; this.silenceMs = 0; this.automatic = true; this.finishing = false;
+      this.calibrateMs = 0; this.noiseFloor = Math.max(0.008, this.bargeFloor || 0); this.levels = [];
+      this.rawGain = false;                         // the barge-in mic keeps automatic gain on
+      if (this.processor) this.processor.onaudioprocess = event => this.capture(event.inputBuffer.getChannelData(0));
+      this.captureTimer = setTimeout(() => this.finish(), 30000);
+      this.status('RECORDING', 'Mic active · Recording · Click mic to send, Cancel to discard');
+    }
+    stopMonitor() {
+      this.monitorToken = null;
+      if (this.monitoring) { this.monitoring = false; this.bargeChunks = []; this.release(); }
+    }
+    // Voice chat heard noise but no question: listen again, and pause after a few
+    // empty tries rather than looping forever.
+    noSpeech() {
+      this.noSpeechStreak = (this.noSpeechStreak || 0) + 1;
+      if (this.noSpeechStreak >= 3 || this.env.hidden()) {
+        this.noSpeechStreak = 0;
+        if (this.enabled) this.standby();
+        else this.status('IDLE', 'Voice chat paused · tap the mic to talk');
+        return;
+      }
+      this.ignoredSound = true;                     // the status says why nothing happened
+      this.record(true);
     }
     send(value, recordingId) {
       const id = recordingId || this.env.id(); this.pending = id; this.pendingKind = value.kind;
@@ -376,6 +510,39 @@
       this.pending = null; this.pendingKind = null; const generation = this.generation;
       this.trace('response_received', result.id, pendingKind);
       this.stopRecognition(); this.release();
+      if (this.bargeDucked) {
+        this.bargeDucked = false;
+        const ignored = result.error && result.no_speech && this.conversational && pendingKind === 'audio';
+        const resumed = ignored && this.env.unduckPlayback ? this.env.unduckPlayback() : null;
+        if (resumed) {
+          // Noise or another voice, not the customer: Vaani picks up where she paused.
+          this.trace('voice_chat_barge_in_ignored', result.id, pendingKind);
+          this.status('SPEAKING', 'Speaking - Click mic / Stop to interrupt');
+          const carryOn = this.generation;
+          this.listenForBargeIn(carryOn);
+          await resumed;
+          if (carryOn !== this.generation) return;
+          this.stopMonitor();
+          if (this.conversational && !this.env.hidden()) this.record(true);
+          else if (this.enabled) this.standby();
+          else this.status('IDLE', 'Microphone off. Click mic to record.');
+          return;
+        }
+        this.env.stopPlayback();                    // it was the customer: the old answer gives way
+      }
+      if (result.error && result.no_speech && this.conversational && pendingKind === 'audio') { this.noSpeech(); return; }
+      if (!result.error) {
+        this.noSpeechStreak = 0; this.ignoredSound = false;
+        // The question was understood, so the voice in it was the customer's: learn its level.
+        // Only voice-chat recordings (no automatic gain) teach the level, so all levels share one scale.
+        // It rises quickly but falls slowly: one quiet voice from across the room that slipped
+        // through must not lower the bar for the next one.
+        if (this.lastLevel && this.lastRawGain) {
+          const rate = !this.userLevel || this.lastLevel > this.userLevel ? 0.5 : 0.1;
+          this.userLevel = this.userLevel ? this.userLevel + (this.lastLevel - this.userLevel) * rate : this.lastLevel;
+        }
+      }
+      this.lastLevel = null;
       if (result.error) {
         this.status('ERROR', result.message || 'Voice request failed. Use Retry this message or record again.');
         if (this.enabled) {
@@ -392,9 +559,11 @@
         this.env.stopPlayback();
         this.status('SPEAKING', 'Speaking - Click mic / Stop to interrupt');
         this.trace('response_playback_started', result.id, pendingKind);
+        if (this.conversational) this.listenForBargeIn(generation);
         try { await this.env.play(result.audio, result.media_type, result.id); }
         catch (err) {
           if (generation !== this.generation) return;
+          this.stopMonitor();
           this.stopRecognition();
           const blocked = err && (err.name === 'NotAllowedError' || err.name === 'AbortError' ||
             /notallowed|interact|autoplay/i.test(String(err.message || '')));
@@ -412,20 +581,21 @@
           }
           return;
         }
-        if (generation === this.generation) this.trace('response_playback_completed', result.id, pendingKind);
+        if (generation === this.generation) { this.trace('response_playback_completed', result.id, pendingKind); this.stopMonitor(); }
       }
       if (generation !== this.generation) return;
       this.stopRecognition();
       // Only a wake-only greeting requests a follow-up command. Normal voice
       // answers return to wake standby instead of recording unsolicited audio.
       if (this.enabled && pendingKind === 'wake') this.record(true);
+      else if (this.conversational && !this.env.hidden()) this.record(true);
       else if (this.enabled) this.standby();
       else this.status('IDLE', 'Microphone off. Click mic to record.');
     }
   }
   if (typeof module !== 'undefined') { module.exports = {VoiceController, wav, isWake, wakeCommand}; return; }
   const parent = window.parent, doc = parent.document, mic = document.getElementById('mic');
-  let audio = null, resolvePlayback = null, allowed = false, scope = null, mode = 'on_device', browserConsent = false, disposed = false;
+  let audio = null, ducked = null, resolvePlayback = null, allowed = false, scope = null, mode = 'on_device', browserConsent = false, disposed = false;
   const post = (type, extra) => parent.postMessage({isStreamlitMessage:true,type,...extra}, '*');
   parent.__vaaniStopAllAudio = () => {
     if (audio) { try { audio.pause(); } catch (_) {} audio = null; }
@@ -451,10 +621,14 @@
   const cancel = doc.createElement('button'); cancel.textContent = 'Cancel';
   const prefSwitch = doc.createElement('button'); prefSwitch.className = 'vaani-voice-pref';
   prefSwitch.textContent = 'Pause'; prefSwitch.setAttribute('type', 'button'); prefSwitch.hidden = true;
-  toolbar.append(modeLabel, dot, label, allowMic, playBlocked, listen, install, stop, stopAudio, cancel, prefSwitch);
+  const chatToggle = doc.createElement('button'); chatToggle.className = 'vaani-voice-chat';
+  chatToggle.setAttribute('type', 'button'); chatToggle.setAttribute('role', 'switch');
+  chatToggle.setAttribute('aria-checked', 'false'); chatToggle.textContent = 'Voice chat';
+  chatToggle.title = 'Talk with Vaani hands-free: after each answer it listens for your next question.';
+  toolbar.append(modeLabel, dot, label, allowMic, playBlocked, listen, install, stop, stopAudio, cancel, prefSwitch, chatToggle);
   let external = false, preferenceKey = null, preferred = true, restored = false;
   let pausedByVisibility = false, micPermission = null, permStatus = null, blockedAudio = null, audioUnlocked = false;
-  let lastPrefEpoch = null, autoListenSetting = true;
+  let lastPrefEpoch = null, autoListenSetting = true, chatKey = null;
   let conversation = null, closeEpoch = null, nativePlayback = null;
   const toggle = doc.createElement('button'); toggle.textContent = 'Pause Hey Vaani';
   toggle.setAttribute('role', 'switch'); toggle.setAttribute('aria-checked', 'true');
@@ -485,8 +659,25 @@
     doc.removeEventListener('pointerdown', unlockAudio, true);
     doc.removeEventListener('keydown', unlockAudio, true);
   }
+  function renderChatToggle() {
+    const on = !!controller.conversational;
+    chatToggle.dataset.on = String(on);
+    chatToggle.setAttribute('aria-checked', String(on));
+    chatToggle.textContent = on ? 'Voice chat on' : 'Voice chat';
+  }
+  function setVoiceChat(on) {
+    controller.conversational = !!on;
+    if (chatKey) { try { parent.localStorage.setItem(chatKey, String(!!on)); } catch (_) {} }
+    renderChatToggle();
+  }
   function externalStatus(state, rawText) {
     const raw = String(rawText || '');
+    if (controller.conversational) {
+      if (state === 'RECORDING' || state === 'CAPTURING')
+        return ['RECORDING', controller.ignoredSound ? 'Voice chat · Background sound ignored · Listening…' : 'Voice chat · Listening…'];
+      if (state === 'PROCESSING') return ['PROCESSING', 'Voice chat · Thinking…'];
+      if (state === 'SPEAKING') return ['SPEAKING', 'Voice chat · Vaani speaking'];
+    }
     if (state === 'STANDBY') return ['STANDBY', 'Hey Vaani: Listening'];
     if (state === 'STARTING') return ['STANDBY', controller.recognition ? 'Hey Vaani: Listening' : 'Hey Vaani: Starting…'];
     if (state === 'WAKE_DETECTED') return ['WAKE_DETECTED', 'Wake word detected'];
@@ -632,8 +823,12 @@
         );
         toggle.textContent = isListening ? 'Pause Hey Vaani' : 'Enable Hey Vaani';
         toggle.setAttribute('aria-checked', String(isListening));
-        manualMic.textContent = state === 'RECORDING' ? '\u25A0' : '\u{1F399}';
-        manualMic.setAttribute('aria-label', state === 'RECORDING' ? 'Stop recording and send' : 'Record voice message');
+        const speaking = badgeState === 'SPEAKING';
+        manualMic.textContent = state === 'RECORDING' || speaking ? '\u25A0' : '\u{1F399}';
+        manualMic.setAttribute('aria-label', state === 'RECORDING' ? 'Stop recording and send'
+          : (speaking ? 'Stop Vaani speaking' : 'Record voice message'));
+        manualMic.title = speaking ? 'Stop Vaani speaking' : (state === 'RECORDING' ? 'Stop recording and send' : 'Record voice message');
+        renderChatToggle();
       } else {
         label.textContent = text;
         dot.dataset.state = state;
@@ -654,8 +849,32 @@
       mic.textContent = state === 'RECORDING' ? '■' : '🎙';
       mic.setAttribute('aria-label', state === 'RECORDING' ? 'Stop recording and send' : 'Record voice message');
     },
+    // Barge-in: Vaani goes silent at once (paused, not discarded) while the
+    // server checks who spoke, so nothing plays over the customer.
+    duckPlayback:() => {
+      if (!audio || audio.paused || audio.ended) return false;
+      const el = audio; ducked = el;
+      el.pause();                                   // onpause ignores a held answer
+      return true;
+    },
+    // Not the customer after all (noise, another voice): pick the answer up a
+    // moment before where it stopped. Resolves when it finishes; null when it
+    // can no longer be resumed.
+    unduckPlayback:() => {
+      const el = ducked; ducked = null;
+      if (!el || el !== audio || el.ended) return null;
+      try { el.currentTime = Math.max(0, el.currentTime - 0.6); } catch (_) {}
+      const finished = new Promise(done => {
+        el.addEventListener('ended', () => done(), {once:true});
+        el.addEventListener('pause', () => done(), {once:true});
+      });
+      const started = el.play();
+      if (started && started.catch) started.catch(() => { if (audio === el) audio = null; el.dispatchEvent(new Event('pause')); });
+      return finished;
+    },
     stopPlayback:() => {
       nativePlayback = null;
+      ducked = null;
       if (audio) { audio.pause(); if (!audio.isConnected) audio.src = ''; audio = null; }
       if (resolvePlayback) { resolvePlayback(); resolvePlayback = null; }
       doc.querySelectorAll('audio').forEach(el => { el.pause(); el.removeAttribute('autoplay'); });
@@ -681,7 +900,7 @@
       const start = el => {
         audio = el;
         el.onended = () => { if (audio === el) audio = null; resolve(); };
-        el.onpause = () => { if (audio === el && !el.ended) { audio = null; if (resolvePlayback) { resolvePlayback(); resolvePlayback = null; } } };
+        el.onpause = () => { if (audio === el && !el.ended && ducked !== el) { audio = null; if (resolvePlayback) { resolvePlayback(); resolvePlayback = null; } } };
         el.onerror = reject;
         try { el.currentTime = 0; } catch (_) {}
         el.play().catch(reject);
@@ -706,7 +925,26 @@
   mic.onclick = () => controller.state === 'RECORDING' ? controller.finish() : controller.record();
   listen.onclick = () => { if (allowed) controller.enable(mode, browserConsent); };
   install.onclick = () => { if (allowed) controller.installModel(); };
-  manualMic.onclick = () => mic.onclick();
+  // While Vaani speaks, the composer mic becomes a Stop button so audio can be
+  // stopped without reaching for the strip at the top of the panel.
+  manualMic.onclick = () => {
+    if (controller.state === 'SPEAKING' || audio || nativePlayback) { stopAudio.onclick(); return; }
+    mic.onclick();
+  };
+  chatToggle.onclick = () => {
+    unlockAudio();
+    const on = !controller.conversational;
+    setVoiceChat(on);
+    if (on && !['PROCESSING', 'SPEAKING', 'RECORDING'].includes(controller.state) && !doc.hidden) {
+      controller.record(true);
+    } else if (!on && controller.state === 'RECORDING' && controller.automatic) {
+      controller.interrupt();
+      if (controller.enabled && !doc.hidden) controller.standby();
+      else controller.status(preferred ? 'PAUSED' : 'IDLE', 'Voice chat off. Click mic to record.');
+    } else {
+      controller.status(controller.state, controller.statusText);
+    }
+  };
   allowMic.onclick = () => {
     unlockAudio();
     preference(true);
@@ -749,7 +987,10 @@
     controller.env.stopPlayback();
     nativePlayback = null;
     if (controller.state === 'SPEAKING') {
-      if (controller.enabled && !doc.hidden) {
+      if (controller.conversational && !doc.hidden) {
+        // Voice chat: stopping Vaani means "let me talk", so listen right away.
+        controller.record(true);
+      } else if (controller.enabled && !doc.hidden) {
         controller.status('STANDBY', 'Audio stopped. Listening for "Hey Vaani"...');
         controller.standby();
       } else {
@@ -847,6 +1088,12 @@
       if (!restored) {
         restored = true;
         preferenceKey = 'vaani-hands-free:' + args.preference_key;
+        chatKey = 'vaani-voice-chat:' + args.preference_key;
+        let storedChat = null;
+        try { storedChat = parent.localStorage.getItem(chatKey); } catch (_) {}
+        // Restoring the switch never opens the microphone by itself; the loop
+        // resumes after the next answer or when the switch is tapped.
+        controller.conversational = storedChat === 'true'; renderChatToggle();
         lastPrefEpoch = args.auto_listen_epoch !== undefined ? args.auto_listen_epoch : 0;
         let stored = null;
         try { stored = parent.localStorage.getItem(preferenceKey); } catch (_) {}

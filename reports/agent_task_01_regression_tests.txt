@@ -1,0 +1,301 @@
+VaaniShield database initialized successfully!
+Verified disposable root; workspace DB is not opened by SQLite.
+Modules: ['backend.test_auth', 'backend.test_pending_action_confirmation', 'backend.test_llm_integration', 'backend.test_account_provisioning', 'backend.test_loan_phase2b', 'backend.test_card_operations', 'backend.test_loan_phase2b_security_verification', 'backend.test_account_management_phase3']
+C:\Users\cc402\OneDrive\Desktop\vaanishield\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+.......VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+............Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=invalid_request_error provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=initial
+Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=invalid_request_error provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=follow_up
+groq_failed_follow_up_request_shape model=openai/gpt-oss-20b request_stage=follow_up message_count=0 message_roles=- assistant_tool_call_count=0 tool_result_count=0 tool_names=- tool_call_result_ids_match=False tool_declaration_count=0 tool_choice=other parallel_tool_calls=False max_completion_tokens=None
+Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=invalid_request_error provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the generated tool-call structure. model=openai/gpt-oss-20b request_stage=follow_up
+groq_failed_follow_up_request_shape model=openai/gpt-oss-20b request_stage=follow_up message_count=0 message_roles=- assistant_tool_call_count=0 tool_result_count=0 tool_names=- tool_call_result_ids_match=False tool_declaration_count=0 tool_choice=other parallel_tool_calls=False max_completion_tokens=None
+.groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+Groq request failed exception_class=AssertionError http_status=unknown provider_error_type=- provider_error_code=- provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=unspecified
+......VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+DETERMINISTIC_MOCK_LATENCY_BASELINE={"balance": {"cold_stage_ms": {"conversation_history": 4.8, "database_fetch": 0.24000000000000007, "database_query": 31.769999999999992, "intent_classification": 11.29, "llm_generation": 0.02, "request_setup_and_persistence": 46.27, "response_formatting": 0.03, "response_persistence": 29.39, "tool:get_account_balance": 0.05, "tool_and_database": 0.05, "tool_result_serialization": 0.01, "tool_selection": 0.13}, "first_request_ms": 146.28, "llm_round_duration_median_ms": 0.01, "llm_round_duration_p95_ms": 0.01, "llm_rounds_per_request": [2], "samples": 24, "warm_median_ms": 156.69, "warm_p95_ms": 203.44, "warm_stage_medians_ms": {"conversation_history": 5.25, "database_fetch": 0.29, "database_query": 34.61, "intent_classification": 12.56, "llm_generation": 0.02, "request_setup_and_persistence": 46.19, "response_formatting": 0.02, "response_persistence": 31.95, "tool:get_account_balance": 0.05, "tool_and_database": 0.05, "tool_result_serialization": 0.01, "tool_selection": 0.14}}, "contextual_follow_up": {"cold_stage_ms": {"conversation_history": 5.08, "database_fetch": 0.35000000000000014, "database_query": 33.68, "intent_classification": 15.58, "llm_generation": 0.02, "request_setup_and_persistence": 36.65, "response_formatting": 0.02, "response_persistence": 37.61, "tool:get_account_balance": 0.06, "tool_and_database": 0.06, "tool_result_serialization": 0.01, "tool_selection": 0.2}, "first_request_ms": 157.76, "llm_round_duration_median_ms": 0.01, "llm_round_duration_p95_ms": 0.01, "llm_rounds_per_request": [2], "samples": 24, "warm_median_ms": 153.79, "warm_p95_ms": 203.03, "warm_stage_medians_ms": {"conversation_history": 5.97, "database_fetch": 0.37, "database_query": 33.09, "intent_classification": 12.63, "llm_generation": 0.02, "request_setup_and_persistence": 37.62, "response_formatting": 0.02, "response_persistence": 33.31, "tool:get_account_balance": 0.06, "tool_and_database": 0.06, "tool_result_serialization": 0.01, "tool_selection": 0.27}}, "loans": {"cold_stage_ms": {"conversation_history": 6.41, "database_fetch": 0.26000000000000006, "database_query": 35.589999999999996, "intent_classification": 11.68, "llm_generation": 0.02, "request_setup_and_persistence": 44.66, "response_formatting": 0.05, "response_persistence": 35.03, "tool:get_loan_details": 0.06, "tool_and_database": 0.06, "tool_result_serialization": 0.01, "tool_selection": 0.15}, "first_request_ms": 162.79, "llm_round_duration_median_ms": 0.01, "llm_round_duration_p95_ms": 0.01, "llm_rounds_per_request": [2], "samples": 24, "warm_median_ms": 159.56, "warm_p95_ms": 177.71, "warm_stage_medians_ms": {"conversation_history": 5.55, "database_fetch": 0.32, "database_query": 35.78, "intent_classification": 12.68, "llm_generation": 0.02, "request_setup_and_persistence": 46.23, "response_formatting": 0.05, "response_persistence": 31.95, "tool:get_loan_details": 0.05, "tool_and_database": 0.05, "tool_result_serialization": 0.01, "tool_selection": 0.14}}, "multi_balance_transactions_loans": {"cold_stage_ms": {"conversation_history": 5.29, "database_fetch": 0.3100000000000001, "database_query": 38.07999999999999, "intent_classification": 12.31, "parallel_tool_execution": 2.27, "request_setup_and_persistence": 42.42, "response_formatting": 0.06999999999999999, "response_persistence": 36.72, "tool:get_account_balance": 0.09, "tool:get_loan_details": 0.03, "tool:get_recent_transactions": 0.06, "tool_and_database": 0.18, "tool_selection": 0.14}, "first_request_ms": 168.98, "llm_round_duration_median_ms": null, "llm_round_duration_p95_ms": null, "llm_rounds_per_request": [0], "samples": 24, "warm_median_ms": 179.22, "warm_p95_ms": 233.4, "warm_stage_medians_ms": {"conversation_history": 6.48, "database_fetch": 0.33, "database_query": 38.68, "intent_classification": 12.56, "parallel_tool_execution": 2.15, "request_setup_and_persistence": 45.85, "response_formatting": 0.06, "response_persistence": 34.78, "tool:get_account_balance": 0.08, "tool:get_loan_details": 0.03, "tool:get_recent_transactions": 0.07, "tool_and_database": 0.19, "tool_selection": 0.16}}, "transactions": {"cold_stage_ms": {"conversation_history": 9.75, "database_fetch": 0.34000000000000014, "database_query": 38.03, "intent_classification": 13.2, "llm_generation": 0.01, "request_setup_and_persistence": 48.73, "response_formatting": 0.05, "response_persistence": 38.08, "tool:get_recent_transactions": 0.07, "tool_and_database": 0.07, "tool_result_serialization": 0.01, "tool_selection": 0.22}, "first_request_ms": 179.15, "llm_round_duration_median_ms": 0.01, "llm_round_duration_p95_ms": 0.01, "llm_rounds_per_request": [1], "samples": 24, "warm_median_ms": 163.13, "warm_p95_ms": 207.15, "warm_stage_medians_ms": {"conversation_history": 5.84, "database_fetch": 0.31, "database_query": 34.55, "intent_classification": 12.13, "llm_generation": 0.01, "request_setup_and_persistence": 46.2, "response_formatting": 0.05, "response_persistence": 32.44, "tool:get_recent_transactions": 0.06, "tool_and_database": 0.06, "tool_result_serialization": 0.01, "tool_selection": 0.15}}}
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Gemini request failed exception_class=ServerError http_status=503 provider_error_code=UNAVAILABLE request_id=None retry_after=None retry_delay=None provider_detail_types=- invalid_fields=- provider_error_category=unclassified_provider_error provider_error_field=- provider_message=Provider rejected the request (message redacted). model=gemini-2.5-flash sdk_version=2.34.0 request_stage=follow_up request_schema={content_count=3 roles=user,model,user parts=text;function_call:unregistered;function_response:unregistered declaration_count=0 tools=none}
+Gemini request failed exception_class=ServerError http_status=503 provider_error_code=UNAVAILABLE request_id=None retry_after=None retry_delay=None provider_detail_types=- invalid_fields=- provider_error_category=unclassified_provider_error provider_error_field=- provider_message=Provider rejected the request (message redacted). model=gemini-2.5-flash sdk_version=2.34.0 request_stage=follow_up request_schema={content_count=3 roles=user,model,user parts=text;function_call:unregistered;function_response:unregistered declaration_count=0 tools=none}
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Assistant tool failed (RuntimeError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Gemini request failed exception_class=ServerError http_status=503 provider_error_code=UNAVAILABLE request_id=None retry_after=None retry_delay=0.1s provider_detail_types=google.rpc.RetryInfo invalid_fields=- provider_error_category=unclassified_provider_error provider_error_field=- provider_message=Provider rejected the request (message redacted). model=gemini-2.5-flash sdk_version=2.34.0 request_stage=unspecified request_schema={content_count=1 roles=user parts=text declaration_count=0 tools=none}
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Read-only banking tool failed (get_spending_summary): ValueError
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Assistant tool failed (AssessmentNotFoundError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Assistant tool failed (RuntimeError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.Prisma transcription failed (timeout) stage=provider_request category=timeout
+..............F.......VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+F....VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+........VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+...
+======================================================================
+FAIL: test_full_password_authenticated_api_workflow_and_account_listing (backend.test_account_provisioning.AccountProvisioningTests.test_full_password_authenticated_api_workflow_and_account_listing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_account_provisioning.py", line 146, in test_full_password_authenticated_api_workflow_and_account_listing
+    self.assertEqual(new_account, payload["account"])
+AssertionError: {'account_ref': 'VSA-2E049D98315F1E3A31DF352A', 'ac[183 chars]EE9'} != {'account_number': '••••5394', 'account_type': 'SAV[136 chars]EE9'}
+  {'account_number': '••••5394',
+-  'account_ref': 'VSA-2E049D98315F1E3A31DF352A',
+   'account_type': 'SAVINGS',
+   'balance': 0.0,
+   'opened_at': '2026-11-15T09:13:46.951455+00:00',
+   'source_application_ref': 'VSA-804826D38B794EE9',
+   'status': 'ACTIVE'}
+
+======================================================================
+FAIL: test_vaani_ai_controlled_emi_payment_and_history (backend.test_loan_phase2b.TestLoanPhase2B.test_vaani_ai_controlled_emi_payment_and_history)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_loan_phase2b.py", line 423, in test_vaani_ai_controlled_emi_payment_and_history
+    self.assertIn(tx_ref, resp_hist.assistant_text)
+AssertionError: 'TR-F3AF3E96585B9B015F92F6780B3AA8AE739E03987A405C56' not found in 'I can help with account balances, transactions, and spending questions using the available demo data.'
+
+----------------------------------------------------------------------
+Ran 165 tests in 101.222s
+
+FAILED (failures=2)

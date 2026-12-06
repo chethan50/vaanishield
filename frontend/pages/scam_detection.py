@@ -281,11 +281,18 @@ def _pairing_error_message(status_code):
 
 
 def _lan_backend_url():
-    """The address a phone on the same Wi-Fi should use to reach this backend."""
+    """The address a phone should use to reach this backend.
+
+    Deployed: the public HTTPS address (VAANISHIELD_PUBLIC_API_URL). Locally: this
+    computer's address on the Wi-Fi, for a phone on the same network.
+    """
     import os
     import socket
     from urllib.parse import urlparse
 
+    public = os.getenv("VAANISHIELD_PUBLIC_API_URL", "").strip().rstrip("/")
+    if public.startswith(("https://", "http://")):
+        return public
     base = urlparse(os.getenv("VAANISHIELD_API_BASE", "http://127.0.0.1:8000"))
     port = base.port or 8000
     try:
@@ -342,7 +349,8 @@ def _render_android_sms_pairing(st, api, state):
     st.markdown("**On your phone, in the VaaniShield companion app:**")
     server_url = _lan_backend_url()
     if server_url:
-        st.markdown(f"1. Server address: `{server_url}` (phone and laptop on the same Wi-Fi)")
+        hint = "" if server_url.startswith("https://") else " (phone and laptop on the same Wi-Fi)"
+        st.markdown(f"1. Server address: `{server_url}`{hint}")
     st.markdown("2. Pairing code:")
     st.code(pairing["pairing_code"], language=None)
     try:

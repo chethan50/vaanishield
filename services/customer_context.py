@@ -131,7 +131,7 @@ if __name__ == "__main__":
     conn.close()
 
     if customer is None:
-        raise ValueError("Arjun's customer record was not found.")
+        raise ValueError("The demo customer record was not found.")
 
     context = get_customer_context(customer["customer_key"])
 

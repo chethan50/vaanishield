@@ -1,0 +1,22 @@
+{
+  "baseline_files_checked": 570,
+  "missing_files": [],
+  "changed_baseline_files": [
+    "data\\vaanishield.db",
+    "backend/main.py",
+    "frontend/app.py",
+    "frontend/api_client.py",
+    "services/agent_tools.py",
+    "services/assistant_service.py"
+  ],
+  "database_and_kyc_changes": [
+    "data\\vaanishield.db"
+  ],
+  "source_changes_expected": true,
+  "workspace_database_preserved": false,
+  "workspace_database_unchanged_since_incident_audit": true,
+  "kyc_files_preserved": true,
+  "incident_report": "reports/transaction1_database_incident.json",
+  "ast_valid": true,
+  "git_diff_check": true
+}

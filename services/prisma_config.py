@@ -13,7 +13,9 @@ SUPPORTED_FORMATS = frozenset({"verbatim", "transcribe", "codemix", "translitera
 
 DEFAULT_LANGUAGE_CANDIDATES = ("en-IN", "kn-IN", "hi-IN")
 DEFAULT_KEYTERMS = (
-    "VaaniShield", "UPI", "IMPS", "NEFT", "RTGS", "IFSC", "OTP", "KYC", "EMI",
+    # Rarely spoken acronyms (RTGS, IFSC, OTP, KYC) are left out: as hints, speech
+    # recognition kept "hearing" them in background chatter and in UPI IDs.
+    "VaaniShield", "UPI", "IMPS", "NEFT", "EMI",
     "PhonePe", "Google Pay", "Paytm", "BHIM", "DMart", "BigBasket", "Swiggy",
     "Savings account", "current account", "account balance", "transaction history",
     "beneficiary", "fund transfer", "Debit card", "credit card", "loan", "EMI payment",
@@ -30,7 +32,7 @@ DEFAULT_TOPIC = (
     "suspicious payments, scam or phishing calls, customer support, complaints, service "
     "requests, and disputes. Speakers may code-switch among Kannada, English, and Hindi."
 )
-DEFAULT_SPEAKER_NAMES = ("Arjun Sharma", "Priya Nair", "Rahul Verma")
+DEFAULT_SPEAKER_NAMES = ("Chethan", "Priya Nair", "Rahul Verma")
 
 
 class PrismaConfigurationError(ValueError):

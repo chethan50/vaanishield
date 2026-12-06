@@ -4958,16 +4958,19 @@ def speech_friendly_text(text: str) -> str:
 
 def prepare_text_for_tts(text: str, *, language: str = "en-IN", is_code_mixed: bool = False) -> str:
     """Prepare response text for Timbre V2.5: natural words, spoken INR, and acronym preservation."""
-    value = speech_friendly_text(text)
+    # Masks go before Markdown cleanup, which would strip the "****" and leave a bare number.
+    value = speak_account_endings(steady_tone_for_speech(text), language)
+    value = speech_friendly_text(value)
     if not value:
         return ""
-    # Do not spell masked account numbers or internal demo account codes aloud.
+    # Do not read internal demo account codes aloud.
     value = re.sub(
-        r"\b(?:account\s+(?:number|no\.?)\s*:?\s*)?(?:[*X]{3,}\d{2,6}|[A-Z]{2,5}-[A-Z]{2,5}-\d{3,6}|AC\d{3,6})\b",
+        r"\b(?:account\s+(?:number|no\.?)\s*:?\s*)?(?:[A-Z]{2,5}-[A-Z]{2,5}-\d{3,6}|AC\d{3,6})\b",
         "",
         value,
         flags=re.IGNORECASE,
     )
+    value = re.sub(r"\(\s*\)", "", value)            # brackets emptied by the line above
     # Remove bullet dot separators, redundant parenthetical abbreviations, and robotic section wrappers.
     value = value.replace("·", ",")
     value = re.sub(r"\bFixed Deposit\s*\(FD\)", "Fixed Deposit", value, flags=re.IGNORECASE)
@@ -4986,9 +4989,70 @@ def prepare_text_for_tts(text: str, *, language: str = "en-IN", is_code_mixed: b
         value,
         flags=re.IGNORECASE,
     )
+    value = steady_tone_for_speech(value)
     value = re.sub(r"\s+([,.;:?!])", r"\1", value)
     value = re.sub(r"([,;:])(?:\s*[,;:])+", r"\1", value)
     return re.sub(r"\s+", " ", value).strip()
+
+
+_DIGIT_WORDS = {
+    "en-IN": ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"),
+    "hi-IN": ("शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ"),
+    "kn-IN": ("ಸೊನ್ನೆ", "ಒಂದು", "ಎರಡು", "ಮೂರು", "ನಾಲ್ಕು", "ಐದು", "ಆರು", "ಏಳು", "ಎಂಟು", "ಒಂಬತ್ತು"),
+}
+_ENDING_WORD = {"en-IN": "ending", "hi-IN": "ending", "kn-IN": "ending"}
+
+
+def speak_digits(digits: str, language: str = "en-IN") -> str:
+    """'0001' -> 'zero zero zero one': account and card endings are read digit by digit."""
+    words = _DIGIT_WORDS.get(language, _DIGIT_WORDS["en-IN"])
+    return " ".join(words[int(d)] for d in digits if d.isdigit())
+
+
+def speak_account_endings(text: str, language: str = "en-IN") -> str:
+    """Read masked account/card numbers as their last digits, one digit at a time.
+
+    "Savings xx0001" -> "Savings ending zero zero zero one"; "ending in 1582" ->
+    "ending in one five eight two". Full numbers are never present (only masks).
+    """
+    ending = _ENDING_WORD.get(language, "ending")
+    value = re.sub(
+        r"(?<![A-Za-z0-9])(?:[xX]{2,}|\*{3,}|[•●]{2,})[\s-]*(\d{2,6})\b",
+        lambda m: f"{ending} {speak_digits(m.group(1), language)}",
+        str(text or ""),
+    )
+    return re.sub(
+        r"\b(ending\s+(?:in|with)\s+|ending\s+)(\d{2,6})\b",
+        lambda m: m.group(1) + speak_digits(m.group(2), language),
+        value,
+        flags=re.IGNORECASE,
+    )
+
+
+# Emoji and pictographs: the voice engine either reads them out or turns them
+# into an emotional delivery, so they never reach it.
+_SPEECH_EMOJI = re.compile(
+    "[\U0001F000-\U0001FAFF☀-➿⬀-⯿️‍⃣]+"
+)
+
+
+def steady_tone_for_speech(text: str) -> str:
+    """Keep Vaani's voice in one calm, professional tone from start to finish.
+
+    The voice engine reads "!" (and "?!", "...", emoji) as excitement, so the
+    spoken copy uses plain sentence endings; the chat text is left as written.
+    """
+    value = str(text or "")
+    # "Done ✅ Your ticket..." -> "Done. Your ticket...": an emoji between sentences ends one.
+    value = re.sub(r"(\w)\s*" + _SPEECH_EMOJI.pattern + r"\s+(?=[A-Z])", r"\1. ", value)
+    value = _SPEECH_EMOJI.sub(" ", value)
+    value = re.sub(r"[?？]+\s*[!！]+[?!！？]*|[!！]+\s*[?？]+[?!！？]*", "?", value)
+    value = re.sub(r"[!！¡]+", ".", value)
+    value = re.sub(r"\s*(?:(?:\.\s*){2,}|…)\s*(?=[a-z])", ", ", value)   # "Sure... let me" -> "Sure, let me"
+    value = re.sub(r"(?:\.\s*){2,}|…", ". ", value)
+    value = re.sub(r"\.(\s*)([.।])", r"\2", value)      # "Done.." or "हो गया.।" -> one ending
+    value = re.sub(r"([,;:])\s*\.", ".", value)
+    return re.sub(r"[ 	]+", " ", value).strip()
 
 
 def _timestamp(value: str) -> datetime:
@@ -5425,8 +5489,13 @@ class AssistantOrchestrator:
         settings = self.provider_diagnostics()
         _trace_event(correlation_id, "turn_started")
         _trace_event(correlation_id, "provider_selected", **settings)
+        from services import turn_progress
+
         try:
-            with request_scope(correlation_id):
+            with request_scope(correlation_id), turn_progress.tracking(
+                principal.customer_key, request.client_turn_id,
+                "Listening to your message…" if request.input_mode == "speech" else "Reading your message…",
+            ):
                 response = self._process_turn(principal, request, correlation_id)
         except sqlite3.Error as exc:
             # A transient storage failure must not strand a saved turn in
@@ -10623,10 +10692,28 @@ class AssistantOrchestrator:
             transcript = None
         else:
             try:
+                from services import turn_progress
+
+                turn_progress.report("transcription", "Transcribing your voice…")
+                stt_started = time.perf_counter()
                 with diagnostic_stage("transcription"):
-                    transcription = self.transcriber.transcribe(
-                        principal, request.audio_upload_id, request.language_hint
-                    )
+                    if getattr(request, "hands_free", False) and getattr(
+                        self.transcriber, "checks_customer_voice", False
+                    ):
+                        transcription = self.transcriber.transcribe(
+                            principal, request.audio_upload_id, request.language_hint, hands_free=True
+                        )
+                    else:
+                        transcription = self.transcriber.transcribe(
+                            principal, request.audio_upload_id, request.language_hint
+                        )
+                try:
+                    from services.vaani_agent import latency as _vaani_latency
+
+                    _vaani_latency.write({"event": "stt", "ms": _vaani_latency.elapsed_ms(stt_started),
+                                          "chars": len(transcription.text or "")})
+                except Exception:  # noqa: BLE001 - timing never affects the reply
+                    pass
             except AssistantServiceError:
                 raise
             except Exception:
@@ -11023,6 +11110,9 @@ class AssistantOrchestrator:
         speech_error_code = None
         if request.output_mode in {"speech", "speech_and_text"}:
             tts_started = time.perf_counter()
+            from services import turn_progress
+
+            turn_progress.report("tts", "Preparing Vaani's voice…")
             try:
                 agent_speech = self.__dict__.get("_agent_speech", {}).pop(str(user_turn["turn_id"]), None)
                 raw_spoken = agent_speech or self._build_spoken_banking_response(
@@ -11054,6 +11144,16 @@ class AssistantOrchestrator:
                     correlation_id, "assistant_stage_timing", stage="tts",
                     duration_ms=round((time.perf_counter() - tts_started) * 1000, 2),
                 )
+                try:
+                    from services.vaani_agent import latency as _vaani_latency
+
+                    _vaani_latency.write({
+                        "event": "tts", "turn_id": str(user_turn["turn_id"]),
+                        "ms": _vaani_latency.elapsed_ms(tts_started), "ok": speech_output is not None,
+                        "chars": len(spoken_text) if "spoken_text" in locals() and spoken_text else 0,
+                    })
+                except Exception:  # noqa: BLE001 - timing never affects the reply
+                    pass
 
         response_text = assistant_text
         replay_metadata_payload = {

@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 from services import database
 from services.principal import CustomerPrincipal
 from services.vaani_agent import products as P
+from services.vaani_agent import translit
 
 
 def _inr(value) -> str:
@@ -500,6 +501,9 @@ def _normalise(spec: Field, value, ctx) -> tuple[str | None, str | None]:
     if value is None or str(value).strip() == "":
         return None, None
     raw = str(value).strip()
+    if translit.has_indic(raw):
+        # Bank records are kept in English letters: "ಉಷಾ" / "उषा" is stored as "Usha".
+        raw = translit.to_latin(raw, title="name" in spec.name or spec.name in {"relation", "city", "state"})
     if spec.kind == "choice":
         match = _match_option(raw, spec.options)
         return (match, None) if match else (None, f"{spec.label} must be one of: {', '.join(spec.options)}.")

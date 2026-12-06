@@ -1,0 +1,15 @@
+{
+  "existing_files_checked": 150,
+  "intentional_changes": [
+    "backend/account_application_routes.py",
+    "frontend/api_client.py",
+    "frontend/components/account_application_chat.py",
+    "frontend/pages/account_opening.py",
+    "services/account_application_service.py",
+    "services/kyc_document_validation.py"
+  ],
+  "unrelated_changes": [],
+  "existing_database_and_documents_unchanged": true,
+  "private_files_checked": 10,
+  "syntax_checks_passed": true
+}

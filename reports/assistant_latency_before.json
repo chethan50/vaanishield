@@ -1,0 +1,35 @@
+{
+  "samples_ms": [
+    145.92,
+    134.89,
+    132.22,
+    133.72,
+    129.41,
+    128.66,
+    130.07
+  ],
+  "median_ms": 132.22,
+  "provider_calls_per_turn": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+  ],
+  "simulated_provider_delay_ms": 40,
+  "median_stage_totals_ms": {
+    "intent_classification": 3.59,
+    "llm_generation": 80.83,
+    "request_setup_and_persistence": 16.59,
+    "response_formatting": 0.15,
+    "response_persistence": 17.85,
+    "tool_and_database": 6.56,
+    "tool_selection": 0.05
+  },
+  "live_provider": false,
+  "tool_result": "real_customer_scoped_temporary_SQLite",
+  "transaction_rows": 100,
+  "samples": 7
+}

@@ -30,7 +30,7 @@ QUANT_2 = Decimal("0.01")
 
 CUSTOMERS = [
     {
-        "name": "Arjun Sharma",
+        "name": "Chethan",
         "email": "arjun@example.com",
         "phone": "9000000001",
         "income": 75000,
@@ -424,7 +424,7 @@ def _build_arjun_curated_scenarios() -> list[dict]:
             "category": "INCOME",
             "status": "SUCCESS",
             "payment_method": "NEFT",
-            "beneficiary": "Arjun Sharma",
+            "beneficiary": "Chethan",
             "description": "Monthly salary credit via NEFT",
         },
         # Recurring monthly bills across August–November 2026

@@ -337,6 +337,213 @@ test('after normal voice playback unsolicited audio cannot start a second comman
   h.c.send({kind:'audio'}); await h.c.response({id:'2',error:true});
   assert.equal(h.c.state,'ERROR'); assert.equal(captured,0); h.c.stop();
 });
+test('voice chat listens again after every spoken answer, with or without Hey Vaani', async () => {
+  for (const wake of [true, false]) {
+    const h = harness(); if (wake) await h.c.enable();
+    h.c.conversational = true; h.c.send({kind:'audio'});
+    const recorded = []; h.c.record = async automatic => { recorded.push(automatic); };
+    const p = h.c.response({id:'1', audio:'tts'}); h.finishPlayback(); await p;
+    assert.deepEqual(recorded, [true], 'the next question is captured automatically (ends on silence)');
+    h.c.stop();
+  }
+});
+test('voice chat that hears nothing for 10 seconds pauses instead of recording forever', async () => {
+  const h = harness(); h.c.conversational = true; await h.c.record(true);
+  for (let i = 0; i < 11; i++) h.c.capture(new Float32Array(16000));
+  assert.equal(h.sent.length, 0); assert.equal(h.c.state, 'IDLE'); assert.match(h.states.at(-1)[1], /voice chat paused/i);
+});
+test('voice chat waits for a two-second pause, so thinking mid-question is not the end', async () => {
+  const h = harness(); h.c.conversational = true; await h.c.record(true);
+  h.c.capture(new Float32Array(8000).fill(0.005));           // the mic measures a quiet room first
+  h.c.capture(new Float32Array(8000).fill(0.1));             // 0.5 s of speech
+  for (let i = 0; i < 3; i++) h.c.capture(new Float32Array(8000));   // a 1.5 s pause
+  assert.equal(h.sent.length, 0, 'a 1.5 s pause does not send the question');
+  h.c.capture(new Float32Array(8000).fill(0.1));
+  for (let i = 0; i < 5; i++) h.c.capture(new Float32Array(8000));   // 2.5 s of silence
+  assert.equal(h.sent.length, 1); assert.equal(h.sent[0].hands_free, true); h.c.stop();
+});
+test('voice chat never sends steady room noise as a question, and pauses after a few empty tries', async () => {
+  const h = harness(); h.c.conversational = true; await h.c.record(true);
+  for (let i = 0; i < 40; i++) h.c.capture(new Float32Array(4096).fill(i % 2 ? 0.03 : 0.035));   // ~10 s of fan noise
+  assert.equal(h.sent.length, 0, 'noise is not speech');
+  assert.match(h.states.at(-1)[1], /voice chat paused/i);
+  const h2 = harness(); h2.c.conversational = true; h2.c.send({kind:'audio'});
+  const recorded = []; h2.c.record = async automatic => { recorded.push(automatic); };
+  for (let i = 0; i < 3; i++) { h2.c.pendingKind = 'audio'; h2.c.pending = String(i + 10); await h2.c.response({id:String(i + 10), error:true, no_speech:true}); }
+  assert.deepEqual(recorded, [true, true], 'listens again twice after the server heard no speech');
+  assert.match(h2.states.at(-1)[1], /voice chat paused/i, 'then pauses instead of looping');
+});
+test('voice chat still hears a short answer after the room check', async () => {
+  const h = harness(); h.c.conversational = true; await h.c.record(true);
+  for (let i = 0; i < 2; i++) h.c.capture(new Float32Array(4096).fill(0.01));
+  for (let i = 0; i < 2; i++) h.c.capture(new Float32Array(4096).fill(0.12));   // "No" (~0.5 s)
+  for (let i = 0; i < 8; i++) h.c.capture(new Float32Array(4096).fill(0.01));
+  assert.equal(h.sent.length, 1); assert.equal(h.sent[0].hands_free, true); h.c.stop();
+});
+test('voice chat learns how loud the customer speaks and ignores quieter voices nearby', async () => {
+  const h = harness(); h.c.conversational = true;
+  h.c.record = h.c.constructor.prototype.record.bind(h.c);
+  await h.c.record(true);
+  for (let i = 0; i < 2; i++) h.c.capture(new Float32Array(4096).fill(0.01));
+  for (let i = 0; i < 4; i++) h.c.capture(new Float32Array(4096).fill(0.15));   // the customer, close to the mic
+  for (let i = 0; i < 8; i++) h.c.capture(new Float32Array(4096).fill(0.01));
+  assert.equal(h.sent.length, 1);
+  const recorded = []; const realRecord = h.c.record; h.c.record = async automatic => { recorded.push(automatic); };
+  const p = h.c.response({id:h.sent[0].id, audio:'answer'}); h.finishPlayback(); await p;
+  assert.ok(Math.abs(h.c.userLevel - 0.15) < 0.001, 'learned the customer level');
+  h.c.record = realRecord; await h.c.record(true);
+  for (let i = 0; i < 2; i++) h.c.capture(new Float32Array(4096).fill(0.01));
+  for (let i = 0; i < 40; i++) h.c.capture(new Float32Array(4096).fill(i % 3 ? 0.045 : 0.01));   // a phone call across the room
+  assert.equal(h.sent.length, 1, 'a quieter voice nearby is not sent as a question');
+  h.c.stop();
+});
+test('voice chat records without automatic gain; push-to-talk keeps the browser default', async () => {
+  const asked = [];
+  const h = harness({getUserMedia:async constraints => { asked.push(constraints.audio); return {getTracks:() => [{stop(){}}]}; }});
+  h.c.conversational = true; await h.c.record(true); h.c.stop();
+  assert.equal(asked[0].autoGainControl, false, 'voice chat: a far voice stays quiet');
+  await h.c.record(false); h.c.stop();
+  assert.equal(asked[1].autoGainControl, undefined, 'push-to-talk unchanged');
+});
+test('one quieter voice that slipped through barely lowers the learned level', async () => {
+  const h = harness(); h.c.conversational = true;
+  h.c.record = h.c.constructor.prototype.record.bind(h.c);
+  const realRecord = h.c.record;
+  const turn = async (level, id) => {
+    h.c.record = realRecord; await h.c.record(true);
+    for (let i = 0; i < 2; i++) h.c.capture(new Float32Array(4096).fill(0.005));
+    for (let i = 0; i < 4; i++) h.c.capture(new Float32Array(4096).fill(level));
+    for (let i = 0; i < 8; i++) h.c.capture(new Float32Array(4096).fill(0.005));
+    h.c.record = async () => {};
+    const p = h.c.response({id:h.sent.at(-1).id, audio:'answer'}); h.finishPlayback(); await p;
+  };
+  await turn(0.15, 'a');
+  assert.ok(Math.abs(h.c.userLevel - 0.15) < 0.001);
+  await turn(0.07, 'b');
+  assert.ok(h.c.userLevel > 0.14, `level stays near the customer's (${h.c.userLevel})`);
+  h.c.stop();
+});
+async function speakingInVoiceChat() {
+  const h = harness(); h.c.conversational = true; h.c.send({kind:'audio'});
+  const p = h.c.response({id:'1', audio:'tts'});
+  for (let i = 0; i < 5 && !h.c.monitoring; i++) await new Promise(r => setImmediate(r));
+  assert.equal(h.c.state, 'SPEAKING'); assert.equal(h.c.monitoring, true, 'the mic listens while Vaani speaks');
+  return {h, p};
+}
+test('voice chat: talking over Vaani stops her and records the new question', async () => {
+  const {h, p} = await speakingInVoiceChat(); const stopsBefore = h.stops();
+  for (let i = 0; i < 3; i++) h.c.monitor(new Float32Array(4096).fill(0.02));   // her echo in the mic
+  for (let i = 0; i < 2; i++) h.c.monitor(new Float32Array(4096).fill(0.3));    // the customer talks
+  await p;
+  assert.equal(h.stops(), stopsBefore + 1, 'playback stops'); assert.equal(h.c.state, 'RECORDING');
+  assert.ok(h.c.samples >= 4096 * 2, 'the words already spoken are kept');
+  for (let i = 0; i < 9; i++) h.c.capture(new Float32Array(4096));
+  assert.equal(h.sent.length, 2); assert.equal(h.sent[1].kind, 'audio'); assert.equal(h.sent[1].hands_free, true);
+  assert.ok(h.traces.some(t => t.stage === 'voice_chat_barge_in')); h.c.stop();
+});
+test("voice chat: Vaani's own echo does not interrupt her, and the mic is freed when she finishes", async () => {
+  const {h, p} = await speakingInVoiceChat(); const recorded = [];
+  h.c.record = async automatic => { recorded.push(automatic); };
+  for (let i = 0; i < 12; i++) h.c.monitor(new Float32Array(4096).fill(i % 2 ? 0.08 : 0.06));
+  assert.equal(h.c.state, 'SPEAKING', 'steady echo is not mistaken for the customer');
+  h.finishPlayback(); await p;
+  assert.equal(h.c.monitoring, false); assert.equal(h.c.stream, null); assert.deepEqual(recorded, [true]); h.c.stop();
+});
+function duckingHarness() {
+  const log = []; let finishResumed = null;
+  const h = harness({
+    duckPlayback:() => { log.push('duck'); return true; },
+    unduckPlayback:() => { log.push('unduck'); return new Promise(r => { finishResumed = r; }); },
+  });
+  return {h, log, finishResumed:() => finishResumed()};
+}
+async function bargeWithDucking() {
+  const d = duckingHarness(); d.h.c.conversational = true; d.h.c.send({kind:'audio'});
+  d.h.c.response({id:'1', audio:'tts'});
+  for (let i = 0; i < 5 && !d.h.c.monitoring; i++) await new Promise(r => setImmediate(r));
+  for (let i = 0; i < 3; i++) d.h.c.monitor(new Float32Array(4096).fill(0.02));
+  for (let i = 0; i < 2; i++) d.h.c.monitor(new Float32Array(4096).fill(0.3));
+  for (let i = 0; i < 9; i++) d.h.c.capture(new Float32Array(4096));
+  return d;
+}
+test('voice chat: a noise that interrupts only pauses Vaani, and she carries on when it was not you', async () => {
+  const d = await bargeWithDucking(); const stopsBefore = d.h.stops();
+  assert.deepEqual(d.log, ['duck']); assert.equal(d.h.sent.length, 2, 'the clip is still checked by the server');
+  const recorded = []; d.h.c.record = async automatic => { recorded.push(automatic); };
+  const p = d.h.c.response({id:d.h.sent[1].id, error:true, no_speech:true, message:'Listening…'});
+  for (let i = 0; i < 5 && !d.h.c.monitoring; i++) await new Promise(r => setImmediate(r));
+  assert.deepEqual(d.log, ['duck', 'unduck']); assert.equal(d.h.c.state, 'SPEAKING');
+  assert.equal(d.h.stops(), stopsBefore, 'her answer was not stopped');
+  assert.equal(d.h.c.monitoring, true, 'she can still be interrupted');
+  assert.ok(d.h.traces.some(t => t.stage === 'voice_chat_barge_in_ignored'));
+  d.finishResumed(); await p;
+  assert.deepEqual(recorded, [true], 'after her answer voice chat listens again'); d.h.c.stop();
+});
+test('voice chat: when it really was you, the old answer stops and the new one plays', async () => {
+  const d = await bargeWithDucking(); const stopsBefore = d.h.stops();
+  const p = d.h.c.response({id:d.h.sent[1].id, audio:'tts2'});
+  await new Promise(r => setImmediate(r));
+  assert.ok(d.h.stops() > stopsBefore); assert.ok(!d.log.includes('unduck')); assert.equal(d.h.plays(), 2);
+  d.h.finishPlayback(); await p; d.h.c.stop();
+});
+test('voice chat: the real player goes silent on interruption, resumes just before the cut for noise, and stays stopped for you', async () => {
+  class FakeAudio {
+    constructor(src) { this.src = src; this.paused = true; this.ended = false; this.currentTime = 0; this.plays = 0; this.on = {}; FakeAudio.all.push(this); }
+    play() { this.paused = false; this.plays++; return Promise.resolve(); }
+    pause() { if (this.paused) return; this.paused = true; if (this.onpause) this.onpause(); this.fire('pause'); }
+    end() { this.ended = true; this.paused = true; if (this.onended) this.onended(); this.fire('ended'); }
+    addEventListener(n, fn) { (this.on[n] ||= []).push(fn); }
+    fire(n) { const fns = this.on[n] || []; this.on[n] = []; fns.forEach(fn => fn({type:n})); }
+  }
+  FakeAudio.all = [];
+  const element = () => ({dataset:{}, isConnected:false, hidden:false, setAttribute(){},
+    append(...items){for (const item of items) item.isConnected = true;}, remove(){this.isConnected = false;}});
+  const doc = {hidden:false, body:{}, createElement(){return element();},
+    querySelector(s){return s === '.st-key-hands-free-control' || s === '#vaani-manual-mic' ? element() : null;},
+    querySelectorAll(){return [];}, addEventListener(){}, removeEventListener(){}};
+  const parent = {document:doc, SpeechRecognition:class { start(){} abort(){} }, AudioContext:harness().env.AudioContext,
+    localStorage:{getItem:() => null, setItem(){}}, postMessage(){}};
+  const handlers = {};
+  const sandbox = {window:{parent, frameElement:{isConnected:true}, addEventListener(n,fn){handlers[n]=fn;}},
+    document:{getElementById:element}, navigator:{permissions:{query:async () => ({state:'granted'})},
+      mediaDevices:{getUserMedia:async () => ({getTracks:() => [{stop(){}}]})}},
+    MutationObserver:class {observe(){} disconnect(){}}, crypto:{randomUUID:() => 'one'}, setTimeout, clearTimeout, Audio:FakeAudio};
+  vm.runInNewContext(fs.readFileSync(require.resolve('./components/voice_capture/voice.js'), 'utf8'), sandbox);
+  handlers.message({source:parent, data:{type:'streamlit:render', args:{external:true, scope:'s', preference_key:'k',
+    recognition_mode:'browser_default', browser_consent:true, hands_free_allowed:true, auto_listen_setting:false,
+    auto_listen_epoch:0, close_epoch:0, conversation_id:''}}});
+  for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));   // let the mount settle first
+  const env = parent.__vaaniVoiceManager.env;
+  let finished = false;
+  env.play('dHRz', 'audio/wav').then(() => { finished = true; });
+  const el = FakeAudio.all.at(-1); el.currentTime = 4;
+  assert.equal(env.duckPlayback(), true);
+  assert.equal(el.paused, true, 'Vaani is silent while the clip is checked');
+  await new Promise(r => setImmediate(r)); assert.equal(finished, false, 'the held answer is not over');
+  const resumed = env.unduckPlayback();
+  assert.ok(resumed); assert.equal(el.paused, false); assert.equal(el.plays, 2);
+  assert.ok(Math.abs(el.currentTime - 3.4) < 1e-9, 'she picks up just before where she stopped');
+  el.end(); await resumed; await new Promise(r => setImmediate(r)); assert.equal(finished, true);
+  // Second answer: this time it was the customer, so it stays stopped.
+  let done2 = false;
+  env.play('dHRz', 'audio/wav').then(() => { done2 = true; });
+  const el2 = FakeAudio.all.at(-1);
+  env.duckPlayback(); env.stopPlayback(); await new Promise(r => setImmediate(r));
+  assert.equal(el2.paused, true); assert.equal(el2.plays, 1); assert.equal(done2, true);
+  assert.equal(env.unduckPlayback(), null, 'nothing left to resume');
+  parent.__vaaniVoiceManager.dispose && parent.__vaaniVoiceManager.dispose();
+});
+test('voice chat: after ignoring a background sound the status says so', async () => {
+  const h = harness(); h.c.conversational = true; h.c.record = async () => {};
+  h.c.noSpeech(); assert.equal(h.c.ignoredSound, true);
+  h.c.send({kind:'audio'}); h.c.automatic = true;
+  await h.c.response({id:h.sent[0].id, text:'ok'}); assert.equal(h.c.ignoredSound, false); h.c.stop();
+});
+test('push-to-talk answers do not listen for barge-in', async () => {
+  const h = harness(); await h.c.record(); h.c.capture(new Float32Array(4000).fill(0.1)); h.c.finish();
+  const p = h.c.response({id:h.sent[0].id, audio:'tts'}); await new Promise(r => setImmediate(r));
+  assert.ok(!h.c.monitoring); h.finishPlayback(); await p; h.c.stop();
+});
 test('wake-only greeting still starts a command capture', async () => {
   const h = harness(); await h.c.enable(); h.c.send({kind:'wake'});
   let captured=0; h.c.record=async automatic => { assert.equal(automatic,true); captured++; };

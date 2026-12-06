@@ -1,0 +1,8 @@
+{
+  "health_status": 200,
+  "health_body": "ok",
+  "root_status": 200,
+  "root_has_streamlit": true,
+  "command": "python -m streamlit run frontend/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8765 --browser.gatherUsageStats=false",
+  "spawned_server_stopped": true
+}

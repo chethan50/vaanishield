@@ -1,0 +1,250 @@
+TAP version 13
+# Subtest: browser-default requires consent and works without local recognition APIs
+ok 1 - browser-default requires consent and works without local recognition APIs
+  ---
+  duration_ms: 3.4361
+  ...
+# Subtest: browser-default wake with trailing words greets once before question capture
+ok 2 - browser-default wake with trailing words greets once before question capture
+  ---
+  duration_ms: 615.0881
+  ...
+# Subtest: local failure never falls back to browser-default recognition
+ok 3 - local failure never falls back to browser-default recognition
+  ---
+  duration_ms: 0.8343
+  ...
+# Subtest: normal recognition end restarts once and repeated quick endings stop
+ok 4 - normal recognition end restarts once and repeated quick endings stop
+  ---
+  duration_ms: 1107.3397
+  ...
+# Subtest: permission and device errors stop without restarting
+ok 5 - permission and device errors stop without restarting
+  ---
+  duration_ms: 3.0891
+  ...
+# Subtest: available local model starts only after hands-free activation
+ok 6 - available local model starts only after hands-free activation
+  ---
+  duration_ms: 4.4954
+  ...
+# Subtest: downloadable offers explicit installation without automatically downloading
+ok 7 - downloadable offers explicit installation without automatically downloading
+  ---
+  duration_ms: 0.4791
+  ...
+# Subtest: downloading offers explicit installation without automatically downloading
+ok 8 - downloading offers explicit installation without automatically downloading
+  ---
+  duration_ms: 0.314
+  ...
+# Subtest: unavailable model does not offer installation or start recognition
+ok 9 - unavailable model does not offer installation or start recognition
+  ---
+  duration_ms: 0.5307
+  ...
+# Subtest: installation success rechecks local availability and enables one listener
+ok 10 - installation success rechecks local availability and enables one listener
+  ---
+  duration_ms: 1.2306
+  ...
+# Subtest: installation false reports failure without enabling recognition
+ok 11 - installation false reports failure without enabling recognition
+  ---
+  duration_ms: 0.4021
+  ...
+# Subtest: installation unavailable reports failure without enabling recognition
+ok 12 - installation unavailable reports failure without enabling recognition
+  ---
+  duration_ms: 0.1378
+  ...
+# Subtest: installation reject reports failure without enabling recognition
+ok 13 - installation reject reports failure without enabling recognition
+  ---
+  duration_ms: 0.8336
+  ...
+# Subtest: installation not-ready reports failure without enabling recognition
+ok 14 - installation not-ready reports failure without enabling recognition
+  ---
+  duration_ms: 0.1786
+  ...
+# Subtest: installation check-reject reports failure without enabling recognition
+ok 15 - installation check-reject reports failure without enabling recognition
+  ---
+  duration_ms: 0.1274
+  ...
+# Subtest: missing install API explains limitation and keeps push-to-talk usable
+ok 16 - missing install API explains limitation and keeps push-to-talk usable
+  ---
+  duration_ms: 7.5512
+  ...
+# Subtest: failed availability check explains failure without starting recognition
+ok 17 - failed availability check explains failure without starting recognition
+  ---
+  duration_ms: 0.9004
+  ...
+# Subtest: repeated install and start clicks cannot launch concurrent installation or listeners
+ok 18 - repeated install and start clicks cannot launch concurrent installation or listeners
+  ---
+  duration_ms: 0.9717
+  ...
+# Subtest: stopping during installation prevents its completion from starting a listener
+ok 19 - stopping during installation prevents its completion from starting a listener
+  ---
+  duration_ms: 0.4516
+  ...
+# Subtest: a replacement controller cannot start a second installation while the first is pending
+ok 20 - a replacement controller cannot start a second installation while the first is pending
+  ---
+  duration_ms: 0.6038
+  ...
+# Subtest: component exposes installation only after a hands-free request and explicit click
+ok 21 - component exposes installation only after a hands-free request and explicit click
+  ---
+  duration_ms: 16.21
+  ...
+# Subtest: component enforces consent, text stop, hidden-tab stop and replacement cleanup
+ok 22 - component enforces consent, text stop, hidden-tab stop and replacement cleanup
+  ---
+  duration_ms: 11.9323
+  ...
+# Subtest: wake matching is bounded and handles punctuation
+ok 23 - wake matching is bounded and handles punctuation
+  ---
+  duration_ms: 1.8037
+  ...
+# Subtest: WAV is mono 16 kHz PCM and resampled with a valid header
+ok 24 - WAV is mono 16 kHz PCM and resampled with a valid header
+  ---
+  duration_ms: 6.4229
+  ...
+# Subtest: consent, local-only availability and wake trigger submit once
+ok 25 - consent, local-only availability and wake trigger submit once
+  ---
+  duration_ms: 617.5776
+  ...
+# Subtest: unsupported recognition never starts a remote fallback
+ok 26 - unsupported recognition never starts a remote fallback
+  ---
+  duration_ms: 0.6643
+  ...
+# Subtest: permission denied releases resources and stays stopped
+ok 27 - permission denied releases resources and stays stopped
+  ---
+  duration_ms: 0.5417
+  ...
+# Subtest: mute while permission is pending stops the eventual stream
+ok 28 - mute while permission is pending stops the eventual stream
+  ---
+  duration_ms: 0.4806
+  ...
+# Subtest: silence auto-submits bounded audio exactly once
+ok 29 - silence auto-submits bounded audio exactly once
+  ---
+  duration_ms: 2.5011
+  ...
+# Subtest: a recording keeps one event identity and a later recording gets a new identity
+ok 30 - a recording keeps one event identity and a later recording gets a new identity
+  ---
+  duration_ms: 2.1903
+  ...
+# Subtest: stopped and superseded responses cannot play; replay delivery is deduplicated
+ok 31 - stopped and superseded responses cannot play; replay delivery is deduplicated
+  ---
+  duration_ms: 1.3633
+  ...
+# Subtest: recognition and microphone stay off during TTS and resume only after completion
+ok 32 - recognition and microphone stay off during TTS and resume only after completion
+  ---
+  duration_ms: 8.7105
+  ...
+# Subtest: same-phrase wake variants greet once and never send recognized command text
+ok 33 - same-phrase wake variants greet once and never send recognized command text
+  ---
+  duration_ms: 1828.9583
+  ...
+# Subtest: later recognition results cannot bypass or duplicate the greeting
+ok 34 - later recognition results cannot bypass or duplicate the greeting
+  ---
+  duration_ms: 608.8762
+  ...
+# Subtest: wake microphone denial and recognition initialization failure are actionable
+ok 35 - wake microphone denial and recognition initialization failure are actionable
+  ---
+  duration_ms: 1.4106
+  ...
+# Subtest: stopping, restarting and a hidden tab cannot retain listeners or audio
+ok 36 - stopping, restarting and a hidden tab cannot retain listeners or audio
+  ---
+  duration_ms: 0.8789
+  ...
+# Subtest: cancel while buffered command is pending suppresses upload and stale playback
+ok 37 - cancel while buffered command is pending suppresses upload and stale playback
+  ---
+  duration_ms: 308.9289
+  ...
+# Subtest: after normal voice playback unsolicited audio cannot start a second command
+ok 38 - after normal voice playback unsolicited audio cannot start a second command
+  ---
+  duration_ms: 2.2533
+  ...
+# Subtest: wake-only greeting still starts a command capture
+ok 39 - wake-only greeting still starts a command capture
+  ---
+  duration_ms: 0.7649
+  ...
+# Subtest: push-to-talk answer returns to standby; a new manual recording still works
+ok 40 - push-to-talk answer returns to standby; a new manual recording still works
+  ---
+  duration_ms: 3.571
+  ...
+# Subtest: response completion starts only one wake recognizer while microphone permission is pending
+ok 41 - response completion starts only one wake recognizer while microphone permission is pending
+  ---
+  duration_ms: 1.9843
+  ...
+# Subtest: interim and final results use en-IN and never emit duplicate wake or command events
+ok 42 - interim and final results use en-IN and never emit duplicate wake or command events
+  ---
+  duration_ms: 609.2873
+  ...
+# Subtest: normal silence no-speech ends restart standby repeatedly without hitting quickEnds stop
+ok 43 - normal silence no-speech ends restart standby repeatedly without hitting quickEnds stop
+  ---
+  duration_ms: 2198.3772
+  ...
+# Subtest: privacy-safe diagnostics distinguish duplicate callback from two separate recordings
+ok 44 - privacy-safe diagnostics distinguish duplicate callback from two separate recordings
+  ---
+  duration_ms: 3.3704
+  ...
+# Subtest: external automatic wake-word starts on load when permitted, survives rerenders and panel close, isolates customer prefs, and cleans up on logout
+ok 45 - external automatic wake-word starts on load when permitted, survives rerenders and panel close, isolates customer prefs, and cleans up on logout
+  ---
+  duration_ms: 48.5029
+  ...
+# Subtest: two complete wake cycles greet and capture once each, with standby between answers
+ok 46 - two complete wake cycles greet and capture once each, with standby between answers
+  ---
+  duration_ms: 1233.0204
+  ...
+# Subtest: external wake-word handles prompt permission, perm.onchange, tab visibility pause/resume, and sidebar preference epoch
+ok 47 - external wake-word handles prompt permission, perm.onchange, tab visibility pause/resume, and sidebar preference epoch
+  ---
+  duration_ms: 43.3637
+  ...
+# Subtest: autoplay NotAllowedError during wake greeting continues to command recording and exposes Play audio replay
+ok 48 - autoplay NotAllowedError during wake greeting continues to command recording and exposes Play audio replay
+  ---
+  duration_ms: 642.7254
+  ...
+1..48
+# tests 48
+# suites 0
+# pass 48
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10277.4476

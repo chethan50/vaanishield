@@ -1,0 +1,17 @@
+{
+  "preexisting_files_hashed": 114,
+  "intentionally_changed_preexisting_files": [
+    "backend/account_application_routes.py",
+    "frontend/api_client.py",
+    "frontend/components/account_application_chat.py",
+    "frontend/pages/account_opening.py",
+    "frontend/pages/assistant.py",
+    "services/account_application_assistant.py",
+    "services/account_application_service.py",
+    "backend/test_account_provisioning.py"
+  ],
+  "unrelated_existing_files_changed": [],
+  "all_existing_files_retained": true,
+  "source_syntax_checks_passed": true,
+  "no_deployment_performed": true
+}

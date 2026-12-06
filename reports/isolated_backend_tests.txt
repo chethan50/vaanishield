@@ -1,0 +1,4109 @@
+VaaniShield database initialized successfully!
+Verified disposable root; workspace DB is not opened by SQLite.
+Modules: ['backend.test_account_correction', 'backend.test_account_management_phase1', 'backend.test_account_management_phase2', 'backend.test_account_management_phase3', 'backend.test_account_onboarding_lifecycle', 'backend.test_account_opening', 'backend.test_account_opening_enhancement', 'backend.test_account_provisioning', 'backend.test_account_readiness', 'backend.test_account_security_cancellation', 'backend.test_agent_authenticated_boundary', 'backend.test_assistant_reliability', 'backend.test_assistant_service', 'backend.test_auth', 'backend.test_card_assistant', 'backend.test_card_migration', 'backend.test_card_operations', 'backend.test_card_replacements', 'backend.test_card_workflow_assistant', 'backend.test_card_workflow_migration', 'backend.test_conversation_api', 'backend.test_conversational_support_assistant', 'backend.test_conversations', 'backend.test_customer_routes', 'backend.test_customer_support_api', 'backend.test_customer_support_assistant', 'backend.test_customer_support_service', 'backend.test_data_foundation_and_agent_intelligence', 'backend.test_database_isolation', 'backend.test_demo_reliability', 'backend.test_financial_data_scope', 'backend.test_financial_intelligence_audit', 'backend.test_financial_intelligence_boundaries', 'backend.test_financial_intelligence_final_validation', 'backend.test_financial_intelligence_remediation_phase1', 'backend.test_financial_intelligence_remediation_phase2', 'backend.test_gnani_timbre_v25', 'backend.test_groq_speech', 'backend.test_interrupted_support_workflow', 'backend.test_investigation_integration', 'backend.test_kyc_pdf_upload', 'backend.test_legacy_customer_routes', 'backend.test_llm_integration', 'backend.test_loan_phase1', 'backend.test_loan_phase2a', 'backend.test_loan_phase2b', 'backend.test_loan_phase2b_security_verification', 'backend.test_loan_phase3a', 'backend.test_loan_phase3b', 'backend.test_loan_phase3c', 'backend.test_loan_phase3d', 'backend.test_loan_phase3e', 'backend.test_payment_intelligence_phase2', 'backend.test_pending_action_confirmation', 'backend.test_phase0_5_correctness_and_market_data', 'backend.test_phase0_security_remediation', 'backend.test_phase1_security_hardening', 'backend.test_phase2a_security', 'backend.test_phase3_refinements', 'backend.test_phase3_unified_agent', 'backend.test_phase4_voice_support', 'backend.test_phase5_document_intelligence', 'backend.test_post_demo_refinements', 'backend.test_prisma_config', 'backend.test_prisma_speech', 'backend.test_provider_egress', 'backend.test_scam_assessments', 'backend.test_scam_reports', 'backend.test_scam_voice_assessments', 'backend.test_sms_threat_intelligence', 'backend.test_speech_integration', 'backend.test_targeted_remediation', 'backend.test_task1_regressions', 'backend.test_task1_support_workflow', 'backend.test_task1b_acceptance', 'backend.test_task2_multilingual_intelligence', 'backend.test_task2b_natural_voice_and_reports', 'backend.test_task3_conversational_intelligence', 'backend.test_transaction_api_schema', 'backend.test_transaction_intelligence_phase1', 'backend.test_transaction_risk_api', 'backend.test_transaction_risk_assistant', 'backend.test_vaani_agent', 'backend.test_vaani_core_agent_readiness', 'backend.test_vaani_critical_defect_remediation']
+C:\Users\cc402\OneDrive\Desktop\vaanishield\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+2026-12-05 23:50:57.856 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Account application tool failed (RuntimeError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+......VaaniShield database initialized successfully!
+...VaaniShield database initialized successfully!
+..........C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\account_application_routes.py:418: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+  _raise_http(exc)
+.C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\account_application_routes.py:441: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+  _raise_http(exc)
+...VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+..................................................VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Groq request failed exception_class=TimeoutError http_status=unknown provider_error_type=- provider_error_code=- provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=unspecified
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+groq_generated_tool_call_invalid request_stage=unspecified attempt=2
+groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+groq_generated_tool_call_invalid request_stage=unspecified attempt=2
+groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+groq_generated_tool_call_invalid request_stage=unspecified attempt=2
+groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+groq_generated_tool_call_invalid request_stage=unspecified attempt=2
+groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+groq_generated_tool_call_invalid request_stage=unspecified attempt=2
+groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+groq_generated_tool_call_invalid request_stage=unspecified attempt=2
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=- provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=True provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=unspecified
+.VaaniShield database initialized successfully!
+Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=- provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=True provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=unspecified
+Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=- provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=True provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=unspecified
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Groq request failed exception_class=TimeoutError http_status=unknown provider_error_type=- provider_error_code=- provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=unspecified
+.VaaniShield database initialized successfully!
+Assistant tool failed (RuntimeError)
+Assistant tool failed (OperationalError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+groq_tool_exchange_rejected tool_call_result_ids_match=False
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Read-only banking tool failed (get_loan_details): RuntimeError
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+........C:\Users\cc402\OneDrive\Desktop\vaanishield\frontend\api_client.py:113: StarletteDeprecationWarning: You should not use the 'timeout' argument with the TestClient. See https://github.com/Kludex/starlette/issues/1108 for more information.
+  response = self.session.request(
+............VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.....VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+2026-12-05 23:53:10.358 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+2026-12-05 23:53:10.366 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+........VaaniShield database initialized successfully!
+2026-12-05 23:53:17.337 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.......VaaniShield database initialized successfully!
+2026-12-05 23:53:22.215 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.......VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+2026-12-05 23:53:38.596 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+2026-12-05 23:53:38.621 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+2026-12-05 23:53:39.183 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+2026-12-05 23:53:39.194 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+..VaaniShield database initialized successfully!
+2026-12-05 23:53:40.494 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.............VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Assistant tool failed (SupportCaseNotFoundError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+FVaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+FVaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.................groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+.groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+groq_generated_tool_call_invalid request_stage=unspecified attempt=2
+.Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=- provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=unspecified
+...VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+..F..F.FFF.FF.F..F...FF.....VaaniShield database initialized successfully!
+VOICE_E2E[0] prompt='How much did I spend this month?' stt='How much did I spend this month?' reply_len=754 wav_bytes=3244
+VOICE_E2E[1] prompt='Where am I spending most of my money?' stt='Where am I spending most of my money?' reply_len=813 wav_bytes=3244
+VOICE_E2E[2] prompt='How much money can I save based on my spending?' stt='How much money can I save based on my spending?' reply_len=413 wav_bytes=3244
+VOICE_E2E[3] prompt='What financial improvements do you recommend?' stt='What financial improvements do you recommend?' reply_len=79 wav_bytes=3244
+VOICE_E2E[4] prompt='Which category has increased the most?' stt='Which category has increased the most?' reply_len=538 wav_bytes=3244
+VOICE_E2E[5] prompt='Give me a summary of my financial health.' stt='Give me a summary of my financial health.' reply_len=2339 wav_bytes=3244
+..VaaniShield database initialized successfully!
+EVaaniShield database initialized successfully!
+......Timbre v2.5 synthesis failed (http_status=401)
+Timbre v2.5 synthesis failed (http_status=403)
+Timbre v2.5 synthesis failed (http_status=429)
+..Timbre v2.5 synthesis unavailable (credentials_not_configured)
+...Timbre v2.5 synthesis failed (timeout)
+Timbre v2.5 synthesis failed (connection_error)
+....Groq Whisper transcription unavailable (credentials_not_configured)
+.Groq Whisper transcription failed (RuntimeError)
+...Groq Whisper audio unavailable (UnsupportedAudioFormatError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.kyc_upload_rejected reason=PDF_ASSOCIATED_FILES pdf_structure=/AF document_type=AADHAAR_DEMO media_type=application/pdf
+.kyc_upload_rejected reason=PDF_ASSOCIATED_FILES pdf_structure=/AF document_type=AADHAAR_DEMO media_type=application/pdf
+...kyc_upload_rejected reason=PDF_ASSOCIATED_FILES pdf_structure=/AF document_type=AADHAAR_DEMO media_type=application/pdf
+...kyc_upload_rejected reason=PDF_EMBEDDED_FILES pdf_structure=/EmbeddedFiles document_type=AADHAAR_DEMO media_type=application/pdf
+.kyc_upload_rejected reason=PDF_FILE_SPEC_ATTACHMENT pdf_structure=/EF document_type=AADHAAR_DEMO media_type=application/pdf
+.kyc_upload_rejected reason=INVALID_SYNTHETIC_SCHEMA pdf_structure=NONE document_type=AADHAAR_DEMO media_type=application/pdf
+..kyc_upload_rejected reason=PDF_ASSOCIATED_FILES pdf_structure=/AF document_type=AADHAAR_DEMO media_type=application/pdf
+.kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=PAN_DEMO media_type=application/pdf
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=PAN_DEMO media_type=image/png
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=PAN_DEMO media_type=image/jpeg
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=ADDRESS_PROOF_DEMO media_type=application/pdf
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=ADDRESS_PROOF_DEMO media_type=image/png
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=ADDRESS_PROOF_DEMO media_type=image/jpeg
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=AADHAAR_DEMO media_type=application/pdf
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=AADHAAR_DEMO media_type=image/png
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=AADHAAR_DEMO media_type=image/jpeg
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=ADDRESS_PROOF_DEMO media_type=application/pdf
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=ADDRESS_PROOF_DEMO media_type=image/png
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=ADDRESS_PROOF_DEMO media_type=image/jpeg
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=AADHAAR_DEMO media_type=application/pdf
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=AADHAAR_DEMO media_type=image/png
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=AADHAAR_DEMO media_type=image/jpeg
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=PAN_DEMO media_type=application/pdf
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=PAN_DEMO media_type=image/png
+kyc_upload_rejected reason=CATEGORY_MISMATCH pdf_structure=NONE document_type=PAN_DEMO media_type=image/jpeg
+....................Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=invalid_request_error provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=initial
+Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=invalid_request_error provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=follow_up
+groq_failed_follow_up_request_shape model=openai/gpt-oss-20b request_stage=follow_up message_count=0 message_roles=- assistant_tool_call_count=0 tool_result_count=0 tool_names=- tool_call_result_ids_match=False tool_declaration_count=0 tool_choice=other parallel_tool_calls=False max_completion_tokens=None
+Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=invalid_request_error provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the generated tool-call structure. model=openai/gpt-oss-20b request_stage=follow_up
+groq_failed_follow_up_request_shape model=openai/gpt-oss-20b request_stage=follow_up message_count=0 message_roles=- assistant_tool_call_count=0 tool_result_count=0 tool_names=- tool_call_result_ids_match=False tool_declaration_count=0 tool_choice=other parallel_tool_calls=False max_completion_tokens=None
+.groq_generated_tool_call_invalid request_stage=unspecified attempt=1
+Groq request failed exception_class=AssertionError http_status=unknown provider_error_type=- provider_error_code=- provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the request; details were withheld. model=openai/gpt-oss-20b request_stage=unspecified
+......VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+FVaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+DETERMINISTIC_MOCK_LATENCY_BASELINE={"balance": {"cold_stage_ms": {"conversation_history": 5.24, "database_fetch": 0.25, "database_query": 28.139999999999997, "intent_classification": 11.8, "llm_generation": 0.01, "request_setup_and_persistence": 36.69, "response_formatting": 0.06, "response_persistence": 28.43, "tool:get_account_balance": 0.04, "tool_and_database": 0.04, "tool_result_serialization": 0.01, "tool_selection": 0.3}, "first_request_ms": 125.46, "llm_round_duration_median_ms": 0.01, "llm_round_duration_p95_ms": 0.01, "llm_rounds_per_request": [2], "samples": 24, "warm_median_ms": 128.05, "warm_p95_ms": 157.25, "warm_stage_medians_ms": {"conversation_history": 4.6, "database_fetch": 0.26, "database_query": 27.65, "intent_classification": 9.55, "llm_generation": 0.01, "request_setup_and_persistence": 37.67, "response_formatting": 0.06, "response_persistence": 26.1, "tool:get_account_balance": 0.05, "tool_and_database": 0.05, "tool_result_serialization": 0.01, "tool_selection": 0.15}}, "contextual_follow_up": {"cold_stage_ms": {"conversation_history": 4.1, "database_fetch": 0.32000000000000006, "database_query": 27.51, "intent_classification": 9.63, "llm_generation": 0.01, "request_setup_and_persistence": 34.34, "response_formatting": 0.02, "response_persistence": 26.57, "tool:get_account_balance": 0.05, "tool_and_database": 0.05, "tool_result_serialization": 0.01, "tool_selection": 0.34}, "first_request_ms": 125.82, "llm_round_duration_median_ms": 0.01, "llm_round_duration_p95_ms": 0.01, "llm_rounds_per_request": [2], "samples": 24, "warm_median_ms": 151.89, "warm_p95_ms": 225.19, "warm_stage_medians_ms": {"conversation_history": 6.69, "database_fetch": 0.39, "database_query": 31.18, "intent_classification": 12.98, "llm_generation": 0.02, "request_setup_and_persistence": 36.53, "response_formatting": 0.02, "response_persistence": 30.25, "tool:get_account_balance": 0.06, "tool_and_database": 0.06, "tool_result_serialization": 0.01, "tool_selection": 0.35}}, "loans": {"cold_stage_ms": {"conversation_history": 4.44, "database_fetch": 0.24000000000000005, "database_query": 31.32000000000001, "intent_classification": 12.55, "llm_generation": 0.17, "request_setup_and_persistence": 42.05, "response_formatting": 0.04, "response_persistence": 29.85, "tool:get_loan_details": 0.05, "tool_and_database": 0.05, "tool_result_serialization": 0.01, "tool_selection": 0.32}, "first_request_ms": 142.22, "llm_round_duration_median_ms": 0.01, "llm_round_duration_p95_ms": 0.02, "llm_rounds_per_request": [2], "samples": 24, "warm_median_ms": 144.27, "warm_p95_ms": 252.74, "warm_stage_medians_ms": {"conversation_history": 5.38, "database_fetch": 0.31, "database_query": 31.38, "intent_classification": 12.24, "llm_generation": 0.02, "request_setup_and_persistence": 42.09, "response_formatting": 0.04, "response_persistence": 29.41, "tool:get_loan_details": 0.06, "tool_and_database": 0.06, "tool_result_serialization": 0.01, "tool_selection": 0.19}}, "multi_balance_transactions_loans": {"cold_stage_ms": {"conversation_history": 5.73, "database_fetch": 0.30000000000000004, "database_query": 29.349999999999998, "intent_classification": 10.05, "parallel_tool_execution": 1.93, "request_setup_and_persistence": 40.77, "response_formatting": 0.05, "response_persistence": 28.29, "tool:get_account_balance": 0.06, "tool:get_loan_details": 0.02, "tool:get_recent_transactions": 0.04, "tool_and_database": 0.12000000000000001, "tool_selection": 0.22}, "first_request_ms": 151.04, "llm_round_duration_median_ms": null, "llm_round_duration_p95_ms": null, "llm_rounds_per_request": [0], "samples": 24, "warm_median_ms": 176.98, "warm_p95_ms": 205.06, "warm_stage_medians_ms": {"conversation_history": 5.94, "database_fetch": 0.31, "database_query": 33.83, "intent_classification": 12.92, "parallel_tool_execution": 2.19, "request_setup_and_persistence": 45.35, "response_formatting": 0.06, "response_persistence": 31.99, "tool:get_account_balance": 0.07, "tool:get_loan_details": 0.03, "tool:get_recent_transactions": 0.06, "tool_and_database": 0.16, "tool_selection": 0.18}}, "transactions": {"cold_stage_ms": {"conversation_history": 4.52, "database_fetch": 0.3200000000000002, "database_query": 31.470000000000013, "intent_classification": 11.67, "llm_generation": 0.01, "request_setup_and_persistence": 43.01, "response_formatting": 0.04, "response_persistence": 29.47, "tool:get_recent_transactions": 0.05, "tool_and_database": 0.05, "tool_result_serialization": 0.01, "tool_selection": 0.32}, "first_request_ms": 144.47, "llm_round_duration_median_ms": 0.01, "llm_round_duration_p95_ms": 0.01, "llm_rounds_per_request": [1], "samples": 24, "warm_median_ms": 151.63, "warm_p95_ms": 237.93, "warm_stage_medians_ms": {"conversation_history": 6.15, "database_fetch": 0.31, "database_query": 31.87, "intent_classification": 13.22, "llm_generation": 0.01, "request_setup_and_persistence": 44.0, "response_formatting": 0.04, "response_persistence": 30.52, "tool:get_recent_transactions": 0.06, "tool_and_database": 0.06, "tool_result_serialization": 0.01, "tool_selection": 0.2}}}
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Gemini request failed exception_class=ServerError http_status=503 provider_error_code=UNAVAILABLE request_id=None retry_after=None retry_delay=None provider_detail_types=- invalid_fields=- provider_error_category=unclassified_provider_error provider_error_field=- provider_message=Provider rejected the request (message redacted). model=gemini-2.5-flash sdk_version=2.34.0 request_stage=follow_up request_schema={content_count=3 roles=user,model,user parts=text;function_call:unregistered;function_response:unregistered declaration_count=0 tools=none}
+Gemini request failed exception_class=ServerError http_status=503 provider_error_code=UNAVAILABLE request_id=None retry_after=None retry_delay=None provider_detail_types=- invalid_fields=- provider_error_category=unclassified_provider_error provider_error_field=- provider_message=Provider rejected the request (message redacted). model=gemini-2.5-flash sdk_version=2.34.0 request_stage=follow_up request_schema={content_count=3 roles=user,model,user parts=text;function_call:unregistered;function_response:unregistered declaration_count=0 tools=none}
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Assistant tool failed (RuntimeError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Gemini request failed exception_class=ServerError http_status=503 provider_error_code=UNAVAILABLE request_id=None retry_after=None retry_delay=0.1s provider_detail_types=google.rpc.RetryInfo invalid_fields=- provider_error_category=unclassified_provider_error provider_error_field=- provider_message=Provider rejected the request (message redacted). model=gemini-2.5-flash sdk_version=2.34.0 request_stage=unspecified request_schema={content_count=1 roles=user parts=text declaration_count=0 tools=none}
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Read-only banking tool failed (get_spending_summary): ValueError
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Assistant tool failed (AssessmentNotFoundError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Assistant tool failed (RuntimeError)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.Prisma transcription failed (timeout) stage=provider_request category=timeout
+...VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+Existing data found. No changes made.
+Use --enrich to add rich history non-destructively or --reset to replace synthetic data.
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+......VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+FVaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.EFEEEEEEEVaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+Assistant tool failed (OperationalError)
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+Unsafe PDF rejected for malicious_js.pdf: Active PDF content (JavaScript, launch actions, or forms) is not accepted.
+Unsafe PDF rejected for embedded_attachment.pdf: PDFs with embedded file attachments are not accepted.
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+2026-12-05 23:58:01.142 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+VaaniShield database initialized successfully!
+2026-12-05 23:58:01.307 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+VaaniShield database initialized successfully!
+2026-12-05 23:58:01.464 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+2026-12-05 23:58:03.667 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+VaaniShield database initialized successfully!
+2026-12-05 23:58:03.877 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+2026-12-05 23:58:06.844 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [4, 5, 6]
+--------------------------------------------
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.F.F....VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+..VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+..VaaniShield database initialized successfully!
+....................F................Prisma transcription failed (http_status=429) stage=provider_request category=http_error
+.Prisma transcription unavailable (credentials_not_configured)
+.Prisma transcription failed (RuntimeError) stage=provider_request http_status=unknown category=unexpected_exception
+..Prisma transcription unavailable (unsupported_audio_format)
+.............Groq request failed exception_class=RuntimeError http_status=400 provider_error_type=invalid_request_error provider_error_code=tool_use_failed provider_error_param=- request_id=- failed_generation_present=False provider_error_description=Provider rejected the generated tool-call structure. model=openai/gpt-oss-20b request_stage=follow_up
+groq_failed_follow_up_request_shape model=openai/gpt-oss-20b request_stage=follow_up message_count=0 message_roles=- assistant_tool_call_count=0 tool_result_count=0 tool_names=- tool_call_result_ids_match=False tool_declaration_count=0 tool_choice=other parallel_tool_calls=False max_completion_tokens=None
+...VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Prisma transcription unavailable (unsupported_audio_format)
+Prisma transcription failed (TimeoutError) stage=provider_request http_status=unknown category=unexpected_exception
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+C:\Users\cc402\OneDrive\Desktop\vaanishield\.venv\Lib\site-packages\fastapi\telemetry\_api.py:244: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.
+  return function(**arguments)
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+Prisma transcription failed (RuntimeError) stage=provider_request http_status=unknown category=unexpected_exception
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+FVaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+2026-12-05 23:58:49.555 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+2026-12-05 23:58:50.853 assistant_provider_startup provider=groq model=openai/gpt-oss-20b credentials_configured=True
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+........VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+EVaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+EVaaniShield database initialized successfully!
+FFFFFVaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    385
+Cards:           4
+Loans:           3
+History:         August - November 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+....VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.......................................F.F.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+Read-only banking tool failed (detect_unusual_spending): RuntimeError
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.
+======================================================================
+ERROR: setUpClass (backend.test_financial_intelligence_remediation_phase1.FinancialIntelligenceRemediationPhase1Tests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_remediation_phase1.py", line 96, in setUpClass
+    cls.arjun_id, cls.priya_id = _seed_two_customers()
+                                 ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_remediation_phase1.py", line 74, in _seed_two_customers
+    conn.execute("DELETE FROM transactions WHERE account_id IN (?, ?) AND strftime('%Y-%m', transaction_date) = '2026-11'", (arjun_acc_id, priya_acc_id))
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_all_synthetic_scenarios_detection_and_legitimate_lookalike_protection (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_all_synthetic_scenarios_detection_and_legitimate_lookalike_protection)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 89, in tearDown
+    conn.execute(
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_all_ten_scenarios_investigation_timelines_and_non_confirmed_fraud (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_all_ten_scenarios_investigation_timelines_and_non_confirmed_fraud)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 89, in tearDown
+    conn.execute(
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_api_customer_isolation_and_no_internal_ids (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_api_customer_isolation_and_no_internal_ids)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 89, in tearDown
+    conn.execute(
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_decimal_accuracy_in_portfolio_aggregation (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_decimal_accuracy_in_portfolio_aggregation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 89, in tearDown
+    conn.execute(
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_investigation_timeline_ordering_facts_vs_inferred_and_no_bank_claims (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_investigation_timeline_ordering_facts_vs_inferred_and_no_bank_claims)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 89, in tearDown
+    conn.execute(
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_multilingual_investigation_and_routing_guardrails (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_multilingual_investigation_and_routing_guardrails)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 89, in tearDown
+    conn.execute(
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_unknown_payment_method_not_inferred_and_invalid_metadata_safe (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_unknown_payment_method_not_inferred_and_invalid_metadata_safe)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 89, in tearDown
+    conn.execute(
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_vaani_ai_multichannel_investigation_routing_and_read_only_safety (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_vaani_ai_multichannel_investigation_routing_and_read_only_safety)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 89, in tearDown
+    conn.execute(
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\database.py", line 143, in execute
+    return self.cursor(factory=_TimedCursor).execute(sql, parameters)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.IntegrityError: FOREIGN KEY constraint failed
+
+======================================================================
+ERROR: test_hindi_english_latin_script_flow (backend.test_task3_conversational_intelligence.Task3ConversationalIntelligenceTests.test_hindi_english_latin_script_flow)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_task3_conversational_intelligence.py", line 167, in test_hindi_english_latin_script_flow
+    r1 = orchestrator.process_turn(
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\assistant_service.py", line 5430, in process_turn
+    try:
+         
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\assistant_service.py", line 10851, in _process_turn
+    response_language=response_language, requested_output_mode=output_mode,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+services.speech_interfaces.AssistantServiceError: The assistant provider is temporarily unavailable. Your message is saved; you can retry it.
+
+======================================================================
+ERROR: test_latin_script_kannada_english_flow_and_corrections (backend.test_task3_conversational_intelligence.Task3ConversationalIntelligenceTests.test_latin_script_kannada_english_flow_and_corrections)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_task3_conversational_intelligence.py", line 119, in test_latin_script_kannada_english_flow_and_corrections
+    r1 = orchestrator.process_turn(
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\assistant_service.py", line 5430, in process_turn
+    try:
+         
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\services\assistant_service.py", line 10851, in _process_turn
+    response_language=response_language, requested_output_mode=output_mode,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+services.speech_interfaces.AssistantServiceError: The assistant provider is temporarily unavailable. Your message is saved; you can retry it.
+
+======================================================================
+FAIL: test_financial_prompt_three_months_balance_unusual_and_savings (backend.test_data_foundation_and_agent_intelligence.DataFoundationAndAgentIntelligenceTests.test_financial_prompt_three_months_balance_unusual_and_savings)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_data_foundation_and_agent_intelligence.py", line 349, in test_financial_prompt_three_months_balance_unusual_and_savings
+    self.assertIn("2026-09-01", res.assistant_text)
+AssertionError: '2026-09-01' not found in "Here are the requested banking details from the available records:\n\nAccount balance:\nYou currently have 1 bank account: one savings account.\n- **Savings account** (••••0001, Status: Active) — available balance: ₹36,250.00.\nTotal available balance: **₹36,250.00**.\n\nRecent transactions:\n1. **Ola Cabs**\n   - Merchant: Ola Cabs\n   - Date: 2026-11-27 21:45:47\n   - Type: DEBIT\n   - Amount: ₹140.00\n   - Category: TRAVEL\n   - Payment method: UPI\n   - Status: SUCCESS\n2. **UrbanClap Home**\n   - Merchant: UrbanClap Home\n   - Date: 2026-11-27 12:31:30\n   - Type: DEBIT\n   - Amount: ₹820.00\n   - Category: OTHER\n   - Payment method: UPI\n   - Status: SUCCESS\n3. **Flipkart**\n   - Merchant: Flipkart\n   - Date: 2026-11-27 11:11:17\n   - Type: DEBIT\n   - Amount: ₹3,590.00\n   - Category: SHOPPING\n   - Payment method: CREDIT_CARD\n   - Status: SUCCESS\n4. **Swiggy**\n   - Merchant: Swiggy\n   - Date: 2026-11-27 09:15:00\n   - Type: DEBIT\n   - Amount: ₹950.00\n   - Category: FOOD\n   - Payment method: UPI\n   - Status: PENDING\n5. **Third Wave Coffee**\n   - Merchant: Third Wave Coffee\n   - Date: 2026-11-27 08:45:00\n   - Type: DEBIT\n   - Amount: ₹340.00\n   - Category: FOOD\n   - Payment method: UPI\n   - Status: SUCCESS\n6. **1mg Labs**\n   - Merchant: 1mg Labs\n   - Date: 2026-11-27 08:27:39\n   - Type: DEBIT\n   - Amount: ₹1,780.00\n   - Category: HEALTHCARE\n   - Payment method: UPI\n   - Status: SUCCESS\n7. **UrbanClap Home**\n   - Merchant: UrbanClap Home\n   - Date: 2026-11-26 20:58:40\n   - Type: DEBIT\n   - Amount: ₹750.00\n   - Category: OTHER\n   - Payment method: UPI\n   - Status: SUCCESS\n8. **Amazon India**\n   - Merchant: Amazon India\n   - Date: 2026-11-26 16:45:00\n   - Type: DEBIT\n   - Amount: ₹1,850.00\n   - Category: SHOPPING\n   - Payment method: CREDIT_CARD\n   - Status: PENDING\n9. **BigBasket**\n   - Merchant: BigBasket\n   - Date: 2026-11-26 11:30:00\n   - Type: DEBIT\n   - Amount: ₹1,120.00\n   - Category: GROCERIES\n   - Payment method: UPI\n   - Status: SUCCESS\n10. **Savings Sweep**\n   - Merchant: Savings Sweep\n   - Date: 2026-11-26 10:35:59\n   - Type: DEBIT\n   - Amount: ₹7,290.00\n   - Category: TRANSFERS\n   - Payment method: NEFT\n   - Status: SUCCESS\n\nSpending summary:\n- **Period:** 2026-10-01 to 2026-12-05 (IST) (2026-10-01 to 2026-12-05 IST)\n- **Data completeness:** PARTIAL_HISTORY (117 matching record(s))\n- **Coverage note:** Available recorded history spans 2026-08-01 to 2026-11-27, which only partially covers the requested period (2026-10-01 to 2026-12-05). No settled transactions recorded in: December 2026.\n- **Total successful debits (spending):** ₹282,053.00 · **Total successful credits:** ₹150,000.00 · **Net movement:** ₹-132,053.00\n- **Excluded non-settled / reversed rows:** 2 pending, 1 failed, 2 reversed/reversal\n- **Monthly breakdown:** October 2026: ₹42,826.00 (35 tx) | November 2026: ₹239,227.00 (77 tx) | December 2026: ₹0.00 (0 tx)\n- **Biggest spending category:** **SHOPPING** (₹112,530.00, 39.9%)\n- **Category breakdown:** SHOPPING: ₹112,530.00 (39.9%), TRANSFERS: ₹72,200.00 (25.6%), GROCERIES: ₹30,040.00 (10.7%), TRAVEL: ₹24,150.00 (8.6%), UTILITIES: ₹12,939.00 (4.6%), HEALTHCARE: ₹7,620.00 (2.7%)\n- **Top merchants:** Luxe Electronics Hub: ₹48,000.00 (1 tx), House Rent Transfer: ₹36,000.00 (3 tx), Apex Digital Mart: ₹24,500.00 (1 tx), Metro Digital Collect: ₹23,300.00 (3 tx), DMart: ₹22,320.00 (14 tx)\n\nUnusual spending:\n1. **Record 1**\n- Category: SHOPPING\n- Current spending: ₹101,680.00\n- Historical average: 10885.0\n- Increase: 90795.0\n- Increase percentage: 834.13\n2. **Record 2**\n- Category: TRANSFERS\n- Current spending: ₹71,470.00\n- Historical average: 1555.0\n- Increase: 69915.0\n- Increase percentage: 4496.14\n3. **Record 3**\n- Category: TRAVEL\n- Current spending: ₹22,610.00\n- Historical average: 1050.0\n- Increase: 21560.0\n- Increase percentage: 2053.33\n4. **Record 4**\n- Category: GROCERIES\n- Current spending: ₹18,030.00\n- Historical average: 8625.0\n- Increase: 9405.0\n- Increase percentage: 109.04\n5. **Record 5**\n- Category: HEALTHCARE\n- Current spending: ₹7,620.00\n- Historical average: 1790.0\n- Increase: 5830.0\n- Increase percentage: 325.7\n6. **Record 6**\n- Category: OTHER\n- Current spending: ₹2,690.00\n- Historical average: 1465.0\n- Increase: 1225.0\n- Increase percentage: 83.62\n7. **Record 7**\n- Type: UNUSUAL_TRANSACTION\n- Category: SHOPPING\n- Merchant: Luxe Electronics Hub\n- Amount: ₹48,000.00\n- Date: 2026-11-20 01:40:00\n- Reason: Amount ₹48,000.00 is 45.3x the historical debit median (₹1,060.00).\n- Current spending: ₹48,000.00\n- Increase: 48000.0\n8. **Record 8**\n- Type: UNUSUAL_TRANSACTION\n- Category: SHOPPING\n- Merchant: Apex Digital Mart\n- Amount: ₹24,500.00\n- Date: 2026-11-13 20:35:00\n- Reason: Amount ₹24,500.00 is 23.1x the historical debit median (₹1,060.00).\n- Current spending: ₹24,500.00\n- Increase: 24500.0\n9. **Record 9**\n- Type: UNUSUAL_TRANSACTION\n- Category: TRAVEL\n- Merchant: IndiGo Airlines\n- Amount: ₹16,500.00\n- Date: 2026-11-14 14:20:00\n- Reason: Amount ₹16,500.00 is 15.6x the historical debit median (₹1,060.00).\n- Current spending: ₹16,500.00\n- Increase: 16500.0\n10. **Record 10**\n- Type: UNUSUAL_TRANSACTION\n- Category: TRANSFERS\n- Merchant: House Rent Transfer\n- Amount: ₹12,000.00\n- Date: 2026-11-14 14:40:57\n- Reason: Amount ₹12,000.00 is 11.3x the historical debit median (₹1,060.00).\n- Current spending: ₹12,000.00\n- Increase: 12000.0\n11. **Record 11**\n- Type: UNUSUAL_TRANSACTION\n- Category: TRANSFERS\n- Merchant: House Rent Transfer\n- Amount: ₹12,000.00\n- Date: 2026-11-16 13:04:32\n- Reason: Amount ₹12,000.00 is 11.3x the historical debit median (₹1,060.00).\n- Current spending: ₹12,000.00\n- Increase: 12000.0\n12. **Record 12**\n- Type: UNUSUAL_TRANSACTION\n- Category: TRANSFERS\n- Merchant: House Rent Transfer\n- Amount: ₹12,000.00\n- Date: 2026-11-18 11:16:38\n- Reason: Amount ₹12,000.00 is 11.3x the historical debit median (₹1,060.00).\n- Current spending: ₹12,000.00\n- Increase: 12000.0\n\nSuspicious payment activity:\nDeterministic payment screening (risk indicators only, not confirmed fraud): evaluated 0 transaction(s), flagged 18 (high/critical: 0).\n- **Observed facts:** Inspected 182 matching transaction(s); 18 transaction(s) matched investigation focus 'SUSPICIOUS'.; Total flagged/matching debit volume: INR 181670.00.\n- **Inferred patterns:** Indicator HIGH_VALUE_DEBIT_DEVIATION triggered on 10 transaction(s).; Indicator MULTI_RAIL_COMBINATION triggered on 7 transaction(s).; Indicator NEW_MERCHANT_OR_BENEFICIARY triggered on 3 transaction(s).\n- **Savings Sweep** (₹7,290.00, NEFT, severity MEDIUM, score 22/100): flagged pattern.\n- **Metro Digital Collect** (₹8,000.00, UPI, severity CRITICAL, score 76/100): flagged pattern.\n- **Metro Digital Collect** (₹7,800.00, UPI, severity CRITICAL, score 76/100): flagged pattern.\n- **Metro Digital Collect** (₹7,500.00, UPI, severity CRITICAL, score 76/100): flagged pattern.\n- **Apollo Pharmacy** (₹870.00, CARD, severity MEDIUM, score 24/100): flagged pattern.\nNo bank, payment network, or beneficiary has been contacted. No dispute, reversal, settlement, or money transfer was executed. Deterministic risk indicators only; not confirmed fraud or verified bank/network evidence.\n\nTransaction risk assessment:\nDeterministic transaction-risk screening across all 10 displayed transaction(s) (not proof that fraud occurred):\n- **Overall highest risk level:** HIGH · **Highest rule score:** 45 (screening score, not a probability).\n- **Flagged transactions (2 of 10):**\n  - **BigBasket** (₹1,120.00 on Nov 26, 2026, 11:30 AM · Type: DEBIT · Category: GROCERIES · Method: UPI · Status: SUCCESS · Ref: `TR-82B92A0BEF39D5E983103A0E6AE7862A70EC70BE70BDF195`) — Risk level: **MEDIUM**, rule score: **20**.\n    - Flag `unusual_frequency`: The number of matching debits in the preceding 24 hours is above the configured activity threshold. Evidence: Observed 8 debits in the selected 24-hour window; rule threshold 7; history spans 117 calendar days.\n  - **Savings Sweep** (₹7,290.00 on Nov 26, 2026, 10:35 AM · Type: DEBIT · Category: TRANSFERS · Method: NEFT · Status: SUCCESS · Ref: `TR-9146B6BFA362B9D7E8F02BBB6E1A794920F6B03CB2D2E812`) — Risk level: **HIGH**, rule score: **45**.\n    - Flag `unusual_amount`: The amount is substantially above the median of the available successful debit history. Evidence: Selected amount 7290.00; historical median 1060.00; rule threshold 4840.00.\n    - Flag `unusual_frequency`: The number of matching debits in the preceding 24 hours is above the configured activity threshold. Evidence: Observed 7 debits in the selected 24-hour window; rule threshold 7; history spans 116 calendar days.\n- **Disclaimer:** Automated transaction-risk screening is advisory only. A low risk score does not prove that a transaction is legitimate, and a high score is a screening signal rather than confirmation of fraud.\n\nBudget recommendations:\n- **Period analyzed:** 2026-10-01 to 2026-12-05 (IST) (Status: PARTIAL_HISTORY)\n- Data coverage note: Available recorded history spans 2026-08-01 to 2026-11-27, which only partially covers the requested period (2026-10-01 to 2026-12-05). No settled transactions recorded in: December 2026.\n- Focus on your highest spending category (SHOPPING at ₹112,530.00, 39.9% of spending across 2 active month(s)): trimming it by 15% could save roughly ₹8,440.00/month.\n- Cap discretionary SHOPPING outlays (₹112,530.00 across 15 transactions): a 20% monthly cap saves ~₹11,253.00/month.\n- Review recurring and concentrated merchant spend—your top merchant Luxe Electronics Hub accounted for ₹48,000.00 across 1 settled transaction(s).\n- Realistic monthly savings target: set an automated transfer of ₹15,000.00/month (vs. current average monthly spending of ₹141,026.50 on ₹75,000.00 monthly inflow)."
+
+======================================================================
+FAIL: test_multilingual_parity_across_all_five_prompts (backend.test_data_foundation_and_agent_intelligence.DataFoundationAndAgentIntelligenceTests.test_multilingual_parity_across_all_five_prompts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_data_foundation_and_agent_intelligence.py", line 668, in test_multilingual_parity_across_all_five_prompts
+    self.assertIn("2026-09-01", r_ek.assistant_text)
+AssertionError: '2026-09-01' not found in 'Here are the requested banking details from the available records:\n\nAccount balance:\nYou currently have 1 bank account: one savings account.\n- **Savings account** (••••0001, Status: Active) — available balance: ₹36,250.00.\nTotal available balance: **₹36,250.00**.\n\nSpending summary:\n- **Period:** 2026-10-01 to 2026-12-05 (IST) (2026-10-01 to 2026-12-05 IST)\n- **Data completeness:** PARTIAL_HISTORY (117 matching record(s))\n- **Coverage note:** Available recorded history spans 2026-08-01 to 2026-11-27, which only partially covers the requested period (2026-10-01 to 2026-12-05). No settled transactions recorded in: December 2026.\n- **Total successful debits (spending):** ₹282,053.00 · **Total successful credits:** ₹150,000.00 · **Net movement:** ₹-132,053.00\n- **Excluded non-settled / reversed rows:** 2 pending, 1 failed, 2 reversed/reversal\n- **Monthly breakdown:** October 2026: ₹42,826.00 (35 tx) | November 2026: ₹239,227.00 (77 tx) | December 2026: ₹0.00 (0 tx)\n- **Biggest spending category:** **SHOPPING** (₹112,530.00, 39.9%)\n- **Category breakdown:** SHOPPING: ₹112,530.00 (39.9%), TRANSFERS: ₹72,200.00 (25.6%), GROCERIES: ₹30,040.00 (10.7%), TRAVEL: ₹24,150.00 (8.6%), UTILITIES: ₹12,939.00 (4.6%), HEALTHCARE: ₹7,620.00 (2.7%)\n- **Top merchants:** Luxe Electronics Hub: ₹48,000.00 (1 tx), House Rent Transfer: ₹36,000.00 (3 tx), Apex Digital Mart: ₹24,500.00 (1 tx), Metro Digital Collect: ₹23,300.00 (3 tx), DMart: ₹22,320.00 (14 tx)'
+
+======================================================================
+FAIL: test_authenticated_categories_endpoint (backend.test_financial_intelligence_audit.FinancialIntelligenceApiAuditTests.test_authenticated_categories_endpoint)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 154, in test_authenticated_categories_endpoint
+    self.assertEqual(data[0]["category"], "GROCERIES")
+AssertionError: 'SHOPPING' != 'GROCERIES'
+- SHOPPING
++ GROCERIES
+
+
+======================================================================
+FAIL: test_authenticated_summary_endpoint (backend.test_financial_intelligence_audit.FinancialIntelligenceApiAuditTests.test_authenticated_summary_endpoint)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 145, in test_authenticated_summary_endpoint
+    self.assertEqual(data["total_spent"], 46646.0)
+AssertionError: 385797.0 != 46646.0
+
+======================================================================
+FAIL: test_calculate_savings_rate_uses_monthly_income (backend.test_financial_intelligence_audit.FinancialIntelligenceServiceAuditTests.test_calculate_savings_rate_uses_monthly_income)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 97, in test_calculate_savings_rate_uses_monthly_income
+    self.assertEqual(sav["monthly_spending"], 24538.0)
+AssertionError: 42826.0 != 24538.0
+
+======================================================================
+FAIL: test_category_breakdown_orders_by_spending_desc (backend.test_financial_intelligence_audit.FinancialIntelligenceServiceAuditTests.test_category_breakdown_orders_by_spending_desc)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 59, in test_category_breakdown_orders_by_spending_desc
+    self.assertEqual(cats[0]["category"], "GROCERIES")
+AssertionError: 'SHOPPING' != 'GROCERIES'
+- SHOPPING
++ GROCERIES
+
+
+======================================================================
+FAIL: test_compare_monthly_spending_trend_and_percentage (backend.test_financial_intelligence_audit.FinancialIntelligenceServiceAuditTests.test_compare_monthly_spending_trend_and_percentage)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 88, in test_compare_monthly_spending_trend_and_percentage
+    self.assertEqual(comp["current_spending"], 24538.0)
+AssertionError: 42826.0 != 24538.0
+
+======================================================================
+FAIL: test_generate_budget_recommendations_50_30_20_heuristic (backend.test_financial_intelligence_audit.FinancialIntelligenceServiceAuditTests.test_generate_budget_recommendations_50_30_20_heuristic)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 107, in test_generate_budget_recommendations_50_30_20_heuristic
+    self.assertEqual(b["needs_spending"], 19559.0)
+AssertionError: 29437.0 != 19559.0
+
+======================================================================
+FAIL: test_monthly_spending_filters_by_calendar_month (backend.test_financial_intelligence_audit.FinancialIntelligenceServiceAuditTests.test_monthly_spending_filters_by_calendar_month)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 71, in test_monthly_spending_filters_by_calendar_month
+    self.assertEqual(oct_spend["total_spent"], 24538.0)
+AssertionError: 42826.0 != 24538.0
+
+======================================================================
+FAIL: test_spending_summary_calculates_all_time_totals (backend.test_financial_intelligence_audit.FinancialIntelligenceServiceAuditTests.test_spending_summary_calculates_all_time_totals)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 49, in test_spending_summary_calculates_all_time_totals
+    self.assertEqual(summary["total_spent"], 46646.0)
+AssertionError: 385797.0 != 46646.0
+
+======================================================================
+FAIL: test_execute_calculate_savings_rate_tool (backend.test_financial_intelligence_audit.FinancialIntelligenceToolExecutionAuditTests.test_execute_calculate_savings_rate_tool)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 206, in test_execute_calculate_savings_rate_tool
+    self.assertEqual(res["savings_rate"], 67.28)
+AssertionError: 42.9 != 67.28
+
+======================================================================
+FAIL: test_execute_get_category_breakdown_tool (backend.test_financial_intelligence_audit.FinancialIntelligenceToolExecutionAuditTests.test_execute_get_category_breakdown_tool)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 197, in test_execute_get_category_breakdown_tool
+    self.assertEqual(res[0]["category"], "GROCERIES")
+AssertionError: 'SHOPPING' != 'GROCERIES'
+- SHOPPING
++ GROCERIES
+
+
+======================================================================
+FAIL: test_execute_get_spending_summary_tool (backend.test_financial_intelligence_audit.FinancialIntelligenceToolExecutionAuditTests.test_execute_get_spending_summary_tool)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_financial_intelligence_audit.py", line 193, in test_execute_get_spending_summary_tool
+    self.assertEqual(res["total_spent"], 46646.0)
+AssertionError: 385797.0 != 46646.0
+
+======================================================================
+FAIL: test_complex_financial_overview_routes_and_collects_all_requested_sources (backend.test_llm_integration.LLMOrchestrationTests.test_complex_financial_overview_routes_and_collects_all_requested_sources)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_llm_integration.py", line 1306, in test_complex_financial_overview_routes_and_collects_all_requested_sources
+    self.assertEqual(_required_tools_for_question(question), frozenset(expected))
+AssertionError: Items in the first set but not the second:
+'assess_transaction_risk'
+'investigate_payment_activity'
+'get_recent_transactions'
+
+======================================================================
+FAIL: test_vaani_ai_controlled_emi_payment_and_history (backend.test_loan_phase2b.TestLoanPhase2B.test_vaani_ai_controlled_emi_payment_and_history)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_loan_phase2b.py", line 377, in test_vaani_ai_controlled_emi_payment_and_history
+    self.assertIsNotNone(resp1.pending_action)
+AssertionError: unexpectedly None
+
+======================================================================
+FAIL: test_all_ten_scenarios_investigation_timelines_and_non_confirmed_fraud (backend.test_payment_intelligence_phase2.TestPaymentIntelligencePhase2.test_all_ten_scenarios_investigation_timelines_and_non_confirmed_fraud)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_payment_intelligence_phase2.py", line 356, in test_all_ten_scenarios_investigation_timelines_and_non_confirmed_fraud
+    self.assertEqual(inv["assessment"]["severity"], "LOW")
+AssertionError: 'MEDIUM' != 'LOW'
+- MEDIUM
++ LOW
+
+
+======================================================================
+FAIL: test_combined_and_standalone_loan_emi_queries_return_consistent_authoritative_emi (backend.test_phase3_refinements.Phase3RefinementTests.test_combined_and_standalone_loan_emi_queries_return_consistent_authoritative_emi)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_phase3_refinements.py", line 81, in test_combined_and_standalone_loan_emi_queries_return_consistent_authoritative_emi
+    self.assertIn("278,354.00", combined_resp.assistant_text)
+AssertionError: '278,354.00' not found in 'Here are the requested banking details from the available records:\n\nAccount balance:\nYou currently have 1 bank account: one savings account.\n- **Savings account** (••••0001, Status: Active) — available balance: ₹577,953.00.\nTotal available balance: **₹577,953.00**.\n\nRecent transactions:\n1. **Third Wave Coffee**\n   - Merchant: Third Wave Coffee\n   - Date: 2026-12-05 16:10:00\n   - Type: DEBIT\n   - Amount: ₹320.00\n   - Category: FOOD\n   - Payment method: UPI\n   - Status: SUCCESS\n2. **BigBasket**\n   - Merchant: BigBasket\n   - Date: 2026-12-05 09:36:00\n   - Type: DEBIT\n   - Amount: ₹1,275.00\n   - Category: GROCERIES\n   - Payment method: UPI\n   - Status: SUCCESS\n3. **BookMyShow**\n   - Merchant: BookMyShow\n   - Date: 2026-12-04 20:30:00\n   - Type: DEBIT\n   - Amount: ₹700.00\n   - Category: ENTERTAINMENT\n   - Payment method: CREDIT_CARD\n   - Status: SUCCESS\n4. **Apollo Pharmacy**\n   - Merchant: Apollo Pharmacy\n   - Date: 2026-12-04 17:48:00\n   - Type: DEBIT\n   - Amount: ₹560.00\n   - Category: HEALTHCARE\n   - Payment method: DEBIT_CARD\n   - Status: SUCCESS\n5. **Airtel Fiber**\n   - Merchant: Airtel Fiber\n   - Date: 2026-12-04 10:20:00\n   - Type: DEBIT\n   - Amount: ₹1,199.00\n   - Category: BILLS\n   - Payment method: UPI\n   - Status: SUCCESS\n\nLoans:\nHere are the loan details available in the demo records:\n- PERSONAL; principal amount ₹500,000.00; outstanding amount ₹320,000.00; interest rate 11.5%; original tenure 48 months; remaining tenure 32 months; monthly EMI ₹13,080.00; next EMI due date 2026-12-05; status ACTIVE.\n- EDUCATION; principal amount ₹800,000.00; outstanding amount ₹0.00; interest rate 9.5%; original tenure 60 months; remaining tenure 0 months; completion date 2025-08-15; status CLOSED.'
+
+======================================================================
+FAIL: test_kannada_and_english_category_queries_route_to_same_category_breakdown_tool (backend.test_phase3_refinements.Phase3RefinementTests.test_kannada_and_english_category_queries_route_to_same_category_breakdown_tool)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_phase3_refinements.py", line 134, in test_kannada_and_english_category_queries_route_to_same_category_breakdown_tool
+    self.assertEqual(categories[0]["category"], "GROCERIES")
+AssertionError: 'TRANSFER' != 'GROCERIES'
+- TRANSFER
++ GROCERIES
+
+
+======================================================================
+FAIL: test_financial_intelligence_and_multi_month_data (backend.test_post_demo_refinements.TestPostDemoRefinements.test_financial_intelligence_and_multi_month_data)
+Verify multi-month transactions and financial calculations.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_post_demo_refinements.py", line 114, in test_financial_intelligence_and_multi_month_data
+    self.assertEqual(comparison["current_spending"], 24538.0)
+AssertionError: 42826.0 != 24538.0
+
+======================================================================
+FAIL: test_bug_a_b_c_multi_intent_aggregation_and_latest_period_budget (backend.test_task1_regressions.Task1RegressionTests.test_bug_a_b_c_multi_intent_aggregation_and_latest_period_budget)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_task1_regressions.py", line 209, in test_bug_a_b_c_multi_intent_aggregation_and_latest_period_budget
+    self.assertIn("7,000.00", res.assistant_text)
+AssertionError: '7,000.00' not found in 'Here are the requested banking details from the available records:\n\nAccount balance:\nYou currently have 1 bank account: one savings account.\n- **Savings account** (••••1001, Status: Active) — available balance: ₹52,000.00.\nTotal available balance: **₹52,000.00**.\n\nRecent transactions:\n1. **Merchant4**\n   - Merchant: Merchant4\n   - Date: 2026-10-14T10:00:00Z\n   - Type: DEBIT\n   - Amount: ₹1,400.00\n   - Category: FOOD\n   - Status: SUCCESS\n2. **Merchant3**\n   - Merchant: Merchant3\n   - Date: 2026-10-13T10:00:00Z\n   - Type: DEBIT\n   - Amount: ₹1,400.00\n   - Category: FOOD\n   - Status: SUCCESS\n3. **Merchant2**\n   - Merchant: Merchant2\n   - Date: 2026-10-12T10:00:00Z\n   - Type: DEBIT\n   - Amount: ₹1,400.00\n   - Category: FOOD\n   - Status: SUCCESS\n4. **Merchant1**\n   - Merchant: Merchant1\n   - Date: 2026-10-11T10:00:00Z\n   - Type: DEBIT\n   - Amount: ₹1,400.00\n   - Category: FOOD\n   - Status: SUCCESS\n5. **Merchant0**\n   - Merchant: Merchant0\n   - Date: 2026-10-10T10:00:00Z\n   - Type: DEBIT\n   - Amount: ₹1,400.00\n   - Category: FOOD\n   - Status: SUCCESS\n\nSpending summary:\nNote: Totals below reflect all-time recorded transactions.\n- Total spent: ₹46,646.00\n- Total credited: 0.0\n- Net cash flow: ₹-46,646.00'
+
+======================================================================
+FAIL: test_multilingual_ticket_confirmations_create_once_and_stay_idempotent (backend.test_task3_conversational_intelligence.Task3ConversationalIntelligenceTests.test_multilingual_ticket_confirmations_create_once_and_stay_idempotent) (phrase='ಹೌದು, create ಮಾಡು.')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_task3_conversational_intelligence.py", line 394, in test_multilingual_ticket_confirmations_create_once_and_stay_idempotent
+    self.assertEqual(total, idx + 1)
+AssertionError: 1 != 2
+
+======================================================================
+FAIL: test_multilingual_ticket_confirmations_create_once_and_stay_idempotent (backend.test_task3_conversational_intelligence.Task3ConversationalIntelligenceTests.test_multilingual_ticket_confirmations_create_once_and_stay_idempotent) (phrase='ಹಾಂ ಹಾಂ, confirm ಮಾಡಿದ್ದೀನಿ.')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_task3_conversational_intelligence.py", line 394, in test_multilingual_ticket_confirmations_create_once_and_stay_idempotent
+    self.assertEqual(total, idx + 1)
+AssertionError: 1 != 3
+
+======================================================================
+FAIL: test_multilingual_ticket_confirmations_create_once_and_stay_idempotent (backend.test_task3_conversational_intelligence.Task3ConversationalIntelligenceTests.test_multilingual_ticket_confirmations_create_once_and_stay_idempotent) (phrase='Yes, confirm ಮಾಡಿದ್ದೀನಿ. ticket generate ಮಾಡು.')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_task3_conversational_intelligence.py", line 394, in test_multilingual_ticket_confirmations_create_once_and_stay_idempotent
+    self.assertEqual(total, idx + 1)
+AssertionError: 1 != 4
+
+======================================================================
+FAIL: test_multilingual_ticket_confirmations_create_once_and_stay_idempotent (backend.test_task3_conversational_intelligence.Task3ConversationalIntelligenceTests.test_multilingual_ticket_confirmations_create_once_and_stay_idempotent) (phrase='Haan, submit kar do.')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_task3_conversational_intelligence.py", line 394, in test_multilingual_ticket_confirmations_create_once_and_stay_idempotent
+    self.assertEqual(total, idx + 1)
+AssertionError: 1 != 5
+
+======================================================================
+FAIL: test_multilingual_ticket_confirmations_create_once_and_stay_idempotent (backend.test_task3_conversational_intelligence.Task3ConversationalIntelligenceTests.test_multilingual_ticket_confirmations_create_once_and_stay_idempotent) (phrase='ಹೌದು, ticket raise ಮಾಡಿ.')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_task3_conversational_intelligence.py", line 394, in test_multilingual_ticket_confirmations_create_once_and_stay_idempotent
+    self.assertEqual(total, idx + 1)
+AssertionError: 1 != 6
+
+======================================================================
+FAIL: test_model_exposed_tools_reconciled_across_all_surfaces (backend.test_vaani_core_agent_readiness.ToolRegistryGovernanceTests.test_model_exposed_tools_reconciled_across_all_surfaces)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_vaani_core_agent_readiness.py", line 116, in test_model_exposed_tools_reconciled_across_all_surfaces
+    self.assertEqual(len(exposed_names), 62)
+AssertionError: 63 != 62
+
+======================================================================
+FAIL: test_tool_metadata_registry_complete_and_unique (backend.test_vaani_core_agent_readiness.ToolRegistryGovernanceTests.test_tool_metadata_registry_complete_and_unique)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_vaani_core_agent_readiness.py", line 92, in test_tool_metadata_registry_complete_and_unique
+    self.assertEqual(len(registry), 64)
+AssertionError: 65 != 64
+
+----------------------------------------------------------------------
+Ran 1013 tests in 535.130s
+
+FAILED (failures=27, errors=11)

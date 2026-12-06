@@ -101,12 +101,20 @@ def _is_production_environment() -> bool:
     return False
 
 
+def demo_conveniences_allowed() -> bool:
+    """Demo passwords and on-screen synthetic OTPs: on locally, and in production
+    only for a public demo on synthetic data (VAANISHIELD_PUBLIC_DEMO=true)."""
+    if not _is_production_environment():
+        return True
+    return os.getenv("VAANISHIELD_PUBLIC_DEMO", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def get_configured_demo_password_hash(customer_key: str) -> str | None:
     """Build a PBKDF2-SHA256 hash when an explicit local demo password env var is set."""
     env_var = DEMO_CUSTOMER_PASSWORD_ENV.get(customer_key)
     if not env_var:
         return None
-    if _is_production_environment():
+    if not demo_conveniences_allowed():
         logger.info(
             "demo_password_skipped customer_key=%s reason=production_environment",
             customer_key,
@@ -143,9 +151,25 @@ class _TimedConnection(sqlite3.Connection):
             return self.cursor(factory=_TimedCursor).execute(sql, parameters)
 
 
+# Concurrent requests wait this long for a write lock instead of failing with
+# "database is locked".
+SQLITE_BUSY_TIMEOUT_SECONDS = 15
+
+
+def enable_write_ahead_log() -> None:
+    """Production: readers no longer block the writer (the mode persists in the file)."""
+    conn = get_connection()
+    try:
+        mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        conn.execute("PRAGMA synchronous=NORMAL")
+        logger.info("sqlite_journal_mode mode=%s", mode)
+    finally:
+        conn.close()
+
+
 def get_connection():
     validate_database_path(DB_PATH)
-    conn = sqlite3.connect(DB_PATH, factory=_TimedConnection)
+    conn = sqlite3.connect(DB_PATH, factory=_TimedConnection, timeout=SQLITE_BUSY_TIMEOUT_SECONDS)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn

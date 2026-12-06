@@ -1,0 +1,46 @@
+{
+  "suites": [
+    "backend.test_demo_reliability",
+    "backend.test_prisma_speech",
+    "backend.test_pending_action_confirmation",
+    "backend.test_conversational_support_assistant",
+    "backend.test_customer_support_assistant",
+    "backend.test_assistant_reliability",
+    "backend.test_llm_integration",
+    "backend.test_speech_integration",
+    "backend.test_groq_speech"
+  ],
+  "run": 200,
+  "failures": [
+    {
+      "id": "backend.test_llm_integration.LLMOrchestrationTests.test_native_script_banking_intents_are_tool_gated (tool='get_account_balance', language='kn-IN')",
+      "reason": "Existing Kannada account-balance language assertion: en-IN versus kn-IN; reproduced on original service."
+    },
+    {
+      "id": "backend.test_speech_integration.SpeechIntegrationTests.test_speech_input_transcribes_and_persists_transcript_only",
+      "reason": "Existing speech response-language assertion: kn-IN versus en-IN; reproduced on original service."
+    }
+  ],
+  "errors": [],
+  "skipped": 0,
+  "live_provider": false,
+  "focused_final_run": {
+    "suites": [
+      "backend.test_demo_reliability",
+      "backend.test_customer_support_assistant",
+      "backend.test_conversational_support_assistant",
+      "backend.test_pending_action_confirmation",
+      "backend.test_prisma_speech",
+      "backend.test_assistant_reliability",
+      "backend.test_llm_integration.GroqAdapterTests"
+    ],
+    "run": 101,
+    "failures": [],
+    "errors": []
+  },
+  "final_prisma_diagnostic_check": {
+    "run": 14,
+    "failures": 0,
+    "errors": 0
+  }
+}

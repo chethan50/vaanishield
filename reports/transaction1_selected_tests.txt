@@ -1,0 +1,8 @@
+VaaniShield database initialized successfully!
+Verified disposable root; workspace DB is not opened by SQLite.
+Modules: ['backend.test_database_isolation.DatabaseIsolationTests.test_registered_disposable_fixture_and_memory_succeed']
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.019s
+
+OK

@@ -1,0 +1,26 @@
+{
+  "preexisting_files_checked": 172,
+  "preexisting_files_missing": [],
+  "intentional_source_and_test_changes": [
+    "frontend/assets/styles.css",
+    "frontend/components/floating_assistant.py",
+    "frontend/pages/account_opening.py",
+    "frontend/pages/assistant.py",
+    "services/account_application_assistant.py",
+    "services/account_application_service.py",
+    "frontend/test_account_onboarding_lifecycle.py",
+    "frontend/test_account_opening_enhancement.py",
+    "frontend/test_demo_processing_readability.py",
+    "frontend/test_interrupted_support_composer.py",
+    "frontend/test_task1b_layout_and_sync.py",
+    "services/onboarding_policy.py"
+  ],
+  "changed_private_files": [
+    "data\\vaanishield.db"
+  ],
+  "database_unchanged_during_isolated_reruns": true,
+  "existing_kyc_files_unchanged": true,
+  "git_tracked_modified": 61,
+  "git_untracked_files": 148,
+  "git_whitespace_check_passed": true
+}

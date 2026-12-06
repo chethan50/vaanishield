@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import sqlite3
@@ -224,7 +225,8 @@ _DOCUMENT_FORMATS = {
     "image/jpeg": (".jpg", lambda data: data.startswith(b"\xff\xd8\xff")),
 }
 # Resolved lazily so importing this module never touches the filesystem.
-DOCUMENT_ROOT = database.DATA_DIR / "kyc_documents"
+# Deployed, VAANISHIELD_DOCUMENT_ROOT points at the persistent disk so uploads survive redeploys.
+DOCUMENT_ROOT = Path(os.getenv("VAANISHIELD_DOCUMENT_ROOT", "").strip() or (database.DATA_DIR / "kyc_documents"))
 
 _REF_PATTERN = re.compile(r"^VSA-[A-F0-9]{16}$")
 _STORAGE_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
@@ -2192,7 +2194,7 @@ def request_mobile_otp(principal, application_ref):
             profile,
             event_status="PENDING",
         )
-        is_prod = database._is_production_environment()
+        is_prod = not database.demo_conveniences_allowed()
         return {
             "application_ref": row["application_ref"],
             "masked_phone": "••••••" + phone[-4:],

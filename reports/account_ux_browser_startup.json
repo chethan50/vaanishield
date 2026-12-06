@@ -1,0 +1,5 @@
+{
+  "returncode": 0,
+  "dom": "<html><head></head><body><p>browser probe</p></body></html>\n",
+  "stderr": "[40280:35492:1114/204612.678:ERROR:chrome\\installer\\util\\google_update_settings_win.cc:544] Failed opening key Software\\Microsoft\\EdgeUpdate\\ClientStateMedium\\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062} to set usagestats; result: 5\n[40280:35492:1114/204612.678:ERROR:chrome\\installer\\util\\google_update_settings_win.cc:587] Failed opening key Software\\Microsoft\\EdgeUpdate\\ClientStateMedium\\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062} to set urlstats; result: 5\n[40280:3720:1114/204612.948:ERROR:chrome\\installer\\util\\google_update_settings_win.cc:544] Failed opening key Software\\Microsoft\\EdgeUpdate\\ClientStateMedium\\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062} to set usagestats; result: 5\n[40280:21076:1114/204612.948:ERROR:chrome\\browser\\ui\\edge_window_tab_manager\\api\\wtm_interface_impl.cc:472] Failed to open registry key\n[40280:21076:1114/204613.392:ERROR:CONSOLE:0] \"Unchecked runtime.lastError: The browser is shutting down.\", source:  (0)\n"
+}

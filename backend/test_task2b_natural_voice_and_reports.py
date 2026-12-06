@@ -231,7 +231,7 @@ class EndToEndEightScenarioVoiceTests(unittest.TestCase):
         self.assertEqual(r1.response_language, "kn-IN")
         self.assertIn("278,354.00", r1.assistant_text)
         self.assertIsNotNone(tts1)
-        self.assertEqual(tts1["voice"], "Kavin")
+        self.assertEqual(tts1["voice"], "Riyaa")
         self.assertNotIn("SAVINGS", tts1["text"].split())
         self.assertIn("2 ಲಕ್ಷ 78 ಸಾವಿರ 354 ರೂಪಾಯಿ", tts1["text"])
 
@@ -240,7 +240,7 @@ class EndToEndEightScenarioVoiceTests(unittest.TestCase):
         self.assertEqual(r2.response_language, "en-IN")
         for expected in ("BigBasket", "DMart", "Electricity Board", "Swiggy", "✅ Success", "**Summary:**"):
             self.assertIn(expected, r2.assistant_text)
-        self.assertEqual(tts2["voice"], "Kaveri")
+        self.assertEqual(tts2["voice"], "Riyaa")
         self.assertIn("seven thousand rupees", tts2["text"])
         self.assertNotIn("DEBIT", tts2["text"].split())
         self.assertNotIn("**", tts2["text"])
@@ -249,7 +249,7 @@ class EndToEndEightScenarioVoiceTests(unittest.TestCase):
         r3, tts3 = self._run_turn("ನನ್ನ last five transactions ತೋರಿಸು.")
         self.assertEqual(r3.response_language, "kn-IN")
         self.assertIn("BigBasket", r3.assistant_text)
-        self.assertEqual(tts3["voice"], "Kavin")
+        self.assertEqual(tts3["voice"], "Riyaa")
         self.assertIn("ಇತ್ತೀಚಿನದು", tts3["text"])
         self.assertIn("ಅದಾದ ಮೇಲೆ", tts3["text"])
         self.assertNotIn("(", tts3["text"])
@@ -258,7 +258,7 @@ class EndToEndEightScenarioVoiceTests(unittest.TestCase):
         r4, tts4 = self._run_turn("Mera account balance batao.")
         self.assertEqual(r4.response_language, "hi-IN")
         self.assertIn("278,354.00", r4.assistant_text)
-        self.assertEqual(tts4["voice"], "Nalini")
+        self.assertEqual(tts4["voice"], "Riyaa")
         self.assertIn("2 लाख 78 हज़ार 354 रुपये", tts4["text"])
 
         # 5. Monthly spending

@@ -1,0 +1,148 @@
+VaaniShield database initialized successfully!
+Verified disposable root; workspace DB is not opened by SQLite.
+Modules: ['backend.test_provider_egress', 'backend.test_agent_authenticated_boundary']
+C:\Users\cc402\OneDrive\Desktop\vaanishield\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+.....VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+.VaaniShield database initialized successfully!
+
+Synthetic banking data created successfully!
+--------------------------------------------
+Customers:       3
+Accounts:        3
+Transactions:    117
+Cards:           4
+Loans:           3
+History:         August - October 2026
+Balances:        Reconciled
+Account IDs:     [1, 2, 3]
+--------------------------------------------
+F
+======================================================================
+FAIL: test_vaani_ai_controlled_emi_payment_and_history (backend.test_loan_phase2b.TestLoanPhase2B.test_vaani_ai_controlled_emi_payment_and_history)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\cc402\OneDrive\Desktop\vaanishield\backend\test_loan_phase2b.py", line 423, in test_vaani_ai_controlled_emi_payment_and_history
+    self.assertIn(tx_ref, resp_hist.assistant_text)
+AssertionError: 'TR-E0A9AEC779369C5DD8986CC08AC1CA9FAC6C990803136C12' not found in 'I can help with account balances, transactions, and spending questions using the available demo data.'
+
+----------------------------------------------------------------------
+Ran 15 tests in 6.199s
+
+FAILED (failures=1)

@@ -1,0 +1,766 @@
+--- baseline/frontend/assets/styles.css
++++ frontend/assets/styles.css
+@@ -2665,9 +2665,7 @@
+ }
+ 
+ /* Independent Scrollable Chat Area */
+-.st-key-copilot-chat-scroll-area,
+-.st-key-copilot-chat-scroll-area > div[data-testid="stVerticalBlockBorderWrapper"],
+-.st-key-copilot-chat-scroll-area > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] {
++.st-key-copilot-chat-scroll-area {
+   flex: 1 1 0% !important;
+   min-height: 0 !important;
+   width: 100% !important;
+@@ -2680,6 +2678,15 @@
+   display: flex !important;
+   flex-direction: column !important;
+   flex-wrap: nowrap !important;
++}
++
++/* The outer conversation area owns scrolling; inner wrappers grow naturally. */
++.st-key-copilot-chat-scroll-area > div[data-testid="stVerticalBlockBorderWrapper"],
++.st-key-copilot-chat-scroll-area > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] {
++  flex: 0 0 auto !important;
++  min-height: 0 !important;
++  overflow: visible !important;
++  padding: 0 !important;
+ }
+ 
+ /* Prevent child message containers inside scroll area from shrinking or collapsing */
+@@ -3372,6 +3379,48 @@
+   :is(.st-key-banking-workspace-copilot-open,.st-key-banking-workspace-copilot-closed) div[data-testid="column"] { min-width:min(100%, 220px) !important; }
+ }
+ 
++/* Account choices use native wrapping controls and explicit descendant contrast.
++   The dock's white paragraph/span rule must not recolor these button labels. */
++.st-key-account-type-choices [data-testid="stHorizontalBlock"] {
++  flex-wrap: wrap !important;
++  gap: .5rem !important;
++}
++.st-key-account-type-choices button,
++.st-key-floating-assistant-dock .st-key-account-type-choices button,
++.st-key-floating-assistant-dock .st-key-account-type-choices button * {
++  color: #35205E !important;
++  background: #FFFFFF !important;
++  opacity: 1 !important;
++  white-space: normal !important;
++  overflow-wrap: anywhere;
++}
++.st-key-account-type-choices button {
++  min-height: 44px !important;
++  border: 1px solid #D7C9FA !important;
++  border-radius: 10px !important;
++  padding: .5rem .75rem !important;
++  box-shadow: none !important;
++}
++.st-key-account-type-choices button:hover,
++.st-key-floating-assistant-dock .st-key-account-type-choices button:hover * {
++  background: #F2ECFF !important;
++}
++.st-key-account-type-choices button:focus-visible {
++  outline: 3px solid #BBA3F5 !important;
++  outline-offset: 2px;
++}
++.st-key-copilot-chat-scroll-area p,
++.st-key-copilot-chat-scroll-area li {
++  overflow-wrap: anywhere;
++  word-break: normal;
++  line-height: 1.55;
++}
++.st-key-copilot-chat-scroll-area [data-testid="stChatMessage"] {
++  max-width: 100%;
++  margin-bottom: .5rem;
++}
++.st-key-application-readiness button { min-height: 42px; }
++
+ /* Vaani AI readability and the native one-click recorder */
+ .st-key-floating-assistant-dock,
+ .st-key-floating-assistant-dock p,
+--- baseline/frontend/components/floating_assistant.py
++++ frontend/components/floating_assistant.py
+@@ -131,7 +131,7 @@
+                 history_expanded = bool(state.get("expand_history_for_demo", False))
+                 with st.expander("💬 Conversation history", expanded=history_expanded):
+                     active_id = str(state.get("conversation_id") or "")
+-                    with st.container(height=175, border=False):
++                    with st.container(height=140, border=False):
+                         for item in conversations:
+                             conversation_id = str(item["conversation_id"])
+                             label = _conversation_label(item)
+@@ -142,7 +142,7 @@
+                                 key=f"floating-history-{conversation_id}",
+                                 width="stretch",
+                                 type="primary" if is_active else "secondary",
+-                                help="Open conversation",
++                                help=f"Open conversation: {label}",
+                             ) and not is_active:
+                                 select_conversation(state, conversation_id)
+                                 state["floating-assistant-conversation"] = conversation_id
+--- baseline/frontend/pages/account_opening.py
++++ frontend/pages/account_opening.py
+@@ -106,9 +106,112 @@
+         st.error(str(exc) or "The account application request could not be completed.")
+ 
+ 
+-def _navigate_to(st, state, subfeature: str):
+-    request_navigation(state, "Account Opening Assistant", subfeature)
++def _navigate_to(st, state, subfeature: str, *, step=None):
++    state["account_application_step"] = step
++    request_navigation(state, "Account Opening Assistant", subfeature, step=step)
+     st.rerun()
++
++
++def _render_readiness(st, state, current_app):
++    validation = current_app.get("validation") or {}
++    requirements = current_app.get("requirements") or validation.get("requirements") or {}
++    readiness = requirements.get("readiness")
++    if readiness is None:
++        from services.onboarding_policy import summarize_onboarding_readiness
++        readiness = summarize_onboarding_readiness(requirements, validation.get("errors"))
++    with st.container(border=True, key="application-readiness"):
++        st.markdown("### Application readiness")
++        st.write(f"Required items: **{readiness['required_completed']} of {readiness['required_total']} completed** · **{readiness['percent']}%**")
++        st.caption("Required items include checks on supplied optional details. Final confirmation is a separate step.")
++        for issue in readiness["blockers"]:
++            st.markdown(f"**{issue['label']}**")
++            st.warning(issue["message"])
++            section = issue["section"]
++            target = "KYC Documents" if section in {"kyc_ovd", "address_proof", "photograph"} or issue.get("document_type") else "Open New Account"
++            if st.button(f"Complete {issue['label']}", key=f"review-requirement-{issue['requirement_key']}"):
++                _navigate_to(st, state, target, step=issue.get("document_type") or section)
++        if validation.get("is_valid"):
++            st.success("Your application draft is ready. Review your details before submission.")
++        with st.expander("Completed, optional and policy details"):
++            for key, title in (("required", "Required"), ("optional", "Optional"), ("recommended", "Recommended"),
++                               ("not_applicable", "Not applicable"), ("awaiting_confirmation", "Confirmation stage")):
++                if not readiness[key]:
++                    continue
++                st.markdown(f"**{title}**")
++                for item in readiness[key]:
++                    status = str(item.get("status") or ("Complete" if item.get("complete") else "Needs attention")).replace("_", " ").title()
++                    st.write(f"{item['label']} — {status}")
++                    verification = item.get("verification_state")
++                    if verification:
++                        st.caption(str(verification).replace("_", " ").title())
++                    if item.get("explanation"):
++                        st.caption(item["explanation"])
++
++
++def _render_focused_details(st, api, state, current_app):
++    """Open the actual blocking section first, saving through the existing API."""
++    section = state.get("account_application_step")
++    ref = current_app["application_ref"]
++    fields = current_app.get("fields") or {}
++    definitions = {
++        "personal_details": ("Personal and residential details", (
++            "account_type", "date_of_birth", "phone", "employment_category", "address_line", "city", "state", "postal_code")),
++        "nominee": ("Nominee details (optional)", ("nominee_name", "nominee_relationship")),
++        "consent": ("KYC consent and accuracy declaration", ("consent_accepted",)),
++        "initial_deposit": ("Funding declaration", ("initial_deposit_amount",)),
++        "tax_declaration": ("Form 60 declaration", ("father_or_spouse_name", "declaration_reason", "agricultural_income_inr", "other_income_inr")),
++        "product_specific": ("Employment and business details", (
++            ("employer_name", "employment_status") if current_app.get("account_type") == "SALARY"
++            else ("business_name", "business_type", "business_address", "nature_of_business"))),
++    }
++    if section == "mobile_verification":
++        _render_mobile_verification(st, api, state, ref, fields)
++    elif section in definitions:
++        title, names = definitions[section]
++        st.markdown(f"### Complete {title}")
++        if section == "nominee":
++            st.info("You entered a nominee name. Please provide the nominee's relationship, or remove the nominee name if you do not wish to register a nominee.")
++        source = (fields.get("form60_data") or {}) if section == "tax_declaration" else {**fields, "account_type": current_app.get("account_type")}
++        choices = {
++            "account_type": ACCOUNT_TYPE_OPTIONS,
++            "nominee_relationship": NOMINEE_RELATIONSHIP_OPTIONS,
++            "employment_category": EMPLOYMENT_OPTIONS,
++            "employment_status": tuple((v, v.replace("_", " ").title()) for v in ("", "PERMANENT", "CONTRACT", "PROBATION", "GOVERNMENT", "OTHER")),
++            "business_type": tuple((v, v.replace("_", " ").title()) for v in ("", "SOLE_PROPRIETORSHIP", "PARTNERSHIP", "LLP", "PRIVATE_LIMITED", "FREELANCER_PROFESSIONAL", "OTHER")),
++        }
++        changes = {}
++        with st.form(f"focused-details-{ref}-{section}"):
++            for name in names:
++                label = name.replace("_", " ").title()
++                key = f"focused-{ref}-{name}"
++                if name == "consent_accepted":
++                    changes[name] = st.checkbox("I accept the KYC terms and synthetic demo status, and confirm that my information is accurate.", value=bool(source.get(name)), key=key)
++                elif name in choices:
++                    codes = [code for code, _ in choices[name]]
++                    labels = dict(choices[name])
++                    value = source.get(name) or ""
++                    changes[name] = st.selectbox(label, codes, index=codes.index(value) if value in codes else 0,
++                                                  format_func=lambda code, labels=labels: labels.get(code) or "None", key=key) or None
++                else:
++                    changes[name] = st.text_input(label, value=str(source.get(name) or ""), key=key).strip() or None
++            save = st.form_submit_button("Save and return to review", type="primary")
++        if save:
++            try:
++                if section == "tax_declaration":
++                    changes = {"form60_data": changes}
++                updated = api.update_account_application(ref, changes)
++                state["account_application_cache"] = updated
++                state["account_application_review_digest"] = None
++                _navigate_to(st, state, "Review & Submit")
++            except APIError as exc:
++                _handle_api_error(st, state, exc)
++    else:
++        return False
++    if st.button("Edit full application", key="focused-edit-all"):
++        _navigate_to(st, state, "Open New Account")
++    if st.button("Back to review", key="focused-back-review"):
++        _navigate_to(st, state, "Review & Submit")
++    return True
+ 
+ 
+ def _render_step_header(st, state, current_subfeature: str, current_app: dict | None):
+@@ -198,7 +301,7 @@
+ 
+ 
+ def _render_review_section(st, title, items):
+-    with st.container(border=True):
++    with st.expander(title):
+         st.markdown(f"#### {title}")
+         for label, value in items:
+             label_col, value_col = st.columns([1, 2.2])
+@@ -257,6 +360,9 @@
+                     st.rerun()
+                 except APIError as exc:
+                     _handle_api_error(st, state, exc)
++        return
++
++    if _render_focused_details(st, api, state, current_app):
+         return
+ 
+     ref = current_app["application_ref"]
+@@ -291,9 +397,9 @@
+                     "city": fields.get("city") or "Bengaluru",
+                     "state": fields.get("state") or "Karnataka",
+                     "postal_code": fields.get("postal_code") or "560038",
+-                    "nominee_name": fields.get("nominee_name") or "Meera Sharma",
+-                    "nominee_relationship": fields.get("nominee_relationship") or "SPOUSE",
+                 }
++                if not fields.get("nominee_name") and not fields.get("nominee_relationship"):
++                    demo_changes.update(nominee_name="Meera Sharma", nominee_relationship="SPOUSE")
+                 try:
+                     updated = api.update_account_application(ref, demo_changes)
+                     state["account_application_cache"] = updated
+@@ -590,37 +696,42 @@
+             except APIError as exc:
+                 _handle_api_error(st, state, exc)
+ 
+-        # Synthetic Demo Mobile OTP Verification
+-        st.divider()
+-        st.markdown("##### Mobile Verification (Synthetic Demo Mode — No Real SMS Sent)")
+-        if fields.get("mobile_verified"):
+-            st.success(f"Mobile number verified via Synthetic Demo OTP at {fields.get('mobile_verified_at')}.")
+-        else:
+-            otp_c1, otp_c2, otp_c3 = st.columns([1.2, 1.2, 1.2])
+-            if otp_c1.button("Request Synthetic Demo OTP", key=f"otp-request-btn-{ref}"):
+-                try:
+-                    otp_resp = api.request_account_application_mobile_otp(ref)
+-                    state["account_application_dev_otp"] = otp_resp
+-                    st.info(otp_resp.get("delivery_notice", "Synthetic demo OTP generated."))
+-                except APIError as exc:
+-                    _handle_api_error(st, state, exc)
+-            dev_otp = state.get("account_application_dev_otp")
+-            if isinstance(dev_otp, dict) and dev_otp.get("application_ref") == ref and dev_otp.get("dev_otp_preview"):
+-                st.info(f"Synthetic Demo OTP (test preview only): **`{dev_otp['dev_otp_preview']}`**")
+-            otp_input = otp_c2.text_input("Enter 6-digit OTP", key=f"otp-code-input-{ref}", label_visibility="collapsed", placeholder="6-digit OTP")
+-            if otp_c3.button("Verify Mobile OTP", key=f"otp-verify-btn-{ref}"):
+-                try:
+-                    ver = api.verify_account_application_mobile_otp(ref, otp_input)
+-                    state["account_application_dev_otp"] = None
+-                    if ver.get("application"):
+-                        state["account_application_cache"] = ver["application"]
+-                    st.success("Mobile number verified (Synthetic Demo).")
+-                    st.rerun()
+-                except APIError as exc:
+-                    _handle_api_error(st, state, exc)
++        _render_mobile_verification(st, api, state, ref, fields)
+ 
+     _render_requirements_checklist(st, current_app.get("requirements") or {})
+     _render_validation_checklist(st, current_app.get("validation") or {})
++
++
++def _render_mobile_verification(st, api, state, ref, fields):
++    # Synthetic Demo Mobile OTP Verification
++    st.divider()
++    st.markdown("##### Mobile Verification (Synthetic Demo Mode — No Real SMS Sent)")
++    if fields.get("mobile_verified"):
++        st.success(f"Mobile number verified via Synthetic Demo OTP at {fields.get('mobile_verified_at')}.")
++    else:
++        otp_c1, otp_c2, otp_c3 = st.columns([1.2, 1.2, 1.2])
++        if otp_c1.button("Request Synthetic Demo OTP", key=f"otp-request-btn-{ref}"):
++            try:
++                otp_resp = api.request_account_application_mobile_otp(ref)
++                state["account_application_dev_otp"] = otp_resp
++                st.info(otp_resp.get("delivery_notice", "Synthetic demo OTP generated."))
++            except APIError as exc:
++                _handle_api_error(st, state, exc)
++        dev_otp = state.get("account_application_dev_otp")
++        if isinstance(dev_otp, dict) and dev_otp.get("application_ref") == ref and dev_otp.get("dev_otp_preview"):
++            st.info(f"Synthetic Demo OTP (test preview only): **`{dev_otp['dev_otp_preview']}`**")
++        otp_input = otp_c2.text_input("Enter 6-digit OTP", key=f"otp-code-input-{ref}", label_visibility="collapsed", placeholder="6-digit OTP")
++        if otp_c3.button("Verify Mobile OTP", key=f"otp-verify-btn-{ref}"):
++            try:
++                ver = api.verify_account_application_mobile_otp(ref, otp_input)
++                state["account_application_dev_otp"] = None
++                if ver.get("application"):
++                    state["account_application_cache"] = ver["application"]
++                st.success("Mobile number verified (Synthetic Demo).")
++                st.rerun()
++            except APIError as exc:
++                _handle_api_error(st, state, exc)
++
+ 
+ 
+ def _render_kyc_documents(st, api, state, current_app: dict | None):
+@@ -660,6 +771,15 @@
+         d for d in all_doc_candidates
+         if d.get("required") or d.get("uploaded") or d.get("document_type") in {"PHOTOGRAPH_DEMO"}
+     ]
++    focus = state.get("account_application_step")
++    focus_types = {
++        "kyc_ovd": (current_app.get("fields") or {}).get("selected_ovd_type") or "AADHAAR_DEMO",
++        "address_proof": "ADDRESS_PROOF_DEMO", "photograph": "PHOTOGRAPH_DEMO", "tax_declaration": "PAN_DEMO",
++    }
++    focus_type = focus_types.get(focus, focus)
++    if any(doc["document_type"] == focus_type for doc in documents):
++        documents.sort(key=lambda doc: doc["document_type"] != focus_type)
++        st.info("Complete the highlighted document requirement below, then return to Review & Submit.")
+     for doc in documents:
+         doc_type = doc["document_type"]
+         label = doc.get("label", doc_type)
+@@ -775,6 +895,8 @@
+     city_state_pin = ", ".join(
+         part for part in (fields.get("city"), fields.get("state"), fields.get("postal_code")) if part
+     ) or "—"
++
++    _render_readiness(st, state, current_app)
+ 
+     _render_review_section(st, "1. Account information (Product & Policy)", [
+         ("Application reference", ref),
+@@ -846,33 +968,32 @@
+         ("Name", fields.get("nominee_name") or "None selected"),
+         ("Relationship", fields.get("nominee_relationship") or ("Required for the supplied name" if fields.get("nominee_name") else "Not applicable")),
+     ])
+-    st.markdown("#### 9. KYC Documents Checklist")
+-    _render_document_checklist(st, docs)
++    with st.expander("9. KYC Documents Checklist"):
++        st.markdown("#### 9. KYC Documents Checklist")
++        _render_document_checklist(st, docs)
+     _render_review_section(st, "10. Consents & Regulatory Disclaimers", [
+         ("Synthetic demo disclosure", requirements.get("synthetic_disclaimer")),
+-        ("Verification reality", "Local checks validate file safety and synthetic schema only; external government verification is not connected."),
++        ("KYC consent", "Accepted" if fields.get("consent_accepted") else "Awaiting explicit customer confirmation"),
+     ])
+ 
+-    _render_requirements_checklist(st, requirements)
+-    _render_validation_checklist(st, validation)
+-
++    st.markdown("### Final review actions")
++    b1, b2 = st.columns(2)
++    if b1.button("Edit application", key="review-fix-details-btn", width="stretch"):
++        _navigate_to(st, state, "Open New Account")
++    if b2.button("Go to KYC Documents", key="review-fix-kyc-btn", width="stretch"):
++        _navigate_to(st, state, "KYC Documents")
+     if not validation.get("is_valid"):
+-        st.warning("Correct the listed validation issues before preparing review. Your saved documents remain attached.")
+-        b1, b2 = st.columns(2)
+-        if b1.button("Go to Open New Account", key="review-fix-details-btn", width="stretch"):
+-            _navigate_to(st, state, "Open New Account")
+-        if validation.get("missing_documents") and b2.button("Go to KYC Documents", key="review-fix-kyc-btn", width="stretch"):
+-            _navigate_to(st, state, "KYC Documents")
++        st.info("Complete the requirements above to prepare your application for confirmation. Your draft and documents are saved.")
+         return
+ 
+     review_digest = current_app.get("review_digest") or state.get("account_application_review_digest")
+ 
+     if status != "PENDING_CONFIRMATION" or not review_digest:
+         with st.container(border=True):
+-            st.markdown("#### Step 1: Lock Application for Final Review")
++            st.markdown("#### Save review for confirmation")
+             st.write(
+-                "Preparing review verifies all fields and generates a cryptographic review digest "
+-                "bound to the exact application state above."
++                "Save these reviewed details, then confirm submission on the next step. "
++                "Any further edits will require a new review."
+             )
+             if st.button("Prepare Application for Confirmation", key="review-prepare-btn", type="primary"):
+                 try:
+--- baseline/frontend/pages/assistant.py
++++ frontend/pages/assistant.py
+@@ -530,15 +530,15 @@
+     progress = application.get("progress") or {}
+     st.caption(f"Application {ref} · {progress.get('percent', 0)}% complete · Saved draft; not submitted")
+     if not application.get("account_type"):
+-        columns = st.columns(3)
+-        for column, (code, label) in zip(columns, (("SAVINGS", "Savings"), ("CURRENT", "Current"), ("SALARY", "Salary"))):
+-            if column.button(label, key=f"chat-account-type-{ref}-{code}", width="stretch"):
+-                try:
+-                    _submit(api, st, state, text=f"{label} account")
+-                except APIError as exc:
+-                    _api_error(st, state, exc)
+-                except ValueError as exc:
+-                    st.warning(str(exc))
++        with st.container(key="account-type-choices", horizontal=True, gap="small"):
++            for code, label in (("SAVINGS", "Savings Account"), ("SALARY", "Salary Account"), ("CURRENT", "Current Account")):
++                if st.button(label, key=f"chat-account-type-{ref}-{code}", width="content"):
++                    try:
++                        _submit(api, st, state, text=label)
++                    except APIError as exc:
++                        _api_error(st, state, exc)
++                    except ValueError as exc:
++                        st.warning(str(exc))
+         return
+     from frontend.components.account_application_chat import render_application_review, render_kyc_upload
+     if (application.get("validation") or {}).get("missing_documents"):
+--- baseline/services/account_application_assistant.py
++++ services/account_application_assistant.py
+@@ -683,6 +683,10 @@
+         return f"Please tell me your {applications.FIELD_LABELS[missing].lower()}. Nominee details are optional; you can also say 'no nominee' to clear both fields."
+     if step == "account_type":
+         return _t("choose_type", language)
++    blockers = (view.get("requirements", {}).get("readiness") or {}).get("blockers") or []
++    if blockers and not validation.get("missing_fields") and not validation.get("missing_documents"):
++        issue = blockers[0]
++        return f"{issue['message']} Complete {issue['label']} in the application form; your draft is saved."
+     if step == "details":
+         fields = [name for name in validation["missing_fields"] if name != "account_type"]
+         if fields:
+@@ -723,6 +727,11 @@
+ def _navigation(view):
+     step = (view.get("progress") or {}).get("current_step")
+     subfeature = _STEP_NAVIGATION.get(step)
++    blockers = (view.get("requirements", {}).get("readiness") or {}).get("blockers") or []
++    if blockers and not (view.get("validation") or {}).get("is_valid"):
++        issue = blockers[0]
++        step = issue.get("document_type") or issue["section"]
++        subfeature = "KYC Documents" if issue.get("document_type") or issue["section"] in {"kyc_ovd", "address_proof", "photograph"} else "Open New Account"
+     if subfeature is None:
+         return None
+     nav = {"target": "account_services", "subfeature": subfeature, "step": step,
+@@ -740,7 +749,12 @@
+     validation = view.get("validation") or {}
+     if not validation.get("is_valid") or validation.get("missing_documents"):
+         return False
+-    required = applications.required_documents(view.get("account_type"))
++    policy_items = (view.get("requirements") or {}).get("items")
++    required = (
++        [item["document_type"] for item in policy_items
++         if item.get("applicability") == "REQUIRED" and item.get("document_type")]
++        if policy_items else applications.required_documents(view.get("account_type"))
++    )
+     documents = view.get("documents")
+     if not required or not isinstance(documents, list):
+         return False
+--- baseline/services/account_application_service.py
++++ services/account_application_service.py
+@@ -35,6 +35,7 @@
+     build_onboarding_requirements,
+     get_bank_policy,
+     get_policy_catalog,
++    summarize_onboarding_readiness,
+ )
+ from services.principal import CustomerPrincipal
+ from services.kyc_document_validation import KYCContentError, validate_document
+@@ -910,6 +911,7 @@
+         elif rkey == "applicant_consent" and ("CONSENT_REQUIRED", "consent_accepted") not in existing_err_fields:
+             errors.append(_error("CONSENT_REQUIRED", "consent_accepted", "Accept the KYC consent & accuracy declaration."))
+ 
++    requirements["readiness"] = summarize_onboarding_readiness(requirements, errors)
+     completed = [
+         field for field in required_fields(account_type if account_type in ACCOUNT_TYPES else None)
+         if row[field] and field not in missing_fields
+@@ -946,8 +948,8 @@
+         current = next((step["key"] for step in steps if not step["complete"]), "review")
+         if current == "review" and not validation["is_valid"]:
+             current = "details" if not details_complete else "documents"
+-    done = sum(1 for step in steps if step["complete"])
+-    return {"current_step": current, "steps": steps, "percent": int(done * 100 / len(steps))}
++    readiness = validation["requirements"]["readiness"]
++    return {"current_step": current, "steps": steps, "percent": readiness["percent"]}
+ 
+ 
+ def _documents_for(conn, row):
+--- baseline/frontend/test_account_onboarding_lifecycle.py
++++ frontend/test_account_onboarding_lifecycle.py
+@@ -118,8 +118,8 @@
+             "8. Optional nominee summary",
+             "9. KYC Documents Checklist",
+             "10. Consents & Regulatory Disclaimers",
+-            "Onboarding Requirements Checklist",
+-            "Deterministic Validation Checklist",
++            "Application readiness",
++            "Final review actions",
+         ):
+             self.assertIn(snippet, headings)
+ 
+--- baseline/frontend/test_account_opening_enhancement.py
++++ frontend/test_account_opening_enhancement.py
+@@ -51,7 +51,7 @@
+         self.assertEqual(len(self.rows("SELECT * FROM account_application_documents")), 3)
+         at.button(key="kyc-next-btn").click().run(timeout=30)
+         self.assertFalse(at.exception, str(at.exception))
+-        captions = " ".join(item.value for item in at.caption)
++        captions = " ".join(item.value for item in list(at.caption) + list(at.warning))
+         self.assertIn("Nominee relationship is required", captions)
+         self.assertFalse(any("upload the required demo KYC" in item.value for item in at.warning))
+         sections = " ".join(item.value for item in at.markdown)
+@@ -73,7 +73,16 @@
+         self.assertEqual(apps.get_application(self.arjun, ref)["validation"]["missing_documents"], ["PAN_DEMO"])
+         self.assertEqual(len(self.rows("SELECT * FROM account_application_documents")), 2)
+ 
+-    def test_compact_type_choice_and_ready_draft_navigation_stay_in_conversation(self):
++    def test_savings_choice_and_ready_draft_navigation_stay_in_conversation(self):
++        self.check_compact_choice("SAVINGS")
++
++    def test_salary_choice_and_ready_draft_navigation_stay_in_conversation(self):
++        self.check_compact_choice("SALARY")
++
++    def test_current_choice_and_ready_draft_navigation_stay_in_conversation(self):
++        self.check_compact_choice("CURRENT")
++
++    def check_compact_choice(self, code):
+         self.login()
+         api = VaaniShieldAPI("http://testserver", session=self.client)
+         agent = AssistantOrchestrator(llm_provider=MockLLMProvider([]), transcriber=Mock(), synthesizer=Mock())
+@@ -94,15 +103,17 @@
+             at.run(timeout=30)
+             self.assertFalse(at.exception, str(at.exception))
+             ref = apps.get_current_application(self.arjun)["application_ref"]
+-            self.assertEqual({button.label for button in at.button}, {"Savings", "Current", "Salary"})
+-            at.button(key=f"chat-account-type-{ref}-SAVINGS").click().run(timeout=30)
++            self.assertEqual([button.label for button in at.button], ["Savings Account", "Salary Account", "Current Account"])
++            at.button(key=f"chat-account-type-{ref}-{code}").click().run(timeout=30)
+             self.assertFalse(at.exception, str(at.exception))
+-            self.assertEqual(apps.get_current_application(self.arjun)["account_type"], "SAVINGS")
++            self.assertEqual(apps.get_current_application(self.arjun)["account_type"], code)
++            self.assertEqual(at.session_state["conversation_id"], conversation)
+             apps.update_application(self.arjun, ref, {
+                 "date_of_birth": "1996-05-14", "address_line": "42 Synthetic Road", "city": "Bengaluru",
+                 "state": "Karnataka", "postal_code": "560038",
++                "employment_category": "BUSINESS_OWNER" if code == "CURRENT" else "SALARIED",
+             })
+-            for category in apps.required_documents("SAVINGS"):
++            for category in apps.required_documents(code):
+                 apps.store_document(self.arjun, ref, category, document_bytes(self.arjun, ref, category), "application/pdf")
+             at.run(timeout=30)
+             self.assertFalse(at.exception, str(at.exception))
+@@ -110,6 +121,7 @@
+             next(button for button in at.button if button.label == "Go to Review & Submit").click().run(timeout=30)
+             self.assertFalse(at.exception, str(at.exception))
+             self.assertEqual(at.session_state["pending_navigation"]["subfeature"], "Review & Submit")
++            self.assertEqual(at.session_state["conversation_id"], conversation)
+             self.assertEqual(apps.get_application(self.arjun, ref)["status"], "DRAFT")
+             self.assertEqual(self.rows("SELECT * FROM account_application_approvals"), [])
+             self.assertEqual(len(self.rows("SELECT * FROM accounts")), 1)
+--- baseline/frontend/test_demo_processing_readability.py
++++ frontend/test_demo_processing_readability.py
+@@ -4,9 +4,10 @@
+ import os
+ from pathlib import Path
+ import re
+-import subprocess
+ import tempfile
+ import unittest
++
++from frontend.browser_test_support import run_edge_probe
+ 
+ EDGE=Path('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')
+ 
+@@ -41,11 +42,7 @@
+ </script></body></html>'''
+         with tempfile.TemporaryDirectory() as directory:
+             path=Path(directory)/'processing.html'; path.write_text(page,encoding='utf-8')
+-            info=subprocess.STARTUPINFO(); info.dwFlags|=subprocess.STARTF_USESHOWWINDOW
+-            output=subprocess.run([str(EDGE),'--headless','--disable-gpu','--in-process-gpu','--disable-software-rasterizer','--no-first-run','--no-default-browser-check',
+-                '--disable-extensions','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND',
+-                '--user-data-dir='+str(Path(directory)/'profile'),'--dump-dom',path.as_uri()],
+-                capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=40,startupinfo=info)
++            output=run_edge_probe(EDGE,directory,1280,900,path)
+             match=re.search(r'<pre id="results">(.*?)</pre>',output.stdout,re.S)
+             self.assertIsNotNone(match,'Headless browser did not return computed styles: '+str(output.returncode)+' '+output.stderr[:1400]+' '+output.stdout[:100])
+             results=json.loads(html.unescape(match.group(1)))
+--- baseline/frontend/test_interrupted_support_composer.py
++++ frontend/test_interrupted_support_composer.py
+@@ -1,12 +1,13 @@
+ """Frontend regression tests for interrupted support-ticket resume & composer visibility."""
+ 
+ import json
+-import subprocess
+ import tempfile
+ import unittest
+ from datetime import datetime, timedelta, timezone
+ from pathlib import Path
+ from unittest.mock import MagicMock
++
++from frontend.browser_test_support import run_edge_probe
+ 
+ from frontend.components.conversation import (
+     messages_from_turn_response,
+@@ -374,21 +375,7 @@
+             html_file = Path(td) / "repro.html"
+             html_file.write_text(html, encoding="utf-8")
+             for vw, vh in [(1440, 900), (1280, 720), (390, 844)]:
+-                proc = subprocess.run(
+-                    [
+-                        str(EDGE_PATH),
+-                        "--headless=new",
+-                        "--disable-gpu",
+-                        f"--window-size={vw},{vh}",
+-                        "--dump-dom",
+-                        html_file.as_uri(),
+-                    ],
+-                    capture_output=True,
+-                    text=True,
+-                    encoding="utf-8",
+-                    errors="replace",
+-                    timeout=30,
+-                )
++                proc = run_edge_probe(EDGE_PATH, td, vw, vh, html_file)
+                 self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                 marker = '<div id="probe">'
+                 start = proc.stdout.index(marker) + len(marker)
+--- baseline/frontend/test_task1b_layout_and_sync.py
++++ frontend/test_task1b_layout_and_sync.py
+@@ -1,11 +1,12 @@
+ """Task 1B frontend layout, sticky composer visibility, and ticket-sync regression tests."""
+ 
+ import json
+-import subprocess
+ import tempfile
+ import unittest
+ from pathlib import Path
+ from unittest.mock import MagicMock
++
++from frontend.browser_test_support import run_edge_probe
+ 
+ from frontend.components.conversation import (
+     _render_support_action,
+@@ -169,21 +170,7 @@
+             html_file = Path(td) / "layout_probe.html"
+             html_file.write_text(html, encoding="utf-8")
+             for vw, vh in [(1440, 900), (1280, 720), (1024, 680), (390, 844)]:
+-                proc = subprocess.run(
+-                    [
+-                        str(EDGE_PATH),
+-                        "--headless=new",
+-                        "--disable-gpu",
+-                        f"--window-size={vw},{vh}",
+-                        "--dump-dom",
+-                        html_file.as_uri(),
+-                    ],
+-                    capture_output=True,
+-                    text=True,
+-                    encoding="utf-8",
+-                    errors="replace",
+-                    timeout=30,
+-                )
++                proc = run_edge_probe(EDGE_PATH, td, vw, vh, html_file)
+                 self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                 marker = '<div id="probe-out">'
+                 start = proc.stdout.index(marker) + len(marker)
+--- baseline/services/onboarding_policy.py
++++ services/onboarding_policy.py
+@@ -780,7 +780,11 @@
+             "verification_state": "DECLARED" if nom_complete else "NOT_PROVIDED",
+             "blocks_submission": nom_partial,
+             "section": "nominee",
+-            "explanation": "Optional under default policy; if provided, both nominee full name and relationship must be completed.",
++            "explanation": (
++                "You entered a nominee name. Please provide the nominee's relationship, or remove the nominee name if you do not wish to register a nominee."
++                if nom_name and not nom_rel else
++                "Optional under default policy; if provided, both nominee full name and relationship must be completed."
++            ),
+         }
+     )
+ 
+@@ -817,3 +821,87 @@
+         ),
+     }
+ 
++
++def summarize_onboarding_readiness(requirements: dict[str, Any], errors=None) -> dict[str, Any]:
++    """Project policy and validation into review UI data; never authorize submission.
++
++    Count policy requirements, not workflow screens. An optional declaration that
++    the applicant supplies must be internally valid, but an omitted one stays
++    optional. Final confirmation and external verification stay separately visible.
++    """
++    groups = {key: [] for key in (
++        "required", "optional", "recommended", "not_applicable", "awaiting_confirmation",
++    )}
++    blockers = []
++    fields_by_section = {
++        "personal_details": {"account_type", "full_name", "email", "date_of_birth", "phone",
++                             "address_line", "city", "state", "postal_code", "employment_category"},
++        "nominee": {"nominee_name", "nominee_relationship"},
++        "tax_declaration": {"form60_data", "tax_declaration_type"},
++        "initial_deposit": {"initial_deposit_amount"},
++        "consent": {"consent_accepted"},
++        "product_specific": {"employer_name", "employment_status", "employee_identifier",
++                             "declared_monthly_income", "business_name", "business_type",
++                             "business_address", "nature_of_business", "annual_turnover_band"},
++    }
++    errors = list(errors or [])
++    covered = set()
++    for item in requirements.get("items") or []:
++        section = item.get("section", "personal_details")
++        matches = []
++        for index, error in enumerate(errors):
++            if item.get("applicability") == "NOT_APPLICABLE":
++                continue
++            field = error.get("field")
++            matches_item = (
++                field == item.get("document_type") and bool(field)
++                or field in fields_by_section.get(section, set())
++                or item.get("requirement_key") == "mobile_otp_verification"
++                and error.get("code") == "MOBILE_OTP_REQUIRED"
++            )
++            # Mobile verification is independent of phone number format.
++            if error.get("code") == "MOBILE_OTP_REQUIRED":
++                matches_item = item.get("requirement_key") == "mobile_otp_verification"
++            if matches_item:
++                matches.append(error)
++                covered.add(index)
++        blocked = bool(item.get("blocks_submission") or matches)
++        entry = {**item, "complete": not blocked}
++        applicability = item.get("applicability")
++        if applicability == "NOT_APPLICABLE" or item.get("status") == "NOT_APPLICABLE":
++            group = "not_applicable"
++        elif applicability == "REQUIRED_AT_CONFIRMATION":
++            group = "awaiting_confirmation"
++        elif applicability == "REQUIRED" or blocked or (
++            item.get("requirement_key") == "nominee_details" and item.get("status") == "DECLARED"
++        ):
++            group = "required"
++        elif applicability == "RECOMMENDED":
++            group = "recommended"
++        else:
++            group = "optional"
++        groups[group].append(entry)
++        if blocked:
++            messages = [error["message"] for error in matches if error.get("message")]
++            if item.get("requirement_key") == "nominee_details":
++                messages.insert(0, item["explanation"])
++            blockers.append({
++                "requirement_key": item["requirement_key"], "label": item["label"],
++                "section": section, "document_type": item.get("document_type"),
++                "message": " ".join(dict.fromkeys(messages)) or item.get("explanation", "Complete this requirement."),
++            })
++    # Validation can include format/eligibility errors beyond policy completeness.
++    for index, error in enumerate(errors):
++        if index in covered:
++            continue
++        field = error.get("field", "application")
++        section = next((key for key, fields in fields_by_section.items() if field in fields), "personal_details")
++        entry = {"requirement_key": f"validation_{index}", "label": str(field).replace("_", " ").title(),
++                 "section": section, "message": error.get("message", "Review this field."), "complete": False}
++        blockers.append(entry)
++        groups["required"].append(entry)
++    total = len(groups["required"])
++    completed = sum(item["complete"] for item in groups["required"])
++    return {**groups, "blockers": blockers, "required_total": total,
++            "required_completed": completed, "percent": int(100 * completed / total) if total else 0}
++

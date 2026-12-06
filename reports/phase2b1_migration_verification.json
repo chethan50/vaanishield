@@ -1,0 +1,26 @@
+{
+  "existing_work_preserved": true,
+  "changed_preexisting_files": [
+    "backend/api_models.py",
+    "backend/customer_routes.py",
+    "frontend/api_client.py",
+    "frontend/app.py",
+    "services/banking_service.py",
+    "services/database.py"
+  ],
+  "account_count": 3,
+  "application_count": 4,
+  "approval_count": 0,
+  "provisioned_count": 0,
+  "foreign_key_violations": 0,
+  "account_columns": [
+    "account_id",
+    "customer_id",
+    "account_number",
+    "account_type",
+    "balance",
+    "status",
+    "opened_at",
+    "source_application_id"
+  ]
+}

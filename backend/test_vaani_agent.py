@@ -67,6 +67,38 @@ class HelperTests(unittest.TestCase):
         self.assertNotRegex(spoken.casefold(), r"\bsavings savings\b")
         self.assertIn("say yes", spoken)
 
+    def test_tool_selection_sends_only_what_a_message_needs(self):
+        def names(text, **kw):
+            return {tool["name"] for tool in agent_mod.select_tools(text, **kw)}
+
+        all_names = {tool["name"] for tool in agent_mod.TOOLS}
+        spending = names("How much did I spend this month?")
+        self.assertIn("search_transactions", spending)
+        self.assertNotIn("prepare_service_form", spending)
+        self.assertIn("show_all_tools", spending)
+        self.assertEqual(names("What's my balance?"), {"get_my_overview", "calculate", "show_all_tools"})
+        self.assertIn("card_security_action", names("Freeze my debit card"))
+        self.assertIn("prepare_service_form", names("Send 2000 to Mom"))
+        self.assertIn("get_live_ipos", names("Any IPOs open today?"))
+        self.assertIn("raise_support_ticket", names("My transfer failed, raise a complaint"))
+        self.assertEqual(names("hi Vaani"), {"get_my_overview", "calculate", "show_all_tools"})
+        self.assertIn("prepare_service_form", names("hi", has_open_forms=True))
+        # Common Hindi/Kannada banking words route too, so those questions stay small.
+        kannada_account = names("ನನ್ನ ಖಾತೆಯಲ್ಲಿ ಎಷ್ಟು ಹಣ ಇದೆ?")
+        self.assertIn("get_my_overview", kannada_account)
+        self.assertLess(len(kannada_account), len(all_names))
+        self.assertIn("pay_loan_emi", names("मेरी पर्सनल लोन की इस महीने की EMI अभी भर दो।"))
+        self.assertIn("finance_calculator", names("FD maturity for 2 lakh?"))
+        # Unclear messages (short follow-ups, nothing recognisable) keep every tool, exactly as before.
+        self.assertEqual(names("ಸರಿ, ಮುಂದುವರಿಸಿ"), all_names)
+        self.assertEqual(names("make it 5000"), all_names)
+
+    def test_spoken_line_is_split_from_screen_text(self):
+        text, spoken = agent_mod.split_spoken_line("Line one\n- item\nSPOKEN: Say this aloud, please.")
+        self.assertEqual(text, "Line one\n- item")
+        self.assertEqual(spoken, "Say this aloud, please.")
+        self.assertEqual(agent_mod.split_spoken_line("No spoken line here."), ("No spoken line here.", None))
+
     def test_agent_mode_is_off_under_tests(self):
         self.assertFalse(agent_mod.agent_mode_enabled())
 
@@ -318,17 +350,71 @@ class AgentLoopTests(unittest.TestCase):
                       "6. Check dining apps weekly and set a monthly cap so small orders do not add up unnoticed\n"
                       "7. Review the plan again next month once the December salary and EMI have gone through\n"
                       "Reference: SR-ABCDEF0123456789")
-        llm = _ScriptedLLM([
-            ChatResult(text=long_reply, model="t:m"),
-            ChatResult(text="You could save about ₹4,000 a month by trimming shopping and dining, "
-                            "and putting ₹14,500 a month into a recurring deposit at 6.8%.", model="t:m"),
-        ])
+        spoken = ("You could save about ₹4,000 a month by trimming shopping and dining, "
+                  "and putting ₹14,500 a month into a recurring deposit at 6.8%.")
+        llm = _ScriptedLLM([ChatResult(text=f"{long_reply}\nSPOKEN: {spoken}", model="t:m")])
         out = agent_mod.VaaniAgent(llm=llm).run_turn(self.principal, self.conversation_id, str(uuid4()),
                                                      "savings plan from 3100, 900, 4000 and 14500 at 6.8",
                                                      want_speech=True)
-        self.assertEqual(out["text"], long_reply)
+        self.assertEqual(out["text"], long_reply, "the SPOKEN line never shows on screen")
         self.assertTrue(out["speech_text"].startswith("You could save about"))
         self.assertNotIn("SR-", out["speech_text"])
+        self.assertEqual(len(llm.calls), 1, "the spoken version comes from the same model call")
+
+    def test_long_voice_reply_without_spoken_line_is_shortened_without_a_model_call(self):
+        long_reply = ("Here are your options:\n" + "\n".join(
+            f"{i}. Option {i} pays a fixed monthly amount and suits a different goal, see the card for details"
+            for i in range(1, 8)) + "\nReference: SR-ABCDEF0123456789")
+        llm = _ScriptedLLM([ChatResult(text=long_reply, model="t:m")])
+        out = agent_mod.VaaniAgent(llm=llm).run_turn(self.principal, self.conversation_id, str(uuid4()),
+                                                     "what are my options", want_speech=True)
+        self.assertEqual(len(llm.calls), 1)
+        self.assertLessEqual(len(out["speech_text"]), 400)
+        self.assertTrue(out["speech_text"].endswith("full details on your screen."))
+        self.assertNotIn("SR-", out["speech_text"])
+
+    def test_simple_lookups_are_answered_without_a_model_call(self):
+        llm = _ScriptedLLM([])
+        agent = agent_mod.VaaniAgent(llm=llm)
+        balance = agent.run_turn(self.principal, self.conversation_id, str(uuid4()), "What's my balance?",
+                                 want_speech=True)
+        self.assertIn(agent_mod.inr(_balance(self.principal)), balance["text"])
+        self.assertEqual(balance["tool_results"][0]["tool_name"], "get_my_overview")
+        self.assertIn("account balance is", balance["speech_text"])
+        recent = agent.run_turn(self.principal, self.conversation_id, str(uuid4()), "show my last 3 transactions")
+        self.assertEqual(recent["text"].count("\n- "), 3)
+        cards = agent.run_turn(self.principal, self.conversation_id, str(uuid4()), "Hey Vaani, show my cards")
+        self.assertIn("card", cards["text"])
+        self.assertEqual(llm.calls, [], "balance, recent transactions and cards need no model call")
+
+    def test_instant_answers_only_for_short_clear_english_questions(self):
+        self.assertEqual(agent_mod.instant_kind("What is my balance"), ("balance", 5))
+        self.assertEqual(agent_mod.instant_kind("how much money do I have?"), ("balance", 5))
+        self.assertEqual(agent_mod.instant_kind("last ten transactions please"), ("transactions", 10))
+        self.assertEqual(agent_mod.instant_kind("what cards do I have"), ("cards", 5))
+        for text in ("What will my balance be after paying rent?", "balance after my FD matures",
+                     "show my last 3 transactions at Swiggy", "block my cards", "and my balance?"):
+            self.assertIsNone(agent_mod.instant_kind(text), text)
+        self.assertIsNone(agent_mod.instant_kind("What is my balance", "hi-IN"), "other languages use the model")
+
+    def test_model_can_unlock_all_tools_mid_turn(self):
+        seen_tools = []
+
+        class _RecordingLLM(_ScriptedLLM):
+            def chat(self, messages, tools=None, **kwargs):
+                seen_tools.append([tool["name"] for tool in tools or []])
+                return super().chat(messages, tools, **kwargs)
+
+        llm = _RecordingLLM([
+            ChatResult(text="", tool_calls=[ToolCall("c1", "show_all_tools", {})], model="t:m"),
+            ChatResult(text="Here you go.", model="t:m"),
+        ])
+        out = agent_mod.VaaniAgent(llm=llm).run_turn(self.principal, self.conversation_id, str(uuid4()),
+                                                     "hello Vaani")
+        self.assertEqual(out["text"], "Here you go.")
+        self.assertNotIn("prepare_service_form", seen_tools[0], "a greeting starts with the core tools only")
+        self.assertEqual(set(seen_tools[1]) - {"show_all_tools"}, {t["name"] for t in agent_mod.TOOLS})
+        self.assertEqual(out["tool_results"], [], "unlocking tools is not shown to the customer")
 
     def test_two_forms_in_one_reply_get_two_cards_and_one_yes_confirms_both(self):
         llm = _ScriptedLLM([
@@ -414,7 +500,9 @@ class AgentLoopTests(unittest.TestCase):
             ChatResult(text="Your balance is ₹9,87,654.", model="t:m"),
             ChatResult(text="I need to check your balance first.", model="t:m"),
         ])
-        out = agent_mod.VaaniAgent(llm=llm).run_turn(self.principal, self.conversation_id, str(uuid4()), "balance?")
+        # A plain "balance?" is answered instantly from data; this question needs the model.
+        out = agent_mod.VaaniAgent(llm=llm).run_turn(self.principal, self.conversation_id, str(uuid4()),
+                                                     "balance after paying rent?")
         self.assertEqual(out["text"], "I need to check your balance first.")
         self.assertIn("[System check]", llm.calls[1][-1]["content"])
 

@@ -1,0 +1,62 @@
+[
+  {
+    "storage_file": "0caa9b6c3917439d9465812724dfbfad.pdf",
+    "size_bytes": 394,
+    "inspection_error_type": "PdfReadError"
+  },
+  {
+    "storage_file": "266e9cb765d9436699287155f89c247f.pdf",
+    "size_bytes": 29754,
+    "pages": 1,
+    "embedded_files": true,
+    "associated_files": true,
+    "embedded_file_streams": 1,
+    "content_credentials_attachment": true,
+    "producer": "ReportLab PDF Library - (opensource)"
+  },
+  {
+    "storage_file": "38dcc4fc762e4d6dbc37aaa9778d24b2.pdf",
+    "size_bytes": 390,
+    "inspection_error_type": "PdfReadError"
+  },
+  {
+    "storage_file": "8c7fa74c5e88431f97f06b70e8acc8cf.pdf",
+    "size_bytes": 394,
+    "inspection_error_type": "PdfReadError"
+  },
+  {
+    "storage_file": "b5419e42358e4d7a8562fff65af35598.pdf",
+    "size_bytes": 28265,
+    "pages": 1,
+    "embedded_files": true,
+    "associated_files": true,
+    "embedded_file_streams": 1,
+    "content_credentials_attachment": true,
+    "producer": "ReportLab PDF Library - (opensource)"
+  },
+  {
+    "storage_file": "c081a4cf418b417487bfb2b902988174.pdf",
+    "size_bytes": 394,
+    "inspection_error_type": "PdfReadError"
+  },
+  {
+    "storage_file": "c8b724e6e8004bc382b756bdb75c7b56.pdf",
+    "size_bytes": 390,
+    "inspection_error_type": "PdfReadError"
+  },
+  {
+    "storage_file": "dfad65f5d11a458ab95e340690b9b4e6.pdf",
+    "size_bytes": 1064,
+    "pages": 1,
+    "embedded_files": false,
+    "associated_files": false,
+    "embedded_file_streams": 0,
+    "content_credentials_attachment": false,
+    "producer": "pypdf"
+  },
+  {
+    "storage_file": "e7a0410fad134ef59e907ca499fd9dbb.pdf",
+    "size_bytes": 390,
+    "inspection_error_type": "PdfReadError"
+  }
+]

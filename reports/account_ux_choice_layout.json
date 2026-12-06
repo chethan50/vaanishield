@@ -1,0 +1,70 @@
+[
+  {
+    "results": [
+      {
+        "text": "Savings Account",
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)",
+        "width": 115.71875,
+        "height": 56.734375,
+        "top": 114.15625,
+        "right": 1129.609375
+      },
+      {
+        "text": "Salary Account",
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)",
+        "width": 106.15625,
+        "height": 56.734375,
+        "top": 114.15625,
+        "right": 1242.765625
+      },
+      {
+        "text": "Current Account",
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)",
+        "width": 113.15625,
+        "height": 56.734375,
+        "top": 177.890625,
+        "right": 1127.046875
+      }
+    ],
+    "dockRight": 1400,
+    "outerOverflow": "auto",
+    "innerOverflow": "visible"
+  },
+  {
+    "results": [
+      {
+        "text": "Savings Account",
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)",
+        "width": 115.71875,
+        "height": 56.734375,
+        "top": 107.15625,
+        "right": 136.609375
+      },
+      {
+        "text": "Salary Account",
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)",
+        "width": 106.15625,
+        "height": 56.734375,
+        "top": 107.15625,
+        "right": 249.765625
+      },
+      {
+        "text": "Current Account",
+        "color": "rgb(53, 32, 94)",
+        "background": "rgb(255, 255, 255)",
+        "width": 113.15625,
+        "height": 56.734375,
+        "top": 170.890625,
+        "right": 134.046875
+      }
+    ],
+    "dockRight": 491,
+    "outerOverflow": "auto",
+    "innerOverflow": "visible"
+  }
+]

@@ -36,6 +36,20 @@ from services.investigation_service import (
 router = APIRouter(prefix="/api/v1/assistant", tags=["Assistant"])
 
 
+@router.get("/turns/{client_turn_id}/progress")
+def get_assistant_turn_progress(
+    client_turn_id: UUID,
+    principal: CustomerPrincipal = Depends(get_authenticated_principal),
+):
+    """What Vaani is doing for this customer's in-flight turn (a short status label only)."""
+    from services import turn_progress
+
+    status = turn_progress.get(principal.customer_key, client_turn_id)
+    if status is None:
+        raise HTTPException(status_code=404, detail="No progress for this turn.")
+    return status
+
+
 @router.post("/turns", response_model=AssistantTurnResponse)
 def post_assistant_turn(
     payload: AssistantTurnRequest,

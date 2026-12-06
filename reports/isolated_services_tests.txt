@@ -1,0 +1,1195 @@
+VaaniShield database initialized successfully!
+Verified disposable root; workspace DB is not opened by SQLite.
+Modules: ['services.test_agent_tools', 'services.test_banking', 'services.test_financial_advisor', 'services.test_financial_intelligence', 'services.test_investigation_service', 'services.test_scam_risk_engine', 'services.test_transaction_risk_engine', 'services.test_transaction_risk_service']
+VaaniShield database initialized successfully!
+
+===== AVAILABLE AGENT TOOLS =====
+- transaction_intelligence
+- investigate_payment_transaction
+- investigate_payment_activity
+- get_loan_advice
+- assess_loan_eligibility
+- simulate_loan
+- assess_current_scam_message
+- get_scam_assessment
+- assess_transaction_risk
+- list_transaction_risk_assessments
+- get_transaction_risk_assessment
+- get_customer_profile
+- get_account_balance
+- get_ipo_market_data
+- get_recent_transactions
+- search_transactions
+- get_transaction_details
+- get_card_details
+- propose_card_operation
+- propose_card_incident
+- create_card_replacement_draft
+- get_card_replacement
+- list_card_replacements
+- propose_card_replacement
+- get_loan_details
+- get_loan_repayment_schedule
+- get_loan_payment_history
+- propose_pay_loan_emi
+- get_loan_health
+- get_repayment_intelligence
+- calculate_emi
+- get_spending_summary
+- get_monthly_transaction_summary
+- get_category_breakdown
+- get_top_merchants
+- find_large_transactions
+- compare_monthly_spending
+- calculate_savings_rate
+- detect_unusual_spending
+- generate_budget_recommendations
+- generate_financial_advisory_report
+- get_customer_context
+- list_support_tickets
+- get_support_ticket
+- get_support_ticket_events
+- propose_support_ticket
+- prepare_support_ticket_close
+- list_investigations
+- get_investigation
+- propose_create_investigation
+- propose_link_investigation_evidence
+- propose_investigation_note
+- propose_investigation_status
+- propose_close_investigation
+- start_account_application
+- get_account_application
+- update_account_application
+- validate_account_application
+- get_required_application_documents
+- get_application_document_status
+- prepare_account_application_submission
+- get_account_application_status
+- get_account_application_timeline
+- get_account_onboarding_requirements
+- prepare_cancel_account_application
+
+===== CUSTOMER PROFILE =====
+{'email': 'arjun@example.com',
+ 'monthly_income': 75000.0,
+ 'name': 'Arjun Sharma',
+ 'phone': '9000000001'}
+
+===== ACCOUNT BALANCE =====
+[{'account_number': 'VS10000001',
+  'account_ref': 'VSA-443B79CBDCF4F3267061D26F',
+  'account_type': 'SAVINGS',
+  'balance': 36250.0,
+  'status': 'ACTIVE'}]
+
+===== RECENT TRANSACTIONS =====
+[{'amount': 140.0,
+  'category': 'TRAVEL',
+  'description': 'Travel payment at Ola Cabs',
+  'merchant': 'Ola Cabs',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-27 21:45:47',
+  'transaction_ref': 'TR-8E6D21E2D8E645C18C5FA677CB269298B20781D7E81293FF',
+  'transaction_type': 'DEBIT'},
+ {'amount': 820.0,
+  'category': 'OTHER',
+  'description': 'Other payment at UrbanClap Home',
+  'merchant': 'UrbanClap Home',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-27 12:31:30',
+  'transaction_ref': 'TR-E1773CA7B8A356072BE95D2DF9DC1E1754F1609BB2650E59',
+  'transaction_type': 'DEBIT'},
+ {'amount': 3590.0,
+  'category': 'SHOPPING',
+  'description': 'Shopping payment at Flipkart',
+  'merchant': 'Flipkart',
+  'payment_method': 'CREDIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-27 11:11:17',
+  'transaction_ref': 'TR-7C87F06F87B076DB4F16839CB081AB9B42595548404EE1EB',
+  'transaction_type': 'DEBIT'},
+ {'amount': 950.0,
+  'category': 'FOOD',
+  'description': 'Pending UPI debit awaiting settlement',
+  'merchant': 'Swiggy',
+  'payment_method': 'UPI',
+  'status': 'PENDING',
+  'transaction_date': '2026-11-27 09:15:00',
+  'transaction_ref': 'TR-4C20543F01A1E1F7847C4FB5126E1F309EC450B2E2B03533',
+  'transaction_type': 'DEBIT'},
+ {'amount': 340.0,
+  'category': 'FOOD',
+  'description': 'Morning coffee via UPI',
+  'merchant': 'Third Wave Coffee',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-27 08:45:00',
+  'transaction_ref': 'TR-935563F5539FC9B0A81117029A108B2B76228D8489E6FC8A',
+  'transaction_type': 'DEBIT'}]
+
+===== TRANSACTION SEARCH =====
+[{'amount': 1120.0,
+  'category': 'GROCERIES',
+  'description': 'Grocery order at BigBasket via UPI',
+  'merchant': 'BigBasket',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-26 11:30:00',
+  'transaction_ref': 'TR-82B92A0BEF39D5E983103A0E6AE7862A70EC70BE70BDF195',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1930.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-20 19:36:14',
+  'transaction_ref': 'TR-C99EB4778EFB2B1D6437A1EB35168996B8F8373D461A54BA',
+  'transaction_type': 'DEBIT'},
+ {'amount': 820.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-20 14:17:18',
+  'transaction_ref': 'TR-19E808E37A53422B55C00A616722030EA96F33A8139DD487',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1530.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-17 18:02:53',
+  'transaction_ref': 'TR-A40760728CC1CB133CAF989DDBFFF0A7E94D7D93C63E9157',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1380.0,
+  'category': 'GROCERIES',
+  'description': 'Weekly grocery purchase at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-15 17:45:00',
+  'transaction_ref': 'TR-8C3646DE04555182C8F39D1BBA2774FD81821684AB101F86',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1950.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-14 10:53:09',
+  'transaction_ref': 'TR-BD3F18B8ED09275369E081804CE29342D5B17C5C0BDC982F',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1140.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-12 15:05:14',
+  'transaction_ref': 'TR-CE98ED59E088F8BC7CBF232D594AD8C7B1EB94F5DA946D0A',
+  'transaction_type': 'DEBIT'},
+ {'amount': 2330.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-11 08:20:32',
+  'transaction_ref': 'TR-D8E783AB5E96D9952073373ED2966308DBAAEE36763C1AAA',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1360.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-09 15:27:50',
+  'transaction_ref': 'TR-E11813D2EB04D16821CD40BEE37A35D60640911DA70EE36A',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1240.0,
+  'category': 'GROCERIES',
+  'description': 'Weekly grocery purchase at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-08 18:10:00',
+  'transaction_ref': 'TR-6A7C7EB71CD01A89EF11A3756F865FBE5D7AF47CC274F718',
+  'transaction_type': 'DEBIT'},
+ {'amount': 570.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at Reliance Fresh',
+  'merchant': 'Reliance Fresh',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-08 14:55:59',
+  'transaction_ref': 'TR-0D5FD321822367330C3D6A160C57854D70BE7638D1BD85B4',
+  'transaction_type': 'DEBIT'},
+ {'amount': 760.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at Reliance Fresh',
+  'merchant': 'Reliance Fresh',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-02 20:27:37',
+  'transaction_ref': 'TR-256E65480F1B91FD24FAD78EC28032C33DEC9DC0C7F571C2',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1900.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at BigBasket',
+  'merchant': 'BigBasket',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-11-01 19:49:15',
+  'transaction_ref': 'TR-5D5FDC6BB4F8EB5077F74B4099E22AF708F0259274CF4936',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1000.0,
+  'category': 'GROCERIES',
+  'description': 'GROCERIES payment at BigBasket',
+  'merchant': 'BigBasket',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-10-31 18:44:34',
+  'transaction_ref': 'TR-7A72B38B3AD707D1222E507CAFF266E98C7A39200CA2B951',
+  'transaction_type': 'DEBIT'},
+ {'amount': 2940.0,
+  'category': 'GROCERIES',
+  'description': 'GROCERIES payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-10-31 13:13:41',
+  'transaction_ref': 'TR-E5C5BD383995CB9D41B92D393B1E92FF7EE46D57C99DB552',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1190.0,
+  'category': 'GROCERIES',
+  'description': 'GROCERIES payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-10-30 09:02:42',
+  'transaction_ref': 'TR-EE9E9E88403A49F371C42A39BBEC4F152B2E5CDE643698A2',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1650.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at BigBasket',
+  'merchant': 'BigBasket',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-10-24 15:39:35',
+  'transaction_ref': 'TR-EAE15A4E36051AAB265488D59EB2F42C6E698C6D71F6471C',
+  'transaction_type': 'DEBIT'},
+ {'amount': 830.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-10-18 12:40:09',
+  'transaction_ref': 'TR-9718D53808B453A585A2C3A3AD20ED9B8D94880339D8EA1E',
+  'transaction_type': 'DEBIT'},
+ {'amount': 720.0,
+  'category': 'GROCERIES',
+  'description': 'GROCERIES payment at BigBasket',
+  'merchant': 'BigBasket',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-10-15 14:02:01',
+  'transaction_ref': 'TR-F0A15D600CA14C758689BB4949888B246A100640D97E36D0',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1790.0,
+  'category': 'GROCERIES',
+  'description': 'GROCERIES payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-10-14 14:23:14',
+  'transaction_ref': 'TR-F244B2C573A3E814A88F2DC3C7F9461187554432CE95AE05',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1890.0,
+  'category': 'GROCERIES',
+  'description': 'GROCERIES payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-10-07 12:35:55',
+  'transaction_ref': 'TR-50286E5E9185A204B57854D51ADCDACB8954063D8C9F050E',
+  'transaction_type': 'DEBIT'},
+ {'amount': 2030.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at BigBasket',
+  'merchant': 'BigBasket',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-09-30 17:44:15',
+  'transaction_ref': 'TR-0B2F241B82CBF915ADBEB1B86DC215B66D013A9A629FD8DE',
+  'transaction_type': 'DEBIT'},
+ {'amount': 530.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at Reliance Fresh',
+  'merchant': 'Reliance Fresh',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-09-23 16:35:33',
+  'transaction_ref': 'TR-3F32CCDAE1B74419836C70A79C4AAAC12C177D28F83D524A',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1570.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at Reliance Fresh',
+  'merchant': 'Reliance Fresh',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-09-17 13:36:19',
+  'transaction_ref': 'TR-671B7E82AB350FBA157838BF925183CA4AD6B80EDA6C1872',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1110.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at BigBasket',
+  'merchant': 'BigBasket',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-09-04 12:35:31',
+  'transaction_ref': 'TR-27F19E6DADB9940ACF09713629CA22B39F0B6952A03C213B',
+  'transaction_type': 'DEBIT'},
+ {'amount': 2050.0,
+  'category': 'GROCERIES',
+  'description': 'GROCERIES payment at BigBasket',
+  'merchant': 'BigBasket',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-08-26 10:23:48',
+  'transaction_ref': 'TR-FF824D82FF50674B5A0A56397D36C95DBCB50AC5590D8C1E',
+  'transaction_type': 'DEBIT'},
+ {'amount': 800.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-08-14 08:17:43',
+  'transaction_ref': 'TR-7D6D8372D439E8D433F69D1E42609167CBA43DB1389A6628',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1500.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at BigBasket',
+  'merchant': 'BigBasket',
+  'payment_method': 'UPI',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-08-12 19:03:07',
+  'transaction_ref': 'TR-4F1C190CEC915447D60269767F94BAF26DC3A65F0FC1C155',
+  'transaction_type': 'DEBIT'},
+ {'amount': 970.0,
+  'category': 'GROCERIES',
+  'description': 'Groceries payment at Reliance Fresh',
+  'merchant': 'Reliance Fresh',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-08-10 18:40:36',
+  'transaction_ref': 'TR-9E92E2F6F64B383466F4F74F67881267F18C1790FC34CB09',
+  'transaction_type': 'DEBIT'},
+ {'amount': 1370.0,
+  'category': 'GROCERIES',
+  'description': 'GROCERIES payment at DMart',
+  'merchant': 'DMart',
+  'payment_method': 'DEBIT_CARD',
+  'status': 'SUCCESS',
+  'transaction_date': '2026-08-06 19:29:34',
+  'transaction_ref': 'TR-27D92B32A422D8091C96CE2C347097067A11A59D3475F125',
+  'transaction_type': 'DEBIT'}]
+
+===== CARD DETAILS =====
+[{'card_network': 'RuPay Platinum',
+  'card_ref': 'VSC-3140BEB7019D1CA62361DB38',
+  'card_type': 'DEBIT',
+  'last_four': '1234',
+  'status': 'BLOCKED'},
+ {'card_network': 'Visa Signature',
+  'card_ref': 'VSC-A5229068CD3A5E913044BBC8',
+  'card_type': 'CREDIT',
+  'last_four': '5678',
+  'status': 'BLOCKED'},
+ {'card_network': 'RuPay',
+  'card_ref': 'VSC-F933C21AB2A1DD6BEE27EA3D',
+  'card_type': 'DEBIT',
+  'last_four': '4321',
+  'status': 'ACTIVE'}]
+
+===== LOAN DETAILS =====
+[{'completion_date': None,
+  'interest_rate': 11.5,
+  'loan_ref': 'VSL-B13650EEC721320A9FD5F3FB',
+  'loan_type': 'PERSONAL',
+  'monthly_emi': 13080.0,
+  'next_emi_date': '2026-12-05',
+  'outstanding_amount': 320000.0,
+  'principal_amount': 500000.0,
+  'remaining_tenure_months': 32,
+  'status': 'ACTIVE',
+  'tenure_months': 48},
+ {'completion_date': '2025-08-15',
+  'interest_rate': 9.5,
+  'loan_ref': 'VSL-FE0FAA90CA091FD4D383AF7F',
+  'loan_type': 'EDUCATION',
+  'monthly_emi': 0.0,
+  'next_emi_date': None,
+  'outstanding_amount': 0.0,
+  'principal_amount': 800000.0,
+  'remaining_tenure_months': 0,
+  'status': 'CLOSED',
+  'tenure_months': 60}]
+
+===== EMI CALCULATION =====
+10500.93
+
+===== SPENDING SUMMARY =====
+{'net_cash_flow': -63750.0, 'total_credited': 300000.0, 'total_spent': 363750.0}
+
+===== MONTHLY COMPARISON =====
+{'current_has_transactions': True,
+ 'current_month': '2026-10',
+ 'current_spending': 42826.0,
+ 'current_transaction_count': 34,
+ 'difference': 8078.0,
+ 'percentage_change': 23.25,
+ 'previous_has_transactions': True,
+ 'previous_month': '2026-09',
+ 'previous_spending': 34748.0,
+ 'previous_transaction_count': 25,
+ 'trend': 'INCREASED'}
+
+===== UNUSUAL SPENDING =====
+[{'category': 'GROCERIES',
+  'current_spending': 12010.0,
+  'historical_average': 5965.0,
+  'increase': 6045.0,
+  'increase_percentage': 101.34},
+ {'category': 'OTHER',
+  'current_spending': 1690.0,
+  'historical_average': 620.0,
+  'increase': 1070.0,
+  'increase_percentage': 172.58},
+ {'category': 'BILLS',
+  'current_spending': 1608.0,
+  'historical_average': 679.5,
+  'increase': 928.5,
+  'increase_percentage': 136.64}]
+
+===== COMPLETE CUSTOMER CONTEXT =====
+{'banking': {'account_balance': [{'account_number': 'VS10000001',
+                                  'account_ref': 'VSA-443B79CBDCF4F3267061D26F',
+                                  'account_type': 'SAVINGS',
+                                  'balance': 36250.0,
+                                  'status': 'ACTIVE'}],
+             'cards': [{'account_balance': 36250.0,
+                        'available_credit_limit': 0.0,
+                        'card_id': 5,
+                        'card_network': 'RuPay Platinum',
+                        'card_ref': 'VSC-3140BEB7019D1CA62361DB38',
+                        'card_type': 'DEBIT',
+                        'cardholder_name': 'Arjun Sharma',
+                        'credit_limit': 0.0,
+                        'daily_limit': 50000.0,
+                        'expiry_date': '12/29',
+                        'last_four': '1234',
+                        'monthly_limit': 200000.0,
+                        'outstanding_amount': 0.0,
+                        'status': 'BLOCKED'},
+                       {'account_balance': 36250.0,
+                        'available_credit_limit': 145000.0,
+                        'card_id': 6,
+                        'card_network': 'Visa Signature',
+                        'card_ref': 'VSC-A5229068CD3A5E913044BBC8',
+                        'card_type': 'CREDIT',
+                        'cardholder_name': 'Arjun Sharma',
+                        'credit_limit': 200000.0,
+                        'daily_limit': 100000.0,
+                        'expiry_date': '08/28',
+                        'last_four': '5678',
+                        'monthly_limit': 300000.0,
+                        'outstanding_amount': 55000.0,
+                        'status': 'BLOCKED'},
+                       {'account_balance': 36250.0,
+                        'available_credit_limit': 0.0,
+                        'card_id': 9,
+                        'card_network': 'RuPay',
+                        'card_ref': 'VSC-F933C21AB2A1DD6BEE27EA3D',
+                        'card_type': 'DEBIT',
+                        'cardholder_name': 'Arjun Sharma',
+                        'credit_limit': 0.0,
+                        'daily_limit': 50000.0,
+                        'expiry_date': '09/30',
+                        'last_four': '4321',
+                        'monthly_limit': 200000.0,
+                        'outstanding_amount': 0.0,
+                        'status': 'ACTIVE'}],
+             'loans': [{'completion_date': None,
+                        'interest_rate': 11.5,
+                        'loan_id': 7,
+                        'loan_ref': 'VSL-B13650EEC721320A9FD5F3FB',
+                        'loan_type': 'PERSONAL',
+                        'monthly_emi': 13080.0,
+                        'next_emi_date': '2026-12-05',
+                        'outstanding_amount': 320000.0,
+                        'principal_amount': 500000.0,
+                        'remaining_tenure_months': 32,
+                        'status': 'ACTIVE',
+                        'tenure_months': 48},
+                       {'completion_date': '2025-08-15',
+                        'interest_rate': 9.5,
+                        'loan_id': 8,
+                        'loan_ref': 'VSL-FE0FAA90CA091FD4D383AF7F',
+                        'loan_type': 'EDUCATION',
+                        'monthly_emi': 0.0,
+                        'next_emi_date': None,
+                        'outstanding_amount': 0.0,
+                        'principal_amount': 800000.0,
+                        'remaining_tenure_months': 0,
+                        'status': 'CLOSED',
+                        'tenure_months': 60}],
+             'recent_transactions': [{'amount': 140.0,
+                                      'category': 'TRAVEL',
+                                      'description': 'Travel payment at Ola '
+                                                     'Cabs',
+                                      'merchant': 'Ola Cabs',
+                                      'payment_method': 'UPI',
+                                      'reference_id': 'VS-RICH-ARJUN-0068',
+                                      'status': 'SUCCESS',
+                                      'transaction_date': '2026-11-27 21:45:47',
+                                      'transaction_id': 319,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 820.0,
+                                      'category': 'OTHER',
+                                      'description': 'Other payment at '
+                                                     'UrbanClap Home',
+                                      'merchant': 'UrbanClap Home',
+                                      'payment_method': 'UPI',
+                                      'reference_id': 'VS-RICH-ARJUN-0081',
+                                      'status': 'SUCCESS',
+                                      'transaction_date': '2026-11-27 12:31:30',
+                                      'transaction_id': 318,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 3590.0,
+                                      'category': 'SHOPPING',
+                                      'description': 'Shopping payment at '
+                                                     'Flipkart',
+                                      'merchant': 'Flipkart',
+                                      'payment_method': 'CREDIT_CARD',
+                                      'reference_id': 'VS-RICH-ARJUN-0071',
+                                      'status': 'SUCCESS',
+                                      'transaction_date': '2026-11-27 11:11:17',
+                                      'transaction_id': 317,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 950.0,
+                                      'category': 'FOOD',
+                                      'description': 'Pending UPI debit '
+                                                     'awaiting settlement',
+                                      'merchant': 'Swiggy',
+                                      'payment_method': 'UPI',
+                                      'reference_id': 'VS-RICH-ARJUN-PEND-02',
+                                      'status': 'PENDING',
+                                      'transaction_date': '2026-11-27 09:15:00',
+                                      'transaction_id': 316,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 340.0,
+                                      'category': 'FOOD',
+                                      'description': 'Morning coffee via UPI',
+                                      'merchant': 'Third Wave Coffee',
+                                      'payment_method': 'UPI',
+                                      'reference_id': 'VS-RICH-ARJUN-NOV27-FOOD',
+                                      'status': 'SUCCESS',
+                                      'transaction_date': '2026-11-27 08:45:00',
+                                      'transaction_id': 315,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 1780.0,
+                                      'category': 'HEALTHCARE',
+                                      'description': 'Healthcare payment at '
+                                                     '1mg Labs',
+                                      'merchant': '1mg Labs',
+                                      'payment_method': 'UPI',
+                                      'reference_id': 'VS-RICH-ARJUN-0020',
+                                      'status': 'SUCCESS',
+                                      'transaction_date': '2026-11-27 08:27:39',
+                                      'transaction_id': 314,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 750.0,
+                                      'category': 'OTHER',
+                                      'description': 'Other payment at '
+                                                     'UrbanClap Home',
+                                      'merchant': 'UrbanClap Home',
+                                      'payment_method': 'UPI',
+                                      'reference_id': 'VS-RICH-ARJUN-0100',
+                                      'status': 'SUCCESS',
+                                      'transaction_date': '2026-11-26 20:58:40',
+                                      'transaction_id': 313,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 1850.0,
+                                      'category': 'SHOPPING',
+                                      'description': 'Pending card '
+                                                     'authorization at Amazon '
+                                                     'India',
+                                      'merchant': 'Amazon India',
+                                      'payment_method': 'CREDIT_CARD',
+                                      'reference_id': 'VS-RICH-ARJUN-PEND-01',
+                                      'status': 'PENDING',
+                                      'transaction_date': '2026-11-26 16:45:00',
+                                      'transaction_id': 312,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 1120.0,
+                                      'category': 'GROCERIES',
+                                      'description': 'Grocery order at '
+                                                     'BigBasket via UPI',
+                                      'merchant': 'BigBasket',
+                                      'payment_method': 'UPI',
+                                      'reference_id': 'VS-RICH-ARJUN-NOV26-GROC',
+                                      'status': 'SUCCESS',
+                                      'transaction_date': '2026-11-26 11:30:00',
+                                      'transaction_id': 311,
+                                      'transaction_type': 'DEBIT'},
+                                     {'amount': 7290.0,
+                                      'category': 'TRANSFERS',
+                                      'description': 'Transfers payment at '
+                                                     'Savings Sweep',
+                                      'merchant': 'Savings Sweep',
+                                      'payment_method': 'NEFT',
+                                      'reference_id': 'VS-RICH-ARJUN-0096',
+                                      'status': 'SUCCESS',
+                                      'transaction_date': '2026-11-26 10:35:59',
+                                      'transaction_id': 310,
+                                      'transaction_type': 'DEBIT'}]},
+ 'customer': {'email': 'arjun@example.com',
+              'monthly_income': 75000.0,
+              'name': 'Arjun Sharma',
+              'phone': '9000000001'},
+ 'financial_advisory': {'budget_analysis': {'estimated_savings': -164227.0,
+                                            'has_transactions': True,
+                                            'methodology': 'Illustrative '
+                                                           '50/30/20 budgeting '
+                                                           'heuristic (not a '
+                                                           'user-configured '
+                                                           'budget)',
+                                            'monthly_income': 75000.0,
+                                            'monthly_spending': 239227.0,
+                                            'needs_budget': 37500.0,
+                                            'needs_spending': 59979.0,
+                                            'other_spending': 74160.0,
+                                            'period': '2026-11',
+                                            'recommendations': ['Essential-category '
+                                                                'spending is '
+                                                                'above the '
+                                                                'illustrative '
+                                                                '50% budget '
+                                                                'allocation.',
+                                                                'Lifestyle-category '
+                                                                'spending is '
+                                                                'above the '
+                                                                'illustrative '
+                                                                '30% budget '
+                                                                'allocation.',
+                                                                'Some spending '
+                                                                'falls outside '
+                                                                'standard '
+                                                                'Needs/Wants '
+                                                                'categories '
+                                                                'and is '
+                                                                'grouped under '
+                                                                'Other/Uncategorized.',
+                                                                'Recorded '
+                                                                'savings are '
+                                                                'below the '
+                                                                'illustrative '
+                                                                '20% savings '
+                                                                'target.'],
+                                            'savings_target': 15000.0,
+                                            'transaction_count': 76,
+                                            'wants_budget': 22500.0,
+                                            'wants_spending': 105088.0},
+                        'period': '2026-11',
+                        'savings_analysis': {'estimated_savings': -164227.0,
+                                             'has_transactions': True,
+                                             'monthly_income': 75000.0,
+                                             'monthly_spending': 239227.0,
+                                             'period': '2026-11',
+                                             'savings_rate': -218.97,
+                                             'transaction_count': 76},
+                        'spending_comparison': {'current_has_transactions': True,
+                                                'current_month': '2026-11',
+                                                'current_spending': 239227.0,
+                                                'current_transaction_count': 76,
+                                                'difference': 196401.0,
+                                                'percentage_change': 458.6,
+                                                'previous_has_transactions': True,
+                                                'previous_month': '2026-10',
+                                                'previous_spending': 42826.0,
+                                                'previous_transaction_count': 34,
+                                                'trend': 'INCREASED'},
+                        'unusual_spending': [{'category': 'SHOPPING',
+                                              'current_spending': 101680.0,
+                                              'historical_average': 10885.0,
+                                              'increase': 90795.0,
+                                              'increase_percentage': 834.13},
+                                             {'category': 'TRANSFERS',
+                                              'current_spending': 71470.0,
+                                              'historical_average': 1555.0,
+                                              'increase': 69915.0,
+                                              'increase_percentage': 4496.14},
+                                             {'category': 'TRAVEL',
+                                              'current_spending': 22610.0,
+                                              'historical_average': 1050.0,
+                                              'increase': 21560.0,
+                                              'increase_percentage': 2053.33},
+                                             {'category': 'GROCERIES',
+                                              'current_spending': 18030.0,
+                                              'historical_average': 8625.0,
+                                              'increase': 9405.0,
+                                              'increase_percentage': 109.04},
+                                             {'category': 'HEALTHCARE',
+                                              'current_spending': 7620.0,
+                                              'historical_average': 1790.0,
+                                              'increase': 5830.0,
+                                              'increase_percentage': 325.7},
+                                             {'category': 'OTHER',
+                                              'current_spending': 2690.0,
+                                              'historical_average': 1465.0,
+                                              'increase': 1225.0,
+                                              'increase_percentage': 83.62}]},
+ 'financial_intelligence': {'insights': [{'message': 'SHOPPING is your highest '
+                                                     'spending category at '
+                                                     '₹132420.00.',
+                                          'type': 'TOP_SPENDING_CATEGORY'},
+                                         {'message': 'Your recorded successful '
+                                                     'credits are lower than '
+                                                     'your debits.',
+                                          'type': 'NEGATIVE_CASH_FLOW'}],
+                            'summary': {'net_cash_flow': -63750.0,
+                                        'total_credited': 300000.0,
+                                        'total_spent': 363750.0}},
+ 'metadata': {'data_source': 'VaaniShield synthetic banking database',
+              'is_synthetic_data': True,
+              'report_period': '2026-11'}}
+
+===== SECURITY TESTS =====
+
+===== UNKNOWN TOOL REJECTION =====
+ERROR: Tool 'transfer_money' is not authorized.
+
+===== INVALID LIMIT REJECTION =====
+ERROR: Limit must be between 1 and 100.
+
+===== UNEXPECTED ARGUMENT REJECTION =====
+ERROR: Unsupported arguments: ['customer_id']
+
+===== AGENT TOOL TESTING COMPLETED =====
+VaaniShield database initialized successfully!
+
+===== VAANISHIELD BANKING SERVICE TEST =====
+
+1. CUSTOMER PROFILE
+{'customer_id': 4, 'customer_key': 'demo-arjun', 'name': 'Arjun Sharma', 'email': 'arjun@example.com', 'phone': '9000000001', 'monthly_income': 75000.0}
+
+2. ACCOUNT BALANCE
+[{'account_number': 'VS10000001', 'account_type': 'SAVINGS', 'balance': 36250.0, 'status': 'ACTIVE', 'account_ref': 'VSA-443B79CBDCF4F3267061D26F'}]
+
+3. RECENT TRANSACTIONS
+{'transaction_id': 319, 'transaction_type': 'DEBIT', 'amount': 140.0, 'merchant': 'Ola Cabs', 'category': 'TRAVEL', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0068', 'transaction_date': '2026-11-27 21:45:47', 'description': 'Travel payment at Ola Cabs', 'payment_method': 'UPI'}
+{'transaction_id': 318, 'transaction_type': 'DEBIT', 'amount': 820.0, 'merchant': 'UrbanClap Home', 'category': 'OTHER', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0081', 'transaction_date': '2026-11-27 12:31:30', 'description': 'Other payment at UrbanClap Home', 'payment_method': 'UPI'}
+{'transaction_id': 317, 'transaction_type': 'DEBIT', 'amount': 3590.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0071', 'transaction_date': '2026-11-27 11:11:17', 'description': 'Shopping payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 316, 'transaction_type': 'DEBIT', 'amount': 950.0, 'merchant': 'Swiggy', 'category': 'FOOD', 'status': 'PENDING', 'reference_id': 'VS-RICH-ARJUN-PEND-02', 'transaction_date': '2026-11-27 09:15:00', 'description': 'Pending UPI debit awaiting settlement', 'payment_method': 'UPI'}
+{'transaction_id': 315, 'transaction_type': 'DEBIT', 'amount': 340.0, 'merchant': 'Third Wave Coffee', 'category': 'FOOD', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-NOV27-FOOD', 'transaction_date': '2026-11-27 08:45:00', 'description': 'Morning coffee via UPI', 'payment_method': 'UPI'}
+
+4. TRANSACTIONS ABOVE ₹1000
+{'transaction_id': 317, 'transaction_type': 'DEBIT', 'amount': 3590.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0071', 'transaction_date': '2026-11-27 11:11:17', 'description': 'Shopping payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 314, 'transaction_type': 'DEBIT', 'amount': 1780.0, 'merchant': '1mg Labs', 'category': 'HEALTHCARE', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0020', 'transaction_date': '2026-11-27 08:27:39', 'description': 'Healthcare payment at 1mg Labs', 'payment_method': 'UPI'}
+{'transaction_id': 312, 'transaction_type': 'DEBIT', 'amount': 1850.0, 'merchant': 'Amazon India', 'category': 'SHOPPING', 'status': 'PENDING', 'reference_id': 'VS-RICH-ARJUN-PEND-01', 'transaction_date': '2026-11-26 16:45:00', 'description': 'Pending card authorization at Amazon India', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 311, 'transaction_type': 'DEBIT', 'amount': 1120.0, 'merchant': 'BigBasket', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-NOV26-GROC', 'transaction_date': '2026-11-26 11:30:00', 'description': 'Grocery order at BigBasket via UPI', 'payment_method': 'UPI'}
+{'transaction_id': 310, 'transaction_type': 'DEBIT', 'amount': 7290.0, 'merchant': 'Savings Sweep', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0096', 'transaction_date': '2026-11-26 10:35:59', 'description': 'Transfers payment at Savings Sweep', 'payment_method': 'NEFT'}
+{'transaction_id': 309, 'transaction_type': 'DEBIT', 'amount': 8000.0, 'merchant': 'Metro Digital Collect', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN10-8000', 'transaction_date': '2026-11-25 23:18:00', 'description': 'UPI transfer to Metro Digital Collect', 'payment_method': 'UPI'}
+{'transaction_id': 308, 'transaction_type': 'DEBIT', 'amount': 7800.0, 'merchant': 'Metro Digital Collect', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN10-B', 'transaction_date': '2026-11-25 23:14:00', 'description': 'UPI transfer to Metro Digital Collect', 'payment_method': 'UPI'}
+{'transaction_id': 307, 'transaction_type': 'DEBIT', 'amount': 7500.0, 'merchant': 'Metro Digital Collect', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN10-A', 'transaction_date': '2026-11-25 23:10:00', 'description': 'UPI transfer to Metro Digital Collect', 'payment_method': 'UPI'}
+{'transaction_id': 306, 'transaction_type': 'DEBIT', 'amount': 1170.0, 'merchant': '1mg Labs', 'category': 'HEALTHCARE', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0095', 'transaction_date': '2026-11-25 16:40:52', 'description': 'Healthcare payment at 1mg Labs', 'payment_method': 'UPI'}
+{'transaction_id': 303, 'transaction_type': 'DEBIT', 'amount': 1590.0, 'merchant': 'Amazon India', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0035', 'transaction_date': '2026-11-24 09:56:39', 'description': 'Shopping payment at Amazon India', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 301, 'transaction_type': 'DEBIT', 'amount': 1120.0, 'merchant': 'UrbanClap Home', 'category': 'OTHER', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0060', 'transaction_date': '2026-11-23 11:36:42', 'description': 'Other payment at UrbanClap Home', 'payment_method': 'UPI'}
+{'transaction_id': 299, 'transaction_type': 'DEBIT', 'amount': 2450.0, 'merchant': 'UrbanClap Home', 'category': 'BILLS', 'status': 'FAILED', 'reference_id': 'VS-RICH-ARJUN-SCEN07-FAILED', 'transaction_date': '2026-11-22 14:35:00', 'description': 'UPI payment attempt declined by PSP timeout', 'payment_method': 'UPI'}
+{'transaction_id': 297, 'transaction_type': 'DEBIT', 'amount': 4800.0, 'merchant': 'Urban Lifestyle', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN06-C', 'transaction_date': '2026-11-21 19:21:00', 'description': 'Debit card POS purchase at Urban Lifestyle', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 296, 'transaction_type': 'DEBIT', 'amount': 4500.0, 'merchant': 'City Electronics', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN06-B', 'transaction_date': '2026-11-21 19:16:00', 'description': 'IMPS transfer to City Electronics', 'payment_method': 'IMPS'}
+{'transaction_id': 295, 'transaction_type': 'DEBIT', 'amount': 4200.0, 'merchant': 'Metro Bazaar', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN06-A', 'transaction_date': '2026-11-21 19:10:00', 'description': 'UPI checkout at Metro Bazaar', 'payment_method': 'UPI'}
+{'transaction_id': 293, 'transaction_type': 'DEBIT', 'amount': 1930.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0036', 'transaction_date': '2026-11-20 19:36:14', 'description': 'Groceries payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 290, 'transaction_type': 'DEBIT', 'amount': 48000.0, 'merchant': 'Luxe Electronics Hub', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN05', 'transaction_date': '2026-11-20 01:40:00', 'description': 'IMPS transfer to Luxe Electronics Hub', 'payment_method': 'IMPS'}
+{'transaction_id': 320, 'transaction_type': 'CREDIT', 'amount': 3600.0, 'merchant': 'IRCTC Rail', 'category': 'REVERSAL', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN08-REV', 'transaction_date': '2026-11-19 10:22:00', 'description': 'Auto-reversal credit for IRCTC Rail UPI payment', 'payment_method': 'UPI'}
+{'transaction_id': 289, 'transaction_type': 'DEBIT', 'amount': 3600.0, 'merchant': 'IRCTC Rail', 'category': 'TRAVEL', 'status': 'REVERSED', 'reference_id': 'VS-RICH-ARJUN-SCEN08-ORIG', 'transaction_date': '2026-11-19 10:15:00', 'description': 'UPI ticket booking auto-reversed after gateway failure', 'payment_method': 'UPI'}
+{'transaction_id': 288, 'transaction_type': 'DEBIT', 'amount': 3800.0, 'merchant': 'QuickPay Merchants', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN04-C', 'transaction_date': '2026-11-18 21:09:00', 'description': 'UPI payment to QuickPay Merchants', 'payment_method': 'UPI'}
+{'transaction_id': 287, 'transaction_type': 'DEBIT', 'amount': 3500.0, 'merchant': 'QuickPay Merchants', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN04-B', 'transaction_date': '2026-11-18 21:05:00', 'description': 'UPI payment to QuickPay Merchants', 'payment_method': 'UPI'}
+{'transaction_id': 286, 'transaction_type': 'DEBIT', 'amount': 3200.0, 'merchant': 'QuickPay Merchants', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN04-A', 'transaction_date': '2026-11-18 21:02:00', 'description': 'UPI payment to QuickPay Merchants', 'payment_method': 'UPI'}
+{'transaction_id': 284, 'transaction_type': 'DEBIT', 'amount': 12000.0, 'merchant': 'House Rent Transfer', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0001', 'transaction_date': '2026-11-18 11:16:38', 'description': 'Transfers payment at House Rent Transfer', 'payment_method': 'IMPS'}
+{'transaction_id': 282, 'transaction_type': 'DEBIT', 'amount': 1530.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0006', 'transaction_date': '2026-11-17 18:02:53', 'description': 'Groceries payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 279, 'transaction_type': 'DEBIT', 'amount': 12000.0, 'merchant': 'House Rent Transfer', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0086', 'transaction_date': '2026-11-16 13:04:32', 'description': 'Transfers payment at House Rent Transfer', 'payment_method': 'IMPS'}
+{'transaction_id': 277, 'transaction_type': 'DEBIT', 'amount': 2340.0, 'merchant': 'Rohan Deshmukh', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0050', 'transaction_date': '2026-11-15 18:48:31', 'description': 'Transfers payment at Rohan Deshmukh', 'payment_method': 'UPI'}
+{'transaction_id': 276, 'transaction_type': 'DEBIT', 'amount': 1380.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN01-B', 'transaction_date': '2026-11-15 17:45:00', 'description': 'Weekly grocery purchase at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 274, 'transaction_type': 'DEBIT', 'amount': 1890.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0055', 'transaction_date': '2026-11-14 21:34:00', 'description': 'Utilities payment at BESCOM Power', 'payment_method': 'UPI'}
+{'transaction_id': 271, 'transaction_type': 'DEBIT', 'amount': 2040.0, 'merchant': 'Rohan Deshmukh', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0051', 'transaction_date': '2026-11-14 16:50:30', 'description': 'Transfers payment at Rohan Deshmukh', 'payment_method': 'UPI'}
+{'transaction_id': 270, 'transaction_type': 'DEBIT', 'amount': 12000.0, 'merchant': 'House Rent Transfer', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0106', 'transaction_date': '2026-11-14 14:40:57', 'description': 'Transfers payment at House Rent Transfer', 'payment_method': 'IMPS'}
+{'transaction_id': 269, 'transaction_type': 'DEBIT', 'amount': 1210.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0025', 'transaction_date': '2026-11-14 14:30:04', 'description': 'Utilities payment at BESCOM Power', 'payment_method': 'UPI'}
+{'transaction_id': 268, 'transaction_type': 'DEBIT', 'amount': 16500.0, 'merchant': 'IndiGo Airlines', 'category': 'TRAVEL', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN09-LEGIT', 'transaction_date': '2026-11-14 14:20:00', 'description': 'Flight booking via credit card', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 267, 'transaction_type': 'DEBIT', 'amount': 1950.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0080', 'transaction_date': '2026-11-14 10:53:09', 'description': 'Groceries payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 266, 'transaction_type': 'DEBIT', 'amount': 24500.0, 'merchant': 'Apex Digital Mart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN03', 'transaction_date': '2026-11-13 20:35:00', 'description': 'Electronics purchase via NEFT', 'payment_method': 'NEFT'}
+{'transaction_id': 262, 'transaction_type': 'DEBIT', 'amount': 1440.0, 'merchant': 'Apollo Pharmacy', 'category': 'HEALTHCARE', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0026', 'transaction_date': '2026-11-12 17:42:50', 'description': 'Healthcare payment at Apollo Pharmacy', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 260, 'transaction_type': 'DEBIT', 'amount': 1140.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0045', 'transaction_date': '2026-11-12 15:05:14', 'description': 'Groceries payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 259, 'transaction_type': 'DEBIT', 'amount': 2330.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0011', 'transaction_date': '2026-11-11 08:20:32', 'description': 'Groceries payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 257, 'transaction_type': 'DEBIT', 'amount': 1730.0, 'merchant': 'RedBus', 'category': 'TRAVEL', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0056', 'transaction_date': '2026-11-10 11:37:48', 'description': 'Travel payment at RedBus', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 256, 'transaction_type': 'DEBIT', 'amount': 1310.0, 'merchant': '1mg Labs', 'category': 'HEALTHCARE', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0085', 'transaction_date': '2026-11-09 20:23:40', 'description': 'Healthcare payment at 1mg Labs', 'payment_method': 'UPI'}
+{'transaction_id': 255, 'transaction_type': 'DEBIT', 'amount': 1360.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0052', 'transaction_date': '2026-11-09 15:27:50', 'description': 'Groceries payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 253, 'transaction_type': 'DEBIT', 'amount': 1240.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SCEN01-A', 'transaction_date': '2026-11-08 18:10:00', 'description': 'Weekly grocery purchase at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 247, 'transaction_type': 'DEBIT', 'amount': 1199.0, 'merchant': 'Airtel Fiber', 'category': 'BILLS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-BILL-NOV-FIBER', 'transaction_date': '2026-11-06 11:05:00', 'description': 'Monthly broadband bill payment', 'payment_method': 'UPI'}
+{'transaction_id': 245, 'transaction_type': 'DEBIT', 'amount': 1980.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-BILL-NOV-POWER', 'transaction_date': '2026-11-05 10:12:00', 'description': 'Monthly electricity bill payment', 'payment_method': 'UPI'}
+{'transaction_id': 241, 'transaction_type': 'DEBIT', 'amount': 1900.0, 'merchant': 'BigBasket', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0091', 'transaction_date': '2026-11-01 19:49:15', 'description': 'Groceries payment at BigBasket', 'payment_method': 'UPI'}
+{'transaction_id': 240, 'transaction_type': 'DEBIT', 'amount': 1830.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0030', 'transaction_date': '2026-11-01 15:21:22', 'description': 'Utilities payment at BESCOM Power', 'payment_method': 'UPI'}
+{'transaction_id': 239, 'transaction_type': 'CREDIT', 'amount': 75000.0, 'merchant': 'Salary Credit', 'category': 'INCOME', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-SAL-202611', 'transaction_date': '2026-11-01 09:00:00', 'description': 'Monthly salary credit via NEFT', 'payment_method': 'NEFT'}
+{'transaction_id': 99, 'transaction_type': 'DEBIT', 'amount': 1000.0, 'merchant': 'BigBasket', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-039', 'transaction_date': '2026-10-31 18:44:34', 'description': 'GROCERIES payment at BigBasket', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 98, 'transaction_type': 'DEBIT', 'amount': 2940.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-038', 'transaction_date': '2026-10-31 13:13:41', 'description': 'GROCERIES payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 97, 'transaction_type': 'DEBIT', 'amount': 1190.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-037', 'transaction_date': '2026-10-30 09:02:42', 'description': 'GROCERIES payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 96, 'transaction_type': 'DEBIT', 'amount': 1480.0, 'merchant': 'Electricity Board', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-036', 'transaction_date': '2026-10-29 22:43:41', 'description': 'UTILITIES payment at Electricity Board', 'payment_method': 'UPI'}
+{'transaction_id': 237, 'transaction_type': 'DEBIT', 'amount': 3140.0, 'merchant': 'Amazon India', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0087', 'transaction_date': '2026-10-28 14:30:31', 'description': 'Shopping payment at Amazon India', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 235, 'transaction_type': 'DEBIT', 'amount': 1650.0, 'merchant': 'BigBasket', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0074', 'transaction_date': '2026-10-24 15:39:35', 'description': 'Groceries payment at BigBasket', 'payment_method': 'UPI'}
+{'transaction_id': 233, 'transaction_type': 'DEBIT', 'amount': 1150.0, 'merchant': 'Amazon India', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0077', 'transaction_date': '2026-10-22 15:03:59', 'description': 'Shopping payment at Amazon India', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 232, 'transaction_type': 'DEBIT', 'amount': 1089.0, 'merchant': 'Airtel Fiber', 'category': 'BILLS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0078', 'transaction_date': '2026-10-20 13:29:17', 'description': 'Bills payment at Airtel Fiber', 'payment_method': 'UPI'}
+{'transaction_id': 90, 'transaction_type': 'DEBIT', 'amount': 3710.0, 'merchant': 'Hospital', 'category': 'HEALTH', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-030', 'transaction_date': '2026-10-19 22:55:23', 'description': 'HEALTH payment at Hospital', 'payment_method': 'IMPS'}
+{'transaction_id': 229, 'transaction_type': 'DEBIT', 'amount': 1700.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0004', 'transaction_date': '2026-10-17 11:01:32', 'description': 'Shopping payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 228, 'transaction_type': 'DEBIT', 'amount': 1690.0, 'merchant': 'CultFit Membership', 'category': 'OTHER', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0012', 'transaction_date': '2026-10-16 18:24:51', 'description': 'Other payment at CultFit Membership', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 89, 'transaction_type': 'DEBIT', 'amount': 1880.0, 'merchant': 'Electricity Board', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-029', 'transaction_date': '2026-10-16 09:24:24', 'description': 'UTILITIES payment at Electricity Board', 'payment_method': 'UPI'}
+{'transaction_id': 87, 'transaction_type': 'DEBIT', 'amount': 1790.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-027', 'transaction_date': '2026-10-14 14:23:14', 'description': 'GROCERIES payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 86, 'transaction_type': 'DEBIT', 'amount': 1760.0, 'merchant': 'Amazon', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-026', 'transaction_date': '2026-10-11 16:16:47', 'description': 'SHOPPING payment at Amazon', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 226, 'transaction_type': 'DEBIT', 'amount': 1140.0, 'merchant': 'RedBus', 'category': 'TRAVEL', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0032', 'transaction_date': '2026-10-10 17:15:58', 'description': 'Travel payment at RedBus', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 85, 'transaction_type': 'DEBIT', 'amount': 1890.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-025', 'transaction_date': '2026-10-07 12:35:55', 'description': 'GROCERIES payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 225, 'transaction_type': 'DEBIT', 'amount': 2040.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-BILL-OCT-POWER', 'transaction_date': '2026-10-05 10:20:00', 'description': 'Monthly electricity bill payment', 'payment_method': 'UPI'}
+{'transaction_id': 83, 'transaction_type': 'DEBIT', 'amount': 3100.0, 'merchant': 'Amazon', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-023', 'transaction_date': '2026-10-03 09:48:03', 'description': 'SHOPPING payment at Amazon', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 82, 'transaction_type': 'CREDIT', 'amount': 75000.0, 'merchant': 'Salary Credit', 'category': 'INCOME', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-022', 'transaction_date': '2026-10-01 09:00:00', 'description': 'Monthly salary credit', 'payment_method': 'NEFT'}
+{'transaction_id': 221, 'transaction_type': 'DEBIT', 'amount': 2030.0, 'merchant': 'BigBasket', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0073', 'transaction_date': '2026-09-30 17:44:15', 'description': 'Groceries payment at BigBasket', 'payment_method': 'UPI'}
+{'transaction_id': 220, 'transaction_type': 'DEBIT', 'amount': 1740.0, 'merchant': '1mg Labs', 'category': 'HEALTHCARE', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0009', 'transaction_date': '2026-09-29 14:30:34', 'description': 'Healthcare payment at 1mg Labs', 'payment_method': 'UPI'}
+{'transaction_id': 81, 'transaction_type': 'DEBIT', 'amount': 1230.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-021', 'transaction_date': '2026-09-29 14:17:59', 'description': 'SHOPPING payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 218, 'transaction_type': 'DEBIT', 'amount': 1240.0, 'merchant': 'UrbanClap Home', 'category': 'OTHER', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0094', 'transaction_date': '2026-09-23 14:41:27', 'description': 'Other payment at UrbanClap Home', 'payment_method': 'UPI'}
+{'transaction_id': 217, 'transaction_type': 'DEBIT', 'amount': 2250.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0113', 'transaction_date': '2026-09-22 19:02:14', 'description': 'Utilities payment at BESCOM Power', 'payment_method': 'UPI'}
+{'transaction_id': 216, 'transaction_type': 'DEBIT', 'amount': 3710.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0049', 'transaction_date': '2026-09-20 09:40:57', 'description': 'Shopping payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 78, 'transaction_type': 'DEBIT', 'amount': 1010.0, 'merchant': 'Hospital', 'category': 'HEALTH', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-018', 'transaction_date': '2026-09-18 12:29:40', 'description': 'HEALTH payment at Hospital', 'payment_method': 'IMPS'}
+{'transaction_id': 215, 'transaction_type': 'DEBIT', 'amount': 1630.0, 'merchant': 'Amazon India', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0042', 'transaction_date': '2026-09-18 09:58:45', 'description': 'Shopping payment at Amazon India', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 214, 'transaction_type': 'DEBIT', 'amount': 1570.0, 'merchant': 'Reliance Fresh', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0034', 'transaction_date': '2026-09-17 13:36:19', 'description': 'Groceries payment at Reliance Fresh', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 212, 'transaction_type': 'DEBIT', 'amount': 2380.0, 'merchant': 'Rohan Deshmukh', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0098', 'transaction_date': '2026-09-17 10:54:52', 'description': 'Transfers payment at Rohan Deshmukh', 'payment_method': 'UPI'}
+{'transaction_id': 210, 'transaction_type': 'DEBIT', 'amount': 1520.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0063', 'transaction_date': '2026-09-12 21:45:18', 'description': 'Utilities payment at BESCOM Power', 'payment_method': 'UPI'}
+{'transaction_id': 208, 'transaction_type': 'DEBIT', 'amount': 1840.0, 'merchant': '1mg Labs', 'category': 'HEALTHCARE', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0003', 'transaction_date': '2026-09-07 19:58:56', 'description': 'Healthcare payment at 1mg Labs', 'payment_method': 'UPI'}
+{'transaction_id': 76, 'transaction_type': 'DEBIT', 'amount': 4350.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-016', 'transaction_date': '2026-09-07 09:54:14', 'description': 'SHOPPING payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 206, 'transaction_type': 'DEBIT', 'amount': 1920.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-BILL-SEP-POWER', 'transaction_date': '2026-09-05 10:18:00', 'description': 'Monthly electricity bill payment', 'payment_method': 'UPI'}
+{'transaction_id': 205, 'transaction_type': 'DEBIT', 'amount': 1110.0, 'merchant': 'BigBasket', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0054', 'transaction_date': '2026-09-04 12:35:31', 'description': 'Groceries payment at BigBasket', 'payment_method': 'UPI'}
+{'transaction_id': 74, 'transaction_type': 'CREDIT', 'amount': 75000.0, 'merchant': 'Salary Credit', 'category': 'INCOME', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-014', 'transaction_date': '2026-09-01 09:00:00', 'description': 'Monthly salary credit', 'payment_method': 'NEFT'}
+{'transaction_id': 71, 'transaction_type': 'DEBIT', 'amount': 2220.0, 'merchant': 'Electricity Board', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-011', 'transaction_date': '2026-08-29 18:20:53', 'description': 'UTILITIES payment at Electricity Board', 'payment_method': 'UPI'}
+{'transaction_id': 201, 'transaction_type': 'DEBIT', 'amount': 1050.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0092', 'transaction_date': '2026-08-28 09:35:04', 'description': 'Shopping payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 69, 'transaction_type': 'DEBIT', 'amount': 2050.0, 'merchant': 'BigBasket', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-009', 'transaction_date': '2026-08-26 10:23:48', 'description': 'GROCERIES payment at BigBasket', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 200, 'transaction_type': 'DEBIT', 'amount': 2310.0, 'merchant': 'Rohan Deshmukh', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0112', 'transaction_date': '2026-08-25 17:48:57', 'description': 'Transfers payment at Rohan Deshmukh', 'payment_method': 'UPI'}
+{'transaction_id': 67, 'transaction_type': 'DEBIT', 'amount': 2360.0, 'merchant': 'Hospital', 'category': 'HEALTH', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-007', 'transaction_date': '2026-08-21 13:22:13', 'description': 'HEALTH payment at Hospital', 'payment_method': 'IMPS'}
+{'transaction_id': 197, 'transaction_type': 'DEBIT', 'amount': 1359.0, 'merchant': 'Airtel Fiber', 'category': 'BILLS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0033', 'transaction_date': '2026-08-21 10:21:39', 'description': 'Bills payment at Airtel Fiber', 'payment_method': 'UPI'}
+{'transaction_id': 66, 'transaction_type': 'DEBIT', 'amount': 1060.0, 'merchant': 'Hospital', 'category': 'HEALTH', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-006', 'transaction_date': '2026-08-20 18:10:50', 'description': 'HEALTH payment at Hospital', 'payment_method': 'IMPS'}
+{'transaction_id': 196, 'transaction_type': 'DEBIT', 'amount': 8610.0, 'merchant': 'Savings Sweep', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0023', 'transaction_date': '2026-08-20 11:36:09', 'description': 'Transfers payment at Savings Sweep', 'payment_method': 'NEFT'}
+{'transaction_id': 65, 'transaction_type': 'DEBIT', 'amount': 1110.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-005', 'transaction_date': '2026-08-14 18:47:57', 'description': 'SHOPPING payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 190, 'transaction_type': 'DEBIT', 'amount': 1500.0, 'merchant': 'BigBasket', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0038', 'transaction_date': '2026-08-12 19:03:07', 'description': 'Groceries payment at BigBasket', 'payment_method': 'UPI'}
+{'transaction_id': 186, 'transaction_type': 'DEBIT', 'amount': 2850.0, 'merchant': 'Flipkart', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0099', 'transaction_date': '2026-08-08 18:15:57', 'description': 'Shopping payment at Flipkart', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 63, 'transaction_type': 'DEBIT', 'amount': 1370.0, 'merchant': 'DMart', 'category': 'GROCERIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-003', 'transaction_date': '2026-08-06 19:29:34', 'description': 'GROCERIES payment at DMart', 'payment_method': 'DEBIT_CARD'}
+{'transaction_id': 183, 'transaction_type': 'DEBIT', 'amount': 3030.0, 'merchant': 'Myntra', 'category': 'SHOPPING', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0007', 'transaction_date': '2026-08-05 16:09:50', 'description': 'Shopping payment at Myntra', 'payment_method': 'CREDIT_CARD'}
+{'transaction_id': 182, 'transaction_type': 'DEBIT', 'amount': 1850.0, 'merchant': 'BESCOM Power', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-BILL-AUG-POWER', 'transaction_date': '2026-08-05 10:15:00', 'description': 'Monthly electricity bill payment', 'payment_method': 'UPI'}
+{'transaction_id': 62, 'transaction_type': 'DEBIT', 'amount': 1080.0, 'merchant': 'Electricity Board', 'category': 'UTILITIES', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-002', 'transaction_date': '2026-08-04 19:17:15', 'description': 'UTILITIES payment at Electricity Board', 'payment_method': 'UPI'}
+{'transaction_id': 178, 'transaction_type': 'DEBIT', 'amount': 1570.0, 'merchant': 'Rohan Deshmukh', 'category': 'TRANSFERS', 'status': 'SUCCESS', 'reference_id': 'VS-RICH-ARJUN-0097', 'transaction_date': '2026-08-02 09:10:00', 'description': 'Transfers payment at Rohan Deshmukh', 'payment_method': 'UPI'}
+{'transaction_id': 61, 'transaction_type': 'CREDIT', 'amount': 75000.0, 'merchant': 'Salary Credit', 'category': 'INCOME', 'status': 'SUCCESS', 'reference_id': 'VS-TXN-4-001', 'transaction_date': '2026-08-01 09:00:00', 'description': 'Monthly salary credit', 'payment_method': 'NEFT'}
+
+5. CARD DETAILS
+[{'card_id': 5, 'card_ref': 'VSC-3140BEB7019D1CA62361DB38', 'card_type': 'DEBIT', 'last_four': '1234', 'status': 'BLOCKED', 'expiry_date': '12/29', 'card_network': 'RuPay Platinum', 'cardholder_name': 'Arjun Sharma', 'daily_limit': 50000.0, 'monthly_limit': 200000.0, 'credit_limit': 0.0, 'available_credit_limit': 0.0, 'outstanding_amount': 0.0, 'account_balance': 36250.0}, {'card_id': 6, 'card_ref': 'VSC-A5229068CD3A5E913044BBC8', 'card_type': 'CREDIT', 'last_four': '5678', 'status': 'BLOCKED', 'expiry_date': '08/28', 'card_network': 'Visa Signature', 'cardholder_name': 'Arjun Sharma', 'daily_limit': 100000.0, 'monthly_limit': 300000.0, 'credit_limit': 200000.0, 'available_credit_limit': 145000.0, 'outstanding_amount': 55000.0, 'account_balance': 36250.0}, {'card_id': 9, 'card_ref': 'VSC-F933C21AB2A1DD6BEE27EA3D', 'card_type': 'DEBIT', 'last_four': '4321', 'status': 'ACTIVE', 'expiry_date': '09/30', 'card_network': 'RuPay', 'cardholder_name': 'Arjun Sharma', 'daily_limit': 50000.0, 'monthly_limit': 200000.0, 'credit_limit': 0.0, 'available_credit_limit': 0.0, 'outstanding_amount': 0.0, 'account_balance': 36250.0}]
+
+6. LOAN DETAILS
+[{'loan_id': 7, 'loan_ref': 'VSL-B13650EEC721320A9FD5F3FB', 'loan_type': 'PERSONAL', 'principal_amount': 500000.0, 'interest_rate': 11.5, 'tenure_months': 48, 'outstanding_amount': 320000.0, 'status': 'ACTIVE', 'monthly_emi': 13080.0, 'remaining_tenure_months': 32, 'next_emi_date': '2026-12-05', 'completion_date': None}, {'loan_id': 8, 'loan_ref': 'VSL-FE0FAA90CA091FD4D383AF7F', 'loan_type': 'EDUCATION', 'principal_amount': 800000.0, 'interest_rate': 9.5, 'tenure_months': 60, 'outstanding_amount': 0.0, 'status': 'CLOSED', 'monthly_emi': 0.0, 'remaining_tenure_months': 0, 'next_emi_date': None, 'completion_date': '2025-08-15'}]
+
+7. EMI CALCULATOR
+₹5,00,000 loan EMI at 9.5% for 60 months: ₹10500.93
+
+===== TEST COMPLETED =====
+VaaniShield database initialized successfully!
+
+===== MONTHLY SPENDING COMPARISON =====
+{'current_has_transactions': True,
+ 'current_month': '2026-10',
+ 'current_spending': 42826.0,
+ 'current_transaction_count': 34,
+ 'difference': 8078.0,
+ 'percentage_change': 23.25,
+ 'previous_has_transactions': True,
+ 'previous_month': '2026-09',
+ 'previous_spending': 34748.0,
+ 'previous_transaction_count': 25,
+ 'trend': 'INCREASED'}
+
+===== SAVINGS RATE =====
+{'estimated_savings': 32174.0,
+ 'has_transactions': True,
+ 'monthly_income': 75000.0,
+ 'monthly_spending': 42826.0,
+ 'period': '2026-10',
+ 'savings_rate': 42.9,
+ 'transaction_count': 34}
+
+===== UNUSUAL SPENDING DETECTION =====
+[{'category': 'GROCERIES',
+  'current_spending': 12010.0,
+  'historical_average': 5965.0,
+  'increase': 6045.0,
+  'increase_percentage': 101.34},
+ {'category': 'OTHER',
+  'current_spending': 1690.0,
+  'historical_average': 620.0,
+  'increase': 1070.0,
+  'increase_percentage': 172.58},
+ {'category': 'BILLS',
+  'current_spending': 1608.0,
+  'historical_average': 679.5,
+  'increase': 928.5,
+  'increase_percentage': 136.64}]
+
+===== BUDGET RECOMMENDATIONS =====
+{'estimated_savings': 32174.0,
+ 'has_transactions': True,
+ 'methodology': 'Illustrative 50/30/20 budgeting heuristic (not a '
+                'user-configured budget)',
+ 'monthly_income': 75000.0,
+ 'monthly_spending': 42826.0,
+ 'needs_budget': 37500.0,
+ 'needs_spending': 29437.0,
+ 'other_spending': 2420.0,
+ 'period': '2026-10',
+ 'recommendations': ['Some spending falls outside standard Needs/Wants '
+                     'categories and is grouped under Other/Uncategorized.'],
+ 'savings_target': 15000.0,
+ 'transaction_count': 34,
+ 'wants_budget': 22500.0,
+ 'wants_spending': 10969.0}
+
+===== COMPLETE FINANCIAL ADVISORY REPORT =====
+{'budget_analysis': {'estimated_savings': 32174.0,
+                     'has_transactions': True,
+                     'methodology': 'Illustrative 50/30/20 budgeting heuristic '
+                                    '(not a user-configured budget)',
+                     'monthly_income': 75000.0,
+                     'monthly_spending': 42826.0,
+                     'needs_budget': 37500.0,
+                     'needs_spending': 29437.0,
+                     'other_spending': 2420.0,
+                     'period': '2026-10',
+                     'recommendations': ['Some spending falls outside standard '
+                                         'Needs/Wants categories and is '
+                                         'grouped under Other/Uncategorized.'],
+                     'savings_target': 15000.0,
+                     'transaction_count': 34,
+                     'wants_budget': 22500.0,
+                     'wants_spending': 10969.0},
+ 'customer_id': 4,
+ 'period': '2026-10',
+ 'savings_analysis': {'estimated_savings': 32174.0,
+                      'has_transactions': True,
+                      'monthly_income': 75000.0,
+                      'monthly_spending': 42826.0,
+                      'period': '2026-10',
+                      'savings_rate': 42.9,
+                      'transaction_count': 34},
+ 'spending_comparison': {'current_has_transactions': True,
+                         'current_month': '2026-10',
+                         'current_spending': 42826.0,
+                         'current_transaction_count': 34,
+                         'difference': 8078.0,
+                         'percentage_change': 23.25,
+                         'previous_has_transactions': True,
+                         'previous_month': '2026-09',
+                         'previous_spending': 34748.0,
+                         'previous_transaction_count': 25,
+                         'trend': 'INCREASED'},
+ 'unusual_spending': [{'category': 'GROCERIES',
+                       'current_spending': 12010.0,
+                       'historical_average': 5965.0,
+                       'increase': 6045.0,
+                       'increase_percentage': 101.34},
+                      {'category': 'OTHER',
+                       'current_spending': 1690.0,
+                       'historical_average': 620.0,
+                       'increase': 1070.0,
+                       'increase_percentage': 172.58},
+                      {'category': 'BILLS',
+                       'current_spending': 1608.0,
+                       'historical_average': 679.5,
+                       'increase': 928.5,
+                       'increase_percentage': 136.64}]}
+VaaniShield database initialized successfully!
+
+===== SPENDING SUMMARY =====
+{'net_cash_flow': -63750.0, 'total_credited': 300000.0, 'total_spent': 363750.0}
+
+===== CATEGORY BREAKDOWN =====
+[{'amount': 132420.0,
+  'category': 'SHOPPING',
+  'total_amount': 132420.0,
+  'total_spent': 132420.0,
+  'transaction_count': 24},
+ {'amount': 87930.0,
+  'category': 'TRANSFERS',
+  'total_amount': 87930.0,
+  'total_spent': 87930.0,
+  'transaction_count': 16},
+ {'amount': 41970.0,
+  'category': 'GROCERIES',
+  'total_amount': 41970.0,
+  'total_spent': 41970.0,
+  'transaction_count': 30},
+ {'amount': 26490.0,
+  'category': 'TRAVEL',
+  'total_amount': 26490.0,
+  'total_spent': 26490.0,
+  'transaction_count': 21},
+ {'amount': 23779.0,
+  'category': 'UTILITIES',
+  'total_amount': 23779.0,
+  'total_spent': 23779.0,
+  'transaction_count': 14},
+ {'amount': 13880.0,
+  'category': 'FOOD',
+  'total_amount': 13880.0,
+  'total_spent': 13880.0,
+  'transaction_count': 31},
+ {'amount': 11760.0,
+  'category': 'HEALTHCARE',
+  'total_amount': 11760.0,
+  'total_spent': 11760.0,
+  'transaction_count': 10},
+ {'amount': 9010.0,
+  'category': 'HEALTH',
+  'total_amount': 9010.0,
+  'total_spent': 9010.0,
+  'transaction_count': 6},
+ {'amount': 5620.0,
+  'category': 'OTHER',
+  'total_amount': 5620.0,
+  'total_spent': 5620.0,
+  'transaction_count': 5},
+ {'amount': 4166.0,
+  'category': 'BILLS',
+  'total_amount': 4166.0,
+  'total_spent': 4166.0,
+  'transaction_count': 4},
+ {'amount': 3408.0,
+  'category': 'ENTERTAINMENT',
+  'total_amount': 3408.0,
+  'total_spent': 3408.0,
+  'transaction_count': 5},
+ {'amount': 1417.0,
+  'category': 'SUBSCRIPTION',
+  'total_amount': 1417.0,
+  'total_spent': 1417.0,
+  'transaction_count': 3},
+ {'amount': 1130.0,
+  'category': 'TRANSPORT',
+  'total_amount': 1130.0,
+  'total_spent': 1130.0,
+  'transaction_count': 3},
+ {'amount': 770.0,
+  'category': 'FUEL',
+  'total_amount': 770.0,
+  'total_spent': 770.0,
+  'transaction_count': 1}]
+
+===== TOP MERCHANTS =====
+[{'merchant': 'Luxe Electronics Hub',
+  'total_spent': 48000.0,
+  'transaction_count': 1},
+ {'merchant': 'House Rent Transfer',
+  'total_spent': 36000.0,
+  'transaction_count': 3},
+ {'merchant': 'Apex Digital Mart',
+  'total_spent': 24500.0,
+  'transaction_count': 1},
+ {'merchant': 'DMart', 'total_spent': 24490.0, 'transaction_count': 16},
+ {'merchant': 'Metro Digital Collect',
+  'total_spent': 23300.0,
+  'transaction_count': 3}]
+
+===== MONTHLY SPENDING =====
+{'month': 10, 'total_spent': 42826.0, 'transaction_count': 34, 'year': 2026}
+
+===== LARGE TRANSACTIONS =====
+[{'amount': 48000.0,
+  'category': 'SHOPPING',
+  'merchant': 'Luxe Electronics Hub',
+  'reference_id': 'VS-RICH-ARJUN-SCEN05',
+  'transaction_date': '2026-11-20 01:40:00',
+  'transaction_id': 290,
+  'transaction_type': 'DEBIT'},
+ {'amount': 24500.0,
+  'category': 'SHOPPING',
+  'merchant': 'Apex Digital Mart',
+  'reference_id': 'VS-RICH-ARJUN-SCEN03',
+  'transaction_date': '2026-11-13 20:35:00',
+  'transaction_id': 266,
+  'transaction_type': 'DEBIT'},
+ {'amount': 16500.0,
+  'category': 'TRAVEL',
+  'merchant': 'IndiGo Airlines',
+  'reference_id': 'VS-RICH-ARJUN-SCEN09-LEGIT',
+  'transaction_date': '2026-11-14 14:20:00',
+  'transaction_id': 268,
+  'transaction_type': 'DEBIT'},
+ {'amount': 12000.0,
+  'category': 'TRANSFERS',
+  'merchant': 'House Rent Transfer',
+  'reference_id': 'VS-RICH-ARJUN-0001',
+  'transaction_date': '2026-11-18 11:16:38',
+  'transaction_id': 284,
+  'transaction_type': 'DEBIT'},
+ {'amount': 12000.0,
+  'category': 'TRANSFERS',
+  'merchant': 'House Rent Transfer',
+  'reference_id': 'VS-RICH-ARJUN-0086',
+  'transaction_date': '2026-11-16 13:04:32',
+  'transaction_id': 279,
+  'transaction_type': 'DEBIT'},
+ {'amount': 12000.0,
+  'category': 'TRANSFERS',
+  'merchant': 'House Rent Transfer',
+  'reference_id': 'VS-RICH-ARJUN-0106',
+  'transaction_date': '2026-11-14 14:40:57',
+  'transaction_id': 270,
+  'transaction_type': 'DEBIT'}]
+
+===== FINANCIAL INSIGHTS =====
+{'insights': [{'message': 'SHOPPING is your highest spending category at '
+                          '₹132420.00.',
+               'type': 'TOP_SPENDING_CATEGORY'},
+              {'message': 'Your recorded successful credits are lower than '
+                          'your debits.',
+               'type': 'NEGATIVE_CASH_FLOW'}],
+ 'summary': {'net_cash_flow': -63750.0,
+             'total_credited': 300000.0,
+             'total_spent': 363750.0}}
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+.VaaniShield database initialized successfully!
+..........................................................
+----------------------------------------------------------------------
+Ran 71 tests in 10.548s
+
+OK

@@ -70,6 +70,22 @@ class VoiceBridgeTests(unittest.TestCase):
         _handle_voice_event(self.api, self.st, self.state, self.recording())
         self.assertEqual(self.api.send_assistant_turn.call_args.args[0]["output_mode"], "text")
 
+    def test_voice_chat_noise_leaves_no_placeholder_bubble_and_sends_hands_free(self):
+        self.api.send_assistant_turn.side_effect = APIError(
+            422, "No speech was heard.", {"error_code": "EMPTY_TRANSCRIPT"})
+        event = self.recording()
+        event["hands_free"] = True
+
+        class Rerun(Exception):
+            pass
+
+        self.st.rerun.side_effect = Rerun        # st.rerun() ends the script run, as in Streamlit
+        with self.assertRaises(Rerun):
+            _handle_voice_event(self.api, self.st, self.state, event)
+        self.assertTrue(self.api.send_assistant_turn.call_args.args[0]["hands_free"])
+        self.assertTrue(self.state["voice_component_response"]["no_speech"])
+        self.assertEqual(self.state["conversation_messages"], [], "no 'Voice message' bubble is left behind")
+
     def test_voice_diagnostics_identify_stages_without_audio_or_transcripts(self):
         event = self.recording()
         with self.assertLogs("frontend.pages.assistant.voice", level="INFO") as logs:

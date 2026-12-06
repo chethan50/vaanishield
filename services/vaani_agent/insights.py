@@ -42,6 +42,11 @@ def _months_back(today: date, count: int) -> list[str]:
     return list(reversed(keys))
 
 
+def _month_name(key: str) -> str:
+    year, month = (int(part) for part in key.split("-"))
+    return date(year, month, 1).strftime("%B %Y")
+
+
 def analyze_spending(principal: CustomerPrincipal, months: int = 3, *, today: date | None = None) -> dict:
     months = max(1, min(int(months or 3), 12))
     today = today or datetime.now(IST).date()
@@ -201,6 +206,12 @@ def analyze_spending(principal: CustomerPrincipal, months: int = 3, *, today: da
         "has_data": True,
         "period_analysed": f"{basis[0]} to {basis[-1]}" if len(basis) > 1 else basis[0],
         "current_month_to_date": {"month": current_key, "spent": round(sum(spend[current_key].values()))},
+        # Named explicitly so "this month vs last month" is never read off the wrong row.
+        "this_month_vs_last_month": {
+            "this_month": {"month": _month_name(current_key), "spent_so_far": _inr(sum(spend[current_key].values())),
+                           "note": f"month to date, {today.day} days"},
+            "last_month": {"month": _month_name(complete[-1]), "spent": _inr(sum(spend[complete[-1]].values()))},
+        },
         "average_monthly_income": avg_income,
         "income_source": "recorded salary credits" if recorded_income else "income on profile",
         "average_monthly_spending": avg_spend,

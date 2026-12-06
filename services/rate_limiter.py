@@ -74,11 +74,26 @@ def get_scope_config(scope: str) -> tuple[int, int]:
     return _int_env(limit_env, default_limit), _int_env(window_env, default_window)
 
 
+def _trusted_forwarded_ip(header: str) -> str:
+    """The client address added by our own proxy, never one the client wrote itself.
+
+    Proxies append to X-Forwarded-For, so the left entries are whatever the client
+    sent (a fresh fake address per request would dodge every limit). With N proxies
+    in front of the app (VAANISHIELD_TRUSTED_PROXY_HOPS, 1 on Render), the real
+    client is the Nth entry from the right. With 0 the header is ignored.
+    """
+    hops = _int_env("VAANISHIELD_TRUSTED_PROXY_HOPS", 0, minimum=0)
+    entries = [item.strip() for item in header.split(",") if item.strip()]
+    if hops <= 0 or len(entries) < hops:
+        return ""
+    return entries[-hops]
+
+
 def extract_client_key(request: Request | None, *, subject: str | None = None) -> str:
     """Derive a compact, non-sensitive rate-limit identity from request IP and optional subject."""
     ip = "unknown"
     if request is not None:
-        forwarded_for = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+        forwarded_for = _trusted_forwarded_ip(request.headers.get("x-forwarded-for") or "")
         if forwarded_for:
             ip = forwarded_for[:64]
         elif request.client and request.client.host:

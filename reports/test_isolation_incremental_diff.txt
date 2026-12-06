@@ -1,0 +1,953 @@
+--- before/backend/test_task1_support_workflow.py
++++ after/backend/test_task1_support_workflow.py
+@@ -455,10 +455,14 @@
+         main.app.dependency_overrides[auth.get_authenticated_principal] = lambda: self.arjun
+         try:
+             with TestClient(main.app) as client:
+-                row = database.get_connection().execute(
+-                    "SELECT original_turn_id FROM pending_actions WHERE confirmation_id = ?",
+-                    (conf_id,),
+-                ).fetchone()
++                read_connection = database.get_connection()
++                try:
++                    row = read_connection.execute(
++                        "SELECT original_turn_id FROM pending_actions WHERE confirmation_id = ?",
++                        (conf_id,),
++                    ).fetchone()
++                finally:
++                    read_connection.close()
+                 api_res = client.post(
+                     f"/api/v1/assistant/confirmations/{conf_id}",
+                     json={
+--- before/backend/__init__.py
++++ after/backend/__init__.py
+@@ -0,0 +1,3 @@
++"""API package and direct unittest import safeguard."""
++from services.database_test_isolation import install as _install_database_test_guard
++_install_database_test_guard()
+--- before/scratch/run_account_ux_checks.py
++++ after/scratch/run_account_ux_checks.py
+@@ -1,33 +1,7 @@
+-"""Run all regression modules, excluding standalone live-provider diagnostics."""
+-import contextlib
++"""Compatibility entry point for the central fail-closed test runner."""
+ from pathlib import Path
+-import shutil
+ import sys
+-import tempfile
+-import unittest
+-from unittest.mock import patch
+-
+-root = Path(__file__).resolve().parents[1]
+-sys.path.insert(0, str(root))
+-suite_name = sys.argv[1]
+-excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
+-modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
+-log = root / "reports" / f"account_ux_{suite_name}_tests.txt"
+-with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+-    from services import database, seed_data, account_application_service
+-    # Older regression cases use the module default DB. Give those a disposable
+-    # copy too, while allowing per-case fixtures to create their own databases.
+-    isolated_db = Path(td) / "regression.sqlite3"
+-    shutil.copy2(database.DB_PATH, isolated_db)
+-    patches = contextlib.ExitStack()
+-    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
+-    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
+-    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
+-    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
+-    try:
+-        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
+-        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
+-    finally:
+-        patches.close()
+-print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
+-sys.exit(not result.wasSuccessful())
++sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
++from scripts.run_isolated_tests import main
++if __name__ == "__main__":
++    raise SystemExit(main(report_prefix="account_ux"))
+--- before/scratch/run_card_foundation_checks.py
++++ after/scratch/run_card_foundation_checks.py
+@@ -1,34 +1,7 @@
+-"""Run all regression modules, excluding standalone live-provider diagnostics."""
+-import contextlib
++"""Compatibility entry point for the central fail-closed test runner."""
+ from pathlib import Path
+-import shutil
+ import sys
+-import tempfile
+-import unittest
+-from unittest.mock import patch
+-
+-root = Path(__file__).resolve().parents[1]
+-sys.path.insert(0, str(root))
+-suite_name = sys.argv[1]
+-excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
+-modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
+-log = root / "reports" / f"card_foundation_{suite_name}_tests.txt"
+-with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+-    from services import database, seed_data, account_application_service
+-    # Older regression cases use the module default DB. Give those a disposable
+-    # copy too, while allowing per-case fixtures to create their own databases.
+-    isolated_db = Path(td) / "regression.sqlite3"
+-    shutil.copy2(database.DB_PATH, isolated_db)
+-    patches = contextlib.ExitStack()
+-    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
+-    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
+-    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
+-    database.initialize_database()
+-    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
+-    try:
+-        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
+-        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
+-    finally:
+-        patches.close()
+-print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
+-sys.exit(not result.wasSuccessful())
++sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
++from scripts.run_isolated_tests import main
++if __name__ == "__main__":
++    raise SystemExit(main(report_prefix="card_foundation"))
+--- before/scratch/run_card_replacement_checks.py
++++ after/scratch/run_card_replacement_checks.py
+@@ -1,34 +1,7 @@
+-"""Run all regression modules, excluding standalone live-provider diagnostics."""
+-import contextlib
++"""Compatibility entry point for the central fail-closed test runner."""
+ from pathlib import Path
+-import shutil
+ import sys
+-import tempfile
+-import unittest
+-from unittest.mock import patch
+-
+-root = Path(__file__).resolve().parents[1]
+-sys.path.insert(0, str(root))
+-suite_name = sys.argv[1]
+-excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
+-modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
+-log = root / "reports" / f"card_replacement_{suite_name}_tests.txt"
+-with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+-    from services import database, seed_data, account_application_service
+-    # Older regression cases use the module default DB. Give those a disposable
+-    # copy too, while allowing per-case fixtures to create their own databases.
+-    isolated_db = Path(td) / "regression.sqlite3"
+-    shutil.copy2(database.DB_PATH, isolated_db)
+-    patches = contextlib.ExitStack()
+-    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
+-    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
+-    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
+-    database.initialize_database()
+-    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
+-    try:
+-        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
+-        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
+-    finally:
+-        patches.close()
+-print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
+-sys.exit(not result.wasSuccessful())
++sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
++from scripts.run_isolated_tests import main
++if __name__ == "__main__":
++    raise SystemExit(main(report_prefix="card_replacement"))
+--- before/scratch/run_loan3c_checks.py
++++ after/scratch/run_loan3c_checks.py
+@@ -1,34 +1,7 @@
+-"""Run all regression modules, excluding standalone live-provider diagnostics."""
+-import contextlib
++"""Compatibility entry point for the central fail-closed test runner."""
+ from pathlib import Path
+-import shutil
+ import sys
+-import tempfile
+-import unittest
+-from unittest.mock import patch
+-
+-root = Path(__file__).resolve().parents[1]
+-sys.path.insert(0, str(root))
+-suite_name = sys.argv[1]
+-excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
+-modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
+-log = root / "reports" / f"loan3c_{suite_name}_tests.txt"
+-with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+-    from services import database, seed_data, account_application_service
+-    # Older regression cases use the module default DB. Give those a disposable
+-    # copy too, while allowing per-case fixtures to create their own databases.
+-    isolated_db = Path(td) / "regression.sqlite3"
+-    shutil.copy2(database.DB_PATH, isolated_db)
+-    patches = contextlib.ExitStack()
+-    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
+-    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
+-    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
+-    database.initialize_database()
+-    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
+-    try:
+-        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
+-        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
+-    finally:
+-        patches.close()
+-print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
+-sys.exit(not result.wasSuccessful())
++sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
++from scripts.run_isolated_tests import main
++if __name__ == "__main__":
++    raise SystemExit(main(report_prefix="loan3c"))
+--- before/scratch/run_loan3d_checks.py
++++ after/scratch/run_loan3d_checks.py
+@@ -1,34 +1,7 @@
+-"""Run all regression modules, excluding standalone live-provider diagnostics."""
+-import contextlib
++"""Compatibility entry point for the central fail-closed test runner."""
+ from pathlib import Path
+-import shutil
+ import sys
+-import tempfile
+-import unittest
+-from unittest.mock import patch
+-
+-root = Path(__file__).resolve().parents[1]
+-sys.path.insert(0, str(root))
+-suite_name = sys.argv[1]
+-excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
+-modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
+-log = root / "reports" / f"loan3d_{suite_name}_tests.txt"
+-with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+-    from services import database, seed_data, account_application_service
+-    # Older regression cases use the module default DB. Give those a disposable
+-    # copy too, while allowing per-case fixtures to create their own databases.
+-    isolated_db = Path(td) / "regression.sqlite3"
+-    shutil.copy2(database.DB_PATH, isolated_db)
+-    patches = contextlib.ExitStack()
+-    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
+-    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
+-    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
+-    database.initialize_database()
+-    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
+-    try:
+-        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
+-        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
+-    finally:
+-        patches.close()
+-print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
+-sys.exit(not result.wasSuccessful())
++sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
++from scripts.run_isolated_tests import main
++if __name__ == "__main__":
++    raise SystemExit(main(report_prefix="loan3d"))
+--- before/scratch/run_loan3e_checks.py
++++ after/scratch/run_loan3e_checks.py
+@@ -1,34 +1,7 @@
+-"""Run all regression modules, excluding standalone live-provider diagnostics."""
+-import contextlib
++"""Compatibility entry point for the central fail-closed test runner."""
+ from pathlib import Path
+-import shutil
+ import sys
+-import tempfile
+-import unittest
+-from unittest.mock import patch
+-
+-root = Path(__file__).resolve().parents[1]
+-sys.path.insert(0, str(root))
+-suite_name = sys.argv[1]
+-excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
+-modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
+-log = root / "reports" / f"loan3e_{suite_name}_tests.txt"
+-with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+-    from services import database, seed_data, account_application_service
+-    # Older regression cases use the module default DB. Give those a disposable
+-    # copy too, while allowing per-case fixtures to create their own databases.
+-    isolated_db = Path(td) / "regression.sqlite3"
+-    shutil.copy2(database.DB_PATH, isolated_db)
+-    patches = contextlib.ExitStack()
+-    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
+-    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
+-    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
+-    database.initialize_database()
+-    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
+-    try:
+-        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
+-        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
+-    finally:
+-        patches.close()
+-print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
+-sys.exit(not result.wasSuccessful())
++sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
++from scripts.run_isolated_tests import main
++if __name__ == "__main__":
++    raise SystemExit(main(report_prefix="loan3e"))
+--- before/scratch/run_transaction1_checks.py
++++ after/scratch/run_transaction1_checks.py
+@@ -1,37 +1,7 @@
+-"""Run all regression modules, excluding standalone live-provider diagnostics."""
+-import contextlib
++"""Compatibility entry point for the central fail-closed test runner."""
+ from pathlib import Path
+-import shutil
+ import sys
+-import tempfile
+-import unittest
+-from unittest.mock import patch
+-
+-root = Path(__file__).resolve().parents[1]
+-sys.path.insert(0, str(root))
+-suite_name = sys.argv[1]
+-excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
+-modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
+-if len(sys.argv)>2:
+-    modules=sys.argv[2:]
+-suffix="_selected" if len(sys.argv)>2 else ""
+-log = root / "reports" / f"transaction1_{suite_name}{suffix}_tests.txt"
+-with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+-    from services import database, seed_data, account_application_service
+-    # Older regression cases use the module default DB. Give those a disposable
+-    # copy too, while allowing per-case fixtures to create their own databases.
+-    isolated_db = Path(td) / "regression.sqlite3"
+-    shutil.copy2(database.DB_PATH, isolated_db)
+-    patches = contextlib.ExitStack()
+-    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
+-    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
+-    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
+-    database.initialize_database()
+-    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
+-    try:
+-        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
+-        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
+-    finally:
+-        patches.close()
+-print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
+-sys.exit(not result.wasSuccessful())
++sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
++from scripts.run_isolated_tests import main
++if __name__ == "__main__":
++    raise SystemExit(main(report_prefix="transaction1"))
+--- before/services/database.py
++++ after/services/database.py
+@@ -9,6 +9,9 @@
+ from pathlib import Path
+ from dotenv import load_dotenv
+ from services.assistant_diagnostics import stage
++from services.database_test_isolation import install, default_database, validate_database_path
++
++install()
+ 
+ load_dotenv(override=False)
+ 
+@@ -18,7 +21,7 @@
+ DATA_DIR = BASE_DIR / "data"
+ DATA_DIR.mkdir(exist_ok=True)
+ 
+-DB_PATH = DATA_DIR / "vaanishield.db"
++DB_PATH = default_database(DATA_DIR / "vaanishield.db")
+ 
+ # Stable, non-sequential identities for the synthetic demo customers.
+ DEMO_CUSTOMER_KEYS = {
+@@ -126,6 +129,7 @@
+ 
+ 
+ def get_connection():
++    validate_database_path(DB_PATH)
+     conn = sqlite3.connect(DB_PATH, factory=_TimedConnection)
+     conn.row_factory = sqlite3.Row
+     conn.execute("PRAGMA foreign_keys = ON")
+--- before/services/__init__.py
++++ after/services/__init__.py
+@@ -0,0 +1,3 @@
++"""Application services; activate database protection only during test execution."""
++from services.database_test_isolation import install as _install_database_test_guard
++_install_database_test_guard()
+--- before/services/database_test_isolation.py
++++ after/services/database_test_isolation.py
+@@ -0,0 +1,272 @@
++"""Fail-closed SQLite access during automated tests; inactive for normal application use.
++
++This is an accidental-write safeguard, not a sandbox against hostile Python code.
++"""
++import functools
++import json
++import os
++from pathlib import Path
++import re
++import sys
++import threading
++from sqlite3 import connect as _native_connect
++from urllib.parse import unquote, urlsplit, parse_qs
++
++WORKSPACE = Path(__file__).resolve().parents[1]
++WORKSPACE_DATABASE = WORKSPACE / "data" / "vaanishield.db"
++_active = False
++_installed = False
++_roots = set()
++_files = set()
++_default = None
++_root = None
++_token = None
++_pending = threading.local()
++PREFIX = "VAANISHIELD_TEST_"
++
++
++class TestDatabaseIsolationError(RuntimeError):
++    """No SQLite connection is opened when test isolation cannot be established."""
++
++
++def test_execution():
++    global _active
++    if _active:
++        return True
++    args = list(sys.argv) + list(getattr(sys, "orig_argv", ()))
++    detected = os.environ.get(PREFIX + "ACTIVE") == "1" or any(
++        "unittest" in arg or "pytest" in arg or
++        re.search(r"(?:^|[\\/.])test_[^\\/]*|run_.*(?:checks|tests)\.py$", arg)
++        for arg in args)
++    if not detected:
++        frame = sys._getframe(1)
++        while frame:
++            module = frame.f_globals.get("__name__", "")
++            filename = Path(frame.f_code.co_filename).name
++            if module.startswith(("unittest.", "_pytest.", "pytest.")) or filename.startswith("test_"):
++                detected = True
++                break
++            frame = frame.f_back
++    if detected:
++        _active = True
++        os.environ[PREFIX + "ACTIVE"] = "1"
++    return detected
++
++
++def _resolved(value):
++    return Path(os.fsdecode(value)).expanduser().resolve()
++
++
++def _within(path, root):
++    return path == root or root in path.parents
++
++
++def _workspace_file(path):
++    if _within(path, WORKSPACE / "data"):
++        return True
++    try:
++        return path.exists() and WORKSPACE_DATABASE.exists() and os.path.samefile(path, WORKSPACE_DATABASE)
++    except OSError:
++        return True  # Failed identity checks are not permission to connect.
++
++
++def _safe_root(root):
++    path = _resolved(root)
++    if _within(path, WORKSPACE) or path == Path(path.anchor) or not path.is_dir():
++        raise TestDatabaseIsolationError("Test database root must be an existing disposable directory outside the workspace.")
++    return path
++
++
++def configure_disposable(root, database):
++    """Explicitly designate a fresh temporary root before importing application code."""
++    import secrets
++    global _active, _root, _default, _token
++    _active = True
++    path = _safe_root(root)
++    if path not in _roots and _roots.isdisjoint(path.parents):
++        raise TestDatabaseIsolationError("Designated root was not created by an observed disposable TemporaryDirectory fixture.")
++    target = _resolved(database)
++    if not _within(target, path) or target == path or _workspace_file(target):
++        raise TestDatabaseIsolationError("Disposable database must resolve inside its designated temporary root.")
++    token = secrets.token_hex(24)
++    (path / ".vaanishield-test-root").write_text(token, encoding="ascii")
++    _root, _default, _token = path, target, token
++    _roots.add(path)
++    os.environ.update({PREFIX + "ACTIVE":"1", PREFIX + "ROOT":str(path),
++                       PREFIX + "DATABASE":str(target), PREFIX + "TOKEN":token})
++    return target
++
++
++def _inherit():
++    global _root, _default, _token
++    raw = os.environ.get(PREFIX + "ROOT")
++    db = os.environ.get(PREFIX + "DATABASE")
++    token = os.environ.get(PREFIX + "TOKEN")
++    if not any((raw, db, token)):
++        return
++    if not all((raw, db, token)):
++        raise TestDatabaseIsolationError("Incomplete inherited disposable database configuration.")
++    root = _safe_root(raw)
++    marker = root / ".vaanishield-test-root"
++    if not marker.is_file() or marker.read_text(encoding="ascii") != token:
++        raise TestDatabaseIsolationError("Disposable database designation marker is missing or invalid.")
++    target = _resolved(db)
++    if not _within(target, root) or target == root or _workspace_file(target):
++        raise TestDatabaseIsolationError("Inherited test database resolves outside its designated root.")
++    _root, _default, _token = root, target, token
++    _roots.add(root)
++
++
++def default_database(production_path):
++    if test_execution():
++        _inherit()
++        return _default if _default is not None else production_path
++    return production_path
++
++
++def validate_database_path(database):
++    """Resolve paths/URIs/symlinks and identity before SQLite can open anything."""
++    if not test_execution():
++        return
++    _ensure_profile()
++    _inherit()
++    raw = os.fsdecode(database)
++    if raw == ":memory:":
++        return
++    if raw.startswith("file:"):
++        parsed = urlsplit(raw)
++        raw = unquote(parsed.path)
++        if parsed.netloc:
++            raw = "//" + parsed.netloc + raw
++        if re.match(r"^/[A-Za-z]:", raw):
++            raw = raw[1:]
++        # Named memory databases cannot touch a disk file, but cannot alias live data.
++        if parse_qs(parsed.query).get("mode") == ["memory"] and not _workspace_file(_resolved(raw)):
++            return
++    if not raw:
++        raise TestDatabaseIsolationError("Unnamed SQLite temporary databases must use explicit :memory: or a designated path.")
++    path = _resolved(raw)
++    if _workspace_file(path) or (path not in _files and _roots.isdisjoint(path.parents)):
++        raise TestDatabaseIsolationError(
++            "Blocked SQLite test access: resolved database is not explicitly disposable. "
++            "Run python -m scripts.run_isolated_tests <test module(s)> or use a registered TemporaryDirectory fixture.")
++
++
++def _audit(event, args):
++    # Test setup/teardown can also damage a database through copy/remove/open,
++    # without SQLite. Reads (including the runner's source copy) stay allowed.
++    targets=()
++    if event=="open" and isinstance(args[0],(str,bytes,os.PathLike)):
++        mode=args[1] or ""
++        flags=args[2] or 0
++        if any(c in mode for c in 'wa+') or flags & (os.O_WRONLY|os.O_RDWR|os.O_CREAT|os.O_TRUNC|os.O_APPEND):
++            targets=(args[0],)
++    elif event in {"os.remove","os.truncate","os.chmod","os.utime"}:
++        targets=(args[0],)
++    elif event in {"os.rename","os.replace"}:
++        targets=args[:2]
++    if targets and test_execution():
++        protected=_resolved(WORKSPACE_DATABASE)
++        for target in targets:
++            if not isinstance(target,(str,bytes,os.PathLike)):
++                continue
++            path=_resolved(target)
++            same=path==protected or path in {Path(str(protected)+s) for s in ('-wal','-shm','-journal')}
++            if not same and path.exists() and protected.exists():
++                same=os.path.samefile(path,protected)
++            if same:
++                raise TestDatabaseIsolationError("Blocked test filesystem mutation of the protected workspace database or its sidecars.")
++    if event not in {"sqlite3.connect", "sqlite3.connect/handle", "tempfile.mkdtemp", "tempfile.mkstemp"}:
++        return
++    if not test_execution():
++        return
++    if event.startswith("tempfile."):
++        path = _resolved(args[0])
++        if not _within(path, WORKSPACE):
++            (_roots if event.endswith("mkdtemp") else _files).add(path)
++        return
++    if event == "sqlite3.connect":
++        if not getattr(sys.getprofile(),"_vaanishield_isolation",False):
++            _ensure_profile()
++            raise TestDatabaseIsolationError("SQLite test access began before this thread's startup safeguard; retry through database.get_connection or the isolated runner.")
++        if not getattr(_pending,"connect_depth",0):
++            raise TestDatabaseIsolationError("Direct SQLite Connection construction is blocked in tests; use sqlite3.connect so initialization can be guarded.")
++        validate_database_path(args[0])
++    else:
++        # This audit event precedes Connection.__init__. The test-only C-return
++        # observer installs the authorizer after init, including cached aliases.
++        import sqlite3
++        def authorize(action, arg1, arg2, database, trigger):
++            if action == sqlite3.SQLITE_ATTACH:
++                try:
++                    validate_database_path(arg1)
++                except (TestDatabaseIsolationError, ValueError, TypeError, OSError):
++                    return sqlite3.SQLITE_DENY
++            return sqlite3.SQLITE_OK
++        waiting = getattr(_pending,"connections",[])
++        waiting.append((args[0],authorize))
++        _pending.connections=waiting
++
++
++def _ensure_profile():
++    current=sys.getprofile()
++    if getattr(current,"_vaanishield_isolation",False):
++        return
++    def initialized(frame,event,function):
++        # Most profile events are unrelated Python work. Keep that fast path
++        # free of thread-local/path lookups to avoid slowing application tests.
++        if function is _native_connect:
++            if event=="c_call":
++                _pending.connect_depth=getattr(_pending,"connect_depth",0)+1
++            elif event in {"c_return","c_exception"}:
++                _pending.connect_depth=max(0,getattr(_pending,"connect_depth",0)-1)
++                waiting=getattr(_pending,"connections",None)
++                _pending.connections=[]
++                if waiting and event=="c_return":
++                    for connection,authorizer in waiting:
++                        connection.set_authorizer(authorizer)
++        if current is not None:
++            current(frame,event,function)
++    initialized._vaanishield_isolation=True
++    sys.setprofile(initialized)
++    if not getattr(threading.getprofile(),"_vaanishield_isolation",False):
++        threading.setprofile(initialized)
++
++
++def _install_children():
++    import subprocess
++    original = subprocess.Popen.__init__
++    @functools.wraps(original)
++    def launch(self, args, *positional, **kwargs):
++        if test_execution():
++            argv = [os.fsdecode(a) for a in args] if isinstance(args, (list, tuple)) else [str(args)]
++            executable = Path(argv[0]).name.lower() if argv else ""
++            command=" ".join(argv)
++            python_command="python" in executable or executable in {"py", "py.exe", "pypy", "pypy.exe"} or bool(re.search(r"\bpython(?:\.exe)?\b",command,re.I))
++            if python_command and re.search(r"(?:^|\s)-[A-Za-z]*[ISE][A-Za-z]*(?=\s|$)",command):
++                raise TestDatabaseIsolationError("Python test children may not disable the isolation startup hook (-I/-S/-E).")
++            if len(positional) > 8:
++                raise TestDatabaseIsolationError("Pass child env by keyword so test isolation can be propagated.")
++            env = dict(os.environ if kwargs.get("env") is None else kwargs["env"])
++            for key in ("ACTIVE", "ROOT", "DATABASE", "TOKEN"):
++                configured = {"ROOT":_root, "DATABASE":_default, "TOKEN":_token}
++                value = configured.get(key) or os.environ.get(PREFIX + key)
++                if value is not None:
++                    env[PREFIX + key] = str(value)
++            env[PREFIX + "ACTIVE"] = "1"
++            old = env.get("PYTHONPATH", "")
++            env["PYTHONPATH"] = str(WORKSPACE) + (os.pathsep + old if old else "")
++            kwargs["env"] = env
++        return original(self, args, *positional, **kwargs)
++    subprocess.Popen.__init__ = launch
++
++
++def install():
++    global _installed
++    if not _installed:
++        _installed = True
++        sys.addaudithook(_audit)
++        _install_children()
++    if test_execution():
++        _inherit()
++        _ensure_profile()
+--- before/sitecustomize.py
++++ after/sitecustomize.py
+@@ -0,0 +1,3 @@
++"""Load the inert-until-tests database safeguard at repository Python startup."""
++from services.database_test_isolation import install
++install()
+--- before/conftest.py
++++ after/conftest.py
+@@ -0,0 +1,3 @@
++"""Pytest fallback bootstrap, including execution outside the project venv."""
++from services.database_test_isolation import install
++install()
+--- before/scripts/run_isolated_tests.py
++++ after/scripts/run_isolated_tests.py
+@@ -0,0 +1,47 @@
++"""Canonical unittest launcher: initialize only a verified disposable database copy."""
++import contextlib
++import os
++from pathlib import Path
++import shutil
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++from services.database_test_isolation import configure_disposable, install, WORKSPACE
++
++
++def main(report_prefix="isolated"):
++    install()
++    args=sys.argv[1:]
++    if not args:
++        raise SystemExit("Usage: python -m scripts.run_isolated_tests backend|frontend [test names] OR test.module [test names]")
++    suite=args[0]
++    if suite in {"backend", "frontend", "services"}:
++        excluded={"test_prisma.py", "test_timbre.py"} if suite=="backend" else set()
++        modules=args[1:] or [f"{suite}.{p.stem}" for p in sorted((WORKSPACE/suite).glob("test_*.py")) if p.name not in excluded]
++    else:
++        modules=args
++        suite="selected"
++    log=WORKSPACE/"reports"/f"{report_prefix}_{suite}_tests.txt"
++    with tempfile.TemporaryDirectory(prefix="vaanishield-isolated-") as td:
++        target=Path(td)/"regression.sqlite3"
++        configure_disposable(td,target)
++        # File copy is read-only at the source; SQLite opens only the destination.
++        shutil.copy2(WORKSPACE/"data/vaanishield.db",target)
++        from services import database, seed_data, account_application_service
++        with contextlib.ExitStack() as stack, log.open("w",encoding="utf-8") as out:
++            stack.enter_context(patch.object(database,"DB_PATH",target))
++            stack.enter_context(patch.object(seed_data,"DB_PATH",target,create=True))
++            stack.enter_context(patch.object(account_application_service,"DOCUMENT_ROOT",Path(td)/"documents"))
++            stack.enter_context(contextlib.redirect_stdout(out))
++            stack.enter_context(contextlib.redirect_stderr(out))
++            database.initialize_database()
++            out.write("Verified disposable root; workspace DB is not opened by SQLite.\nModules: "+repr(modules)+"\n")
++            result=unittest.TextTestRunner(stream=out,verbosity=1).run(unittest.defaultTestLoader.loadTestsFromNames(modules))
++    print(f"{suite}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
++    return int(not result.wasSuccessful())
++
++
++if __name__=="__main__":
++    raise SystemExit(main())
+--- before/scripts/install_test_safeguard.py
++++ after/scripts/install_test_safeguard.py
+@@ -0,0 +1,24 @@
++"""Install a dependency-free startup hook in this project's existing virtualenv."""
++from pathlib import Path
++import sys
++import sysconfig
++
++ROOT=Path(__file__).resolve().parents[1]
++CONTENT=("import os, sys; sys.path.insert(0, os.path.dirname(sys.prefix)); "
++         "from services.database_test_isolation import install; install()\n")
++
++
++def main():
++    if Path(sys.prefix).resolve() != (ROOT/".venv").resolve():
++        raise SystemExit("Use this project's .venv Python; no global interpreter is modified.")
++    target=Path(sysconfig.get_path("purelib"))/"vaanishield_test_isolation.pth"
++    if target.exists():
++        if target.read_text(encoding="utf-8")!=CONTENT:
++            raise SystemExit("An existing different hook was preserved; review it before installing.")
++    else:
++        target.write_text(CONTENT,encoding="utf-8")
++    print("Verified project-venv test startup hook:",target)
++
++
++if __name__=="__main__":
++    main()
+--- before/backend/test_database_isolation.py
++++ after/backend/test_database_isolation.py
+@@ -0,0 +1,171 @@
++"""Safe isolation probes: real database rejection is intercepted before connect."""
++import contextlib
++import hashlib
++import os
++from pathlib import Path
++import sqlite3
++from sqlite3 import connect as cached_connect
++import subprocess
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++from services import database
++from services import database_test_isolation as guard
++
++
++def _spawn_database_probe(queue):
++    with contextlib.closing(database.get_connection()) as connection:
++        queue.put((str(Path(database.DB_PATH).resolve()),connection.execute("SELECT 1").fetchone()[0]))
++
++
++class DatabaseIsolationTests(unittest.TestCase):
++    def test_registered_disposable_fixture_and_memory_succeed(self):
++        with tempfile.TemporaryDirectory() as td:
++            path=Path(td)/"fixture.sqlite3"
++            with patch.object(database,"DB_PATH",path), contextlib.closing(database.get_connection()) as conn:
++                conn.execute("CREATE TABLE safety(value TEXT)")
++                conn.execute("INSERT INTO safety VALUES('disposable')")
++                conn.commit()
++                self.assertEqual(conn.execute("SELECT value FROM safety").fetchone()[0],"disposable")
++            self.assertTrue(path.exists())
++        with contextlib.closing(sqlite3.connect(":memory:")) as conn:
++            self.assertEqual(conn.execute("SELECT 1").fetchone()[0],1)
++
++    def test_workspace_resolution_blocked_before_mocked_connect(self):
++        with patch.object(database,"DB_PATH",guard.WORKSPACE_DATABASE), patch("services.database.sqlite3.connect") as connection:
++            with self.assertRaisesRegex(guard.TestDatabaseIsolationError,"Blocked SQLite test access"):
++                database.get_connection()
++            connection.assert_not_called()
++
++    def test_normal_conversation_import_cannot_bypass_boundary(self):
++        from services.conversation_service import create_conversation
++        from backend.test_llm_integration import make_principal
++        with patch.object(database,"DB_PATH",guard.WORKSPACE_DATABASE), patch("services.database.sqlite3.connect") as connection:
++            with self.assertRaises(guard.TestDatabaseIsolationError):
++                create_conversation(make_principal())
++            connection.assert_not_called()
++
++    def test_resolved_alias_uri_symlink_and_hardlink_rejection(self):
++        protected=guard.WORKSPACE_DATABASE
++        for candidate in (protected,protected.parent/".."/"data"/protected.name,protected.as_uri()+"?mode=rw"):
++            with self.subTest(path=str(candidate)),self.assertRaises(guard.TestDatabaseIsolationError):
++                guard.validate_database_path(candidate)
++        with tempfile.TemporaryDirectory() as td:
++            fake=Path(td)/"protected.sqlite3";fake.write_bytes(b"protected sentinel")
++            alias=Path(td)/"alias.sqlite3"
++            os.link(fake,alias)
++            with patch.object(guard,"WORKSPACE_DATABASE",fake),self.assertRaises(guard.TestDatabaseIsolationError):
++                guard.validate_database_path(alias)
++            # Symlink capability is optional on Windows; hard-link identity above is mandatory.
++            link=Path(td)/"symlink.sqlite3"
++            try:link.symlink_to(protected)
++            except OSError:return
++            with self.assertRaises(guard.TestDatabaseIsolationError):guard.validate_database_path(link)
++
++    def test_raw_cached_and_native_sqlite_connections_are_guarded(self):
++        import _sqlite3
++        with tempfile.TemporaryDirectory() as td:
++            fake=Path(td)/"protected.sqlite3";fake.write_bytes(b"never opened")
++            before=hashlib.sha256(fake.read_bytes()).hexdigest()
++            with patch.object(guard,"WORKSPACE_DATABASE",fake):
++                for connect in (sqlite3.connect,cached_connect,_sqlite3.connect):
++                    with self.assertRaises(guard.TestDatabaseIsolationError):connect(fake)
++            self.assertEqual(hashlib.sha256(fake.read_bytes()).hexdigest(),before)
++            with patch.object(guard,"WORKSPACE_DATABASE",fake):
++                for operation in (lambda:fake.write_bytes(b'bad'),lambda:fake.unlink(),lambda:fake.rename(fake.with_suffix('.moved'))):
++                    with self.assertRaises(guard.TestDatabaseIsolationError):operation()
++                self.assertEqual(fake.read_bytes(),b'never opened')
++
++    def test_attach_and_vacuum_into_are_guarded(self):
++        with tempfile.TemporaryDirectory() as td, contextlib.closing(cached_connect(":memory:")) as conn:
++            fake=Path(td)/"protected.sqlite3";fake.write_bytes(b"unchanged")
++            with patch.object(guard,"WORKSPACE_DATABASE",fake):
++                for sql in ("ATTACH DATABASE ? AS unsafe","VACUUM INTO ?"):
++                    with self.assertRaises(sqlite3.DatabaseError):conn.execute(sql,(str(fake),))
++            self.assertEqual(fake.read_bytes(),b"unchanged")
++
++    def test_unregistered_path_fails_closed(self):
++        with self.assertRaises(guard.TestDatabaseIsolationError):
++            guard.validate_database_path(guard.WORKSPACE/"scratch"/"not-designated.sqlite3")
++        with self.assertRaises(guard.TestDatabaseIsolationError):
++            sqlite3.Connection(':memory:')
++
++    def test_child_environment_replacement_keeps_designated_default(self):
++        code="from services import database; from pathlib import Path; import os; assert Path(database.DB_PATH).resolve()==Path(os.environ['VAANISHIELD_TEST_DATABASE']).resolve(); c=database.get_connection(); c.execute('SELECT 1'); c.close(); print('isolated child ok')"
++        result=subprocess.run([sys.executable,"-c",code],env={"SYSTEMROOT":os.environ.get("SYSTEMROOT","")},capture_output=True,text=True,timeout=30,
++                              creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),cwd=guard.WORKSPACE)
++        self.assertEqual(result.returncode,0,result.stderr)
++        self.assertIn("isolated child ok",result.stdout)
++
++    def test_children_cannot_disable_startup_hook(self):
++        for option in ("-I","-S","-E","-IS"):
++            with self.assertRaises(guard.TestDatabaseIsolationError):subprocess.run([sys.executable,option,"-c","pass"])
++        with self.assertRaises(guard.TestDatabaseIsolationError):subprocess.run('python -S -c "pass"',shell=True)
++
++    def test_production_default_is_unchanged_without_test_detection(self):
++        # Pure resolution probe; never opens the real database.
++        with patch.object(guard,"test_execution",return_value=False):
++            self.assertEqual(guard.default_database(guard.WORKSPACE_DATABASE),guard.WORKSPACE_DATABASE)
++            guard.validate_database_path(guard.WORKSPACE_DATABASE)
++
++    def test_root_marker_and_path_validation_in_child(self):
++        code="from services.database_test_isolation import configure_disposable,TestDatabaseIsolationError,WORKSPACE_DATABASE; import tempfile; t=tempfile.TemporaryDirectory();\ntry: configure_disposable(t.name,WORKSPACE_DATABASE)\nexcept TestDatabaseIsolationError: print('invalid target blocked')\nelse: raise AssertionError('unsafe designation accepted')"
++        result=subprocess.run([sys.executable,"-c",code],capture_output=True,text=True,timeout=30,
++                              creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
++        self.assertEqual(result.returncode,0,result.stderr)
++        self.assertIn("invalid target blocked",result.stdout)
++        bad_marker="import os,sqlite3; from services.database_test_isolation import TestDatabaseIsolationError; os.environ['VAANISHIELD_TEST_TOKEN']='invalid';\ntry: sqlite3.connect(':memory:')\nexcept TestDatabaseIsolationError: print('bad marker blocked')\nelse: raise AssertionError('invalid isolation accepted')"
++        result=subprocess.run([sys.executable,"-c",bad_marker],capture_output=True,text=True,timeout=30,
++                              creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
++        self.assertEqual(result.returncode,0,result.stderr)
++        self.assertIn('bad marker blocked',result.stdout)
++
++    def test_child_normal_conversation_module_uses_disposable_copy(self):
++        code="from services.conversation_service import create_conversation; from backend.test_llm_integration import make_principal; from services import database; import os; assert str(database.DB_PATH)==os.environ['VAANISHIELD_TEST_DATABASE']; create_conversation(make_principal()); print('conversation isolated')"
++        result=subprocess.run([sys.executable,"-c",code],capture_output=True,text=True,timeout=30,
++                              creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
++        self.assertEqual(result.returncode,0,result.stderr)
++        self.assertIn("conversation isolated",result.stdout)
++
++    def test_startup_marker_rejects_raw_sqlite_before_application_import(self):
++        with tempfile.TemporaryDirectory() as td:
++            protected=Path(td)/"sentinel.sqlite3";protected.write_bytes(b"must not be opened")
++            code="import sys,sqlite3; assert 'sitecustomize' in sys.modules; from services import database_test_isolation as g; from pathlib import Path; g.WORKSPACE_DATABASE=Path(sys.argv[1]);\ntry: sqlite3.connect(sys.argv[1])\nexcept g.TestDatabaseIsolationError: print('raw startup rejection')\nelse: raise AssertionError('SQLite opened the protected sentinel')"
++            result=subprocess.run([sys.executable,"-c",code,str(protected)],capture_output=True,text=True,timeout=30,
++                                  creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
++            self.assertEqual(result.returncode,0,result.stderr)
++            self.assertIn("raw startup rejection",result.stdout)
++            self.assertEqual(protected.read_bytes(),b"must not be opened")
++
++    def test_historical_runner_delegates_to_guarded_launcher(self):
++        result=subprocess.run([sys.executable,str(guard.WORKSPACE/"scratch/run_transaction1_checks.py"),
++            "backend.test_database_isolation.DatabaseIsolationTests.test_registered_disposable_fixture_and_memory_succeed"],
++            capture_output=True,text=True,timeout=30,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
++        self.assertEqual(result.returncode,0,result.stderr)
++        self.assertIn("1 tests, 0 failures, 0 errors",result.stdout)
++
++    def test_raw_worker_thread_connection_is_guarded(self):
++        from concurrent.futures import ThreadPoolExecutor
++        def read_memory():
++            with contextlib.closing(cached_connect(":memory:")) as conn:
++                return conn.execute("SELECT 1").fetchone()[0]
++        with ThreadPoolExecutor(max_workers=1) as pool:
++            self.assertEqual(pool.submit(read_memory).result(),1)
++
++    def test_multiprocessing_spawn_inherits_disposable_database(self):
++        import multiprocessing
++        context=multiprocessing.get_context('spawn')
++        queue=context.Queue()
++        process=context.Process(target=_spawn_database_probe,args=(queue,))
++        process.start()
++        try:
++            path,value=queue.get(timeout=20)
++            process.join(timeout=10)
++            self.assertEqual(process.exitcode,0)
++            self.assertEqual(Path(path),Path(os.environ['VAANISHIELD_TEST_DATABASE']).resolve())
++            self.assertEqual(value,1)
++        finally:
++            if process.is_alive():process.terminate();process.join(timeout=5)
++            queue.close();queue.join_thread()
+--- before/scratch/verify_isolation_preservation.py
++++ after/scratch/verify_isolation_preservation.py
+@@ -0,0 +1,54 @@
++"""Read-only final evidence; no test imports, migrations or workspace writes."""
++import ast
++import difflib
++import hashlib
++import json
++from pathlib import Path
++import sqlite3
++import subprocess
++
++ROOT=Path(__file__).resolve().parents[1]
++BASE=ROOT/'scratch/isolation_baseline'
++hashes=json.loads((BASE/'hashes.json').read_text())
++missing=[name for name in hashes if not (ROOT/name).is_file()]
++changed=[name for name,value in hashes.items() if (ROOT/name).is_file() and hashlib.sha256((ROOT/name).read_bytes()).hexdigest()!=value]
++private=[name for name in hashes if name.replace('\\','/').startswith('data/')]
++private_changed=[name for name in changed if name in private]
++database=ROOT/'data/vaanishield.db'
++before=next(value for name,value in hashes.items() if (ROOT/name).resolve()==database.resolve())
++after=hashlib.sha256(database.read_bytes()).hexdigest()
++expected=json.loads((BASE/'incident_record_hashes.json').read_text())
++with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True) as conn:
++    conn.row_factory=sqlite3.Row
++    verified=[]
++    for item in expected:
++        row=conn.execute('SELECT * FROM conversation_turns WHERE turn_id=?',(item['turn_id'],)).fetchone()
++        actual=hashlib.sha256(json.dumps(dict(row),sort_keys=True,default=str).encode()).hexdigest() if row else None
++        verified.append(actual==item['sha256'] and item['exists'])
++    conversations={item['conversation_id'] for item in expected}
++    present=sum(conn.execute('SELECT count(*) FROM conversations WHERE conversation_id=?',(ref,)).fetchone()[0] for ref in conversations)
++snapshots=[p for p in BASE.rglob('*.py')]
++edited=[p.relative_to(BASE).as_posix() for p in snapshots if p.read_bytes()!=(ROOT/p.relative_to(BASE)).read_bytes()]
++new=['services/database_test_isolation.py','sitecustomize.py','conftest.py','scripts/run_isolated_tests.py',
++     'scripts/install_test_safeguard.py','backend/test_database_isolation.py','scratch/verify_isolation_preservation.py']
++parts=[]
++for name in edited+new:
++    text=(ROOT/name).read_text(encoding='utf-8');ast.parse(text)
++    old=(BASE/name).read_text(encoding='utf-8') if (BASE/name).exists() else ''
++    parts.extend(difflib.unified_diff(old.splitlines(True),text.splitlines(True),fromfile='before/'+name,tofile='after/'+name))
++(ROOT/'reports/test_isolation_incremental_diff.txt').write_text(''.join(parts),encoding='utf-8')
++git=subprocess.run(['git','diff','--check'],cwd=ROOT,capture_output=True)
++status=subprocess.check_output(['git','status','--porcelain','-uall'],cwd=ROOT).decode()
++(ROOT/'reports/test_isolation_final_git_status.txt').write_text(status,encoding='utf-8')
++result={'workspace_database_sha256_before':before,'workspace_database_sha256_after':after,'workspace_database_unchanged':before==after,
++        'baseline_files_checked':len(hashes),'missing_preexisting_files':missing,'changed_preexisting_files':changed,
++        'private_files_checked':len(private),'private_file_changes':private_changed,
++        'incident_turns_checked':len(expected),'incident_turns_identical':all(verified),
++        'incident_conversations_checked':len(conversations),'incident_conversations_present':present,
++        'ast_checks_passed':True,'git_diff_check_passed':git.returncode==0,
++        'modified_tracked_files':sum(not s.startswith('??') for s in status.splitlines()),
++        'untracked_files':sum(s.startswith('??') for s in status.splitlines()),
++        'startup_hook':str(ROOT/'.venv/Lib/site-packages/vaanishield_test_isolation.pth')}
++(ROOT/'reports/test_isolation_preservation.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
++print(json.dumps(result,indent=2))
++assert before==after and not private_changed and not missing and all(verified) and present==len(conversations) and git.returncode==0

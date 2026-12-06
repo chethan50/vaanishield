@@ -183,6 +183,20 @@ class VaaniShieldAPI:
             **kwargs,
         )
 
+    def get_voice_profile(self):
+        return self._json("GET", "/api/v1/me/voice-profile")
+
+    def add_voice_sample(self, wav_bytes: bytes):
+        import base64
+
+        return self._json(
+            "POST", "/api/v1/me/voice-profile/samples",
+            json={"audio_base64": base64.b64encode(wav_bytes).decode("ascii")},
+        )
+
+    def delete_voice_profile(self):
+        return self._json("DELETE", "/api/v1/me/voice-profile")
+
     def get_demo_session(self):
         return self._json("GET", "/api/v1/auth/demo/session")
 
@@ -227,6 +241,19 @@ class VaaniShieldAPI:
             "POST", "/api/v1/voice/uploads", expected=(201,),
             files={"file": (filename, content, media_type)},
         )
+
+    def get_turn_progress(self, client_turn_id):
+        """Short status of an in-flight assistant turn, e.g. 'Checking your transactions…'."""
+        return self._json(
+            "GET", f"/api/v1/assistant/turns/{client_turn_id}/progress", expected=(200,), timeout=3,
+        )
+
+    def progress_reader(self):
+        """A second client with the same sign-in, for polling while a turn request is running."""
+        session = requests.Session()
+        session.cookies.update(self.session.cookies)
+        session.headers.update(self.session.headers)
+        return VaaniShieldAPI(self.base_url, session=session, timeout=3)
 
     def send_assistant_turn(self, payload: dict):
         return self._json(

@@ -2,7 +2,7 @@
 
 Creates an isolated temporary SQLite database outside the workspace, seeds
 standard demo customer data plus the 10 synthetic multichannel payment
-scenarios for Arjun Sharma (arjun@example.com), and launches FastAPI + Streamlit
+scenarios for Chethan (arjun@example.com), and launches FastAPI + Streamlit
 without touching data/vaanishield.db.
 """
 

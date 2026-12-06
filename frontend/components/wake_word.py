@@ -4,8 +4,11 @@ from frontend.components.voice_composer import render_compact_voice
 
 def render_wake_word_listener(st, state, api):
     from frontend.api_client import APIError
-    from frontend.pages.assistant import _api_error, _handle_voice_event, _load_history
+    from frontend.pages.assistant import LIVE_STATUS_SLOT_KEY, _api_error, _handle_voice_event, _load_history
 
+    # Voice turns keep their own listening/thinking states; never reuse the chat's
+    # status placeholder from a previous script run.
+    state.pop(LIVE_STATUS_SLOT_KEY, None)
     with st.container(key="vaani-wake-host"):
         event = render_compact_voice(state)
     if isinstance(event, dict) and event.get("id") not in state.get("voice_component_processed_ids", set()):

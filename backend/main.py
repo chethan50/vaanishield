@@ -30,6 +30,8 @@ from backend.investigation_routes import router as investigation_router
 from backend.account_application_routes import router as account_application_router
 from backend.sms_threat_routes import router as sms_threat_router
 from backend.scam_report_routes import router as scam_report_router
+from backend.voice_profile_routes import router as voice_profile_router
+from backend import production
 
 from services.banking_service import (
     get_customer_profile_by_key,
@@ -68,6 +70,9 @@ app = FastAPI(
     title="VaaniShield API",
     description="Synthetic banking and financial intelligence API",
     version="1.0.0",
+    docs_url="/docs" if production.docs_enabled() else None,
+    redoc_url="/redoc" if production.docs_enabled() else None,
+    openapi_url="/openapi.json" if production.docs_enabled() else None,
 )
 
 app.include_router(voice_router)
@@ -94,13 +99,18 @@ app.include_router(transaction_risk_router)
 app.include_router(investigation_router)
 app.include_router(account_application_router)
 app.include_router(sms_threat_router)
+app.include_router(voice_profile_router)
 app.include_router(scam_report_router)
 
 
 @app.on_event("startup")
 def initialize_database_on_startup():
     """Create or migrate the schema without seeding or resetting data."""
+    production.check_startup_config()
     initialize_database()
+    if production.is_production():
+        from services.database import enable_write_ahead_log
+        enable_write_ahead_log()
     cleanup_expired_pending_actions()
     cleanup_expired_investigation_actions()
     start_cleanup_worker()
@@ -120,20 +130,17 @@ def stop_audio_cleanup_on_shutdown():
     stop_transcript_cleanup_worker()
 
 
-# Local frontend development only.
-# Restrict origins before production deployment.
+# Browser origins come from VAANISHIELD_CORS_ORIGINS (local dev ports by default;
+# none in production, where the Streamlit server calls the API server-side).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:8501",
-        "http://127.0.0.1:8501",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=production.cors_origins(),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "Authorization", "X-Requested-With", "Idempotency-Key"],
 )
+app.add_middleware(production.RequestSizeLimitMiddleware)
+app.add_middleware(production.SecurityHeadersMiddleware)
 
 
 def validate_customer(
@@ -195,6 +202,18 @@ def root():
 
 @app.get("/health")
 def health():
+    """Liveness and readiness: the process answers and the database is reachable."""
+    from services.database import get_connection
+
+    try:
+        conn = get_connection()
+        try:
+            conn.execute("SELECT 1").fetchone()
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 - report unhealthy, never the error text
+        logging.getLogger("uvicorn.error").exception("health_check_database_failed")
+        raise HTTPException(status_code=503, detail="Database unavailable.")
     return {"status": "healthy"}
 
 

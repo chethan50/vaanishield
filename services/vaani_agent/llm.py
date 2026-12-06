@@ -6,7 +6,20 @@ rate limited or unavailable the next model in the chain is tried immediately.
 
 Configure with ``VAANISHIELD_AGENT_MODELS``, a comma-separated list of
 ``provider:model`` entries, e.g.
-``groq:openai/gpt-oss-120b,gemini:gemini-3.8-flash,groq:openai/gpt-oss-20b``.
+``groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,gemini:gemini-3.8-flash``.
+
+Groq models come first because they answer fastest; when the large Groq model
+is out of its per-minute token budget, the smaller Groq model is usually still
+free and much quicker than falling back to Gemini. Gemini flash-lite comes
+before gemini-3.8-flash: on the free tier 3.8-flash often answers "503 high
+demand" only after ~5s, while flash-lite replies in under a second.
+
+Every call is timed into the latency log (see ``latency.py``).
+
+A model that hangs must not hold the customer's reply hostage, so each attempt
+has its own time limit: short while another model can still take over, longer
+for the last model in the chain (``VAANISHIELD_AGENT_MODEL_TIMEOUT`` and
+``VAANISHIELD_AGENT_LAST_MODEL_TIMEOUT``, in seconds).
 """
 
 from __future__ import annotations
@@ -20,22 +33,49 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from services import turn_progress
+from services.vaani_agent import latency
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL_CHAIN = (
     "groq:openai/gpt-oss-120b,"
-    "gemini:gemini-3.8-flash,"
-    "gemini:gemini-3.5-flash-lite,"
     "groq:openai/gpt-oss-20b,"
+    "gemini:gemini-3.5-flash-lite,"
+    "gemini:gemini-3.8-flash,"
     "groq:qwen/qwen3.8-27b"
 )
 
 # A model that failed with a rate limit is skipped until this many seconds pass.
 _COOLDOWN_SECONDS = 45.0
 _cooldowns: dict[str, float] = {}
+# A model that keeps answering "unavailable" rests longer each time: 1, 5, then 15 minutes.
+_UNAVAILABLE_COOLDOWNS = (60.0, 300.0, 900.0)
+_unavailable_streak: dict[str, int] = {}
 # Groq reports each model's remaining token budget; models that cannot fit the
 # request are skipped instead of being called only to return HTTP 429.
 _budgets: dict[str, tuple[int, float]] = {}  # tag -> (remaining tokens, monotonic reset time)
+
+
+# Seconds one model may take while another model can still take over, and for
+# the last model left. Healthy calls finish in about 0.5-2s.
+_ATTEMPT_TIMEOUT_SECONDS = 10.0
+_LAST_ATTEMPT_TIMEOUT_SECONDS = 20.0
+
+
+def _env_seconds(name: str, default: float) -> float:
+    try:
+        value = float(os.getenv(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def attempt_timeout(is_last: bool) -> float:
+    """Time limit for one model attempt within a chat call."""
+    if is_last:
+        return _env_seconds("VAANISHIELD_AGENT_LAST_MODEL_TIMEOUT", _LAST_ATTEMPT_TIMEOUT_SECONDS)
+    return _env_seconds("VAANISHIELD_AGENT_MODEL_TIMEOUT", _ATTEMPT_TIMEOUT_SECONDS)
 
 
 def _seconds(text: str | None) -> float | None:
@@ -66,6 +106,29 @@ def _has_budget(tag: str, needed: int) -> bool:
     return remaining >= needed
 
 
+def nullable_optionals(schema):
+    """Let optional tool parameters be null.
+
+    gpt-oss often fills an unused optional field with null ("group_by": null).
+    Groq checks tool calls against the schema and rejects that with HTTP 400,
+    which costs a fallback to another model, so optional fields accept null and
+    null values are then dropped as "not given".
+    """
+    if not isinstance(schema, dict) or not isinstance(schema.get("properties"), dict):
+        return schema
+    required = set(schema.get("required") or [])
+    properties = {}
+    for name, prop in schema["properties"].items():
+        if name in required or not isinstance(prop, dict) or not isinstance(prop.get("type"), str):
+            properties[name] = prop
+            continue
+        prop = {**prop, "type": [prop["type"], "null"]}
+        if isinstance(prop.get("enum"), list):
+            prop["enum"] = [*prop["enum"], None]
+        properties[name] = prop
+    return {**schema, "properties": properties}
+
+
 class AgentLLMError(RuntimeError):
     """Every configured model failed for this request."""
 
@@ -84,6 +147,8 @@ class ChatResult:
     model: str = ""
     # Provider-native assistant message, replayed verbatim on the same model.
     raw: Any = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
 
 
 def _is_configured(value: str | None) -> bool:
@@ -142,6 +207,7 @@ class AgentLLM:
         max_tokens: int = 900,
         temperature: float = 0.2,
         prefer: str | None = None,
+        purpose: str = "turn",
     ) -> ChatResult:
         order = list(self.chain)
         if prefer:
@@ -151,41 +217,72 @@ class AgentLLM:
         ready = [m for m in order if _cooldowns.get(f"{m[0]}:{m[1]}", 0) <= now
                  and _has_budget(f"{m[0]}:{m[1]}", needed)]
         cooling = [m for m in order if m not in ready]
+        call: dict[str, Any] = {
+            "purpose": purpose, "model": None, "ok": False, "ms": 0, "est_tokens": needed,
+            "tools": len(tools or []), "skipped": [f"{p}:{m}" for p, m in cooling], "failed": [],
+        }
+        started = time.perf_counter()
         last_error: Exception | None = None
-        for provider, model in ready + cooling:
-            tag = f"{provider}:{model}"
-            try:
-                if provider == "groq":
-                    result = self._groq_chat(model, messages, tools, max_tokens, temperature)
-                else:
-                    result = self._gemini_chat(model, messages, tools, max_tokens, temperature)
-                result.model = tag
-                return result
-            except Exception as exc:  # noqa: BLE001 - every provider failure falls through
-                kind = _classify(exc)
-                last_error = exc
-                logger.warning("agent_llm_fallback model=%s kind=%s error=%s", tag, kind, type(exc).__name__)
-                if kind == "rate_limited":
-                    retry_after = None
-                    response = getattr(exc, "response", None)
-                    if response is not None:
-                        headers = getattr(response, "headers", {}) or {}
-                        retry_after = _seconds(headers.get("retry-after")) or _seconds(headers.get("x-ratelimit-reset-tokens"))
-                    _cooldowns[tag] = time.monotonic() + min(_COOLDOWN_SECONDS, max(3.0, retry_after or _COOLDOWN_SECONDS))
-                elif kind == "unavailable":
-                    _cooldowns[tag] = time.monotonic() + 60.0
-                continue
-        raise AgentLLMError("All assistant models are busy right now.") from last_error
+        try:
+            attempts = ready + cooling
+            for index, (provider, model) in enumerate(attempts):
+                tag = f"{provider}:{model}"
+                timeout = attempt_timeout(is_last=index == len(attempts) - 1)
+                attempt_started = time.perf_counter()
+                try:
+                    if provider == "groq":
+                        result = self._groq_chat(model, messages, tools, max_tokens, temperature, timeout)
+                    else:
+                        result = self._gemini_chat(model, messages, tools, max_tokens, temperature, timeout)
+                    result.model = tag
+                    _unavailable_streak.pop(tag, None)
+                    call.update(
+                        model=tag, ok=True, model_ms=latency.elapsed_ms(attempt_started),
+                        prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,
+                        tool_calls=len(result.tool_calls),
+                        remaining_tokens=_budgets.get(tag, (None, 0.0))[0] if provider == "groq" else None,
+                    )
+                    return result
+                except Exception as exc:  # noqa: BLE001 - every provider failure falls through
+                    kind = _classify(exc)
+                    last_error = exc
+                    call["failed"].append({
+                        "model": tag, "kind": kind, "ms": latency.elapsed_ms(attempt_started), "timeout_s": timeout,
+                    })
+                    logger.warning("agent_llm_fallback model=%s kind=%s error=%s", tag, kind, type(exc).__name__)
+                    self._cool_down(tag, kind, exc)
+                    if purpose == "turn":
+                        turn_progress.report("fallback", "Busy moment, switching to another model…")
+                    continue
+            raise AgentLLMError("All assistant models are busy right now.") from last_error
+        finally:
+            call["ms"] = latency.elapsed_ms(started)
+            latency.note_call(call)
+
+    @staticmethod
+    def _cool_down(tag: str, kind: str, exc: Exception) -> None:
+        """Skip a model that is rate limited or down until it is likely to answer again."""
+        if kind == "rate_limited":
+            retry_after = None
+            response = getattr(exc, "response", None)
+            if response is not None:
+                headers = getattr(response, "headers", {}) or {}
+                retry_after = _seconds(headers.get("retry-after")) or _seconds(headers.get("x-ratelimit-reset-tokens"))
+            _cooldowns[tag] = time.monotonic() + min(_COOLDOWN_SECONDS, max(3.0, retry_after or _COOLDOWN_SECONDS))
+        elif kind == "unavailable":
+            streak = _unavailable_streak.get(tag, 0)
+            _unavailable_streak[tag] = streak + 1
+            _cooldowns[tag] = time.monotonic() + _UNAVAILABLE_COOLDOWNS[min(streak, len(_UNAVAILABLE_COOLDOWNS) - 1)]
 
     # -------------------------------------------------------------------- groq
     def _groq_client(self):
         if self._groq is None:
             from groq import Groq
 
-            self._groq = Groq(api_key=os.environ["GROQ_API_KEY"], timeout=30.0, max_retries=0)
+            self._groq = Groq(api_key=os.environ["GROQ_API_KEY"], timeout=_LAST_ATTEMPT_TIMEOUT_SECONDS, max_retries=0)
         return self._groq
 
-    def _groq_chat(self, model, messages, tools, max_tokens, temperature) -> ChatResult:
+    def _groq_chat(self, model, messages, tools, max_tokens, temperature, timeout=None) -> ChatResult:
         payload = []
         for message in messages:
             role = message["role"]
@@ -215,8 +312,11 @@ class AgentLLM:
             "temperature": temperature,
             "max_completion_tokens": max_tokens,
         }
+        if timeout:
+            kwargs["timeout"] = timeout
         if tools:
-            kwargs["tools"] = [{"type": "function", "function": tool} for tool in tools]
+            kwargs["tools"] = [{"type": "function", "function": {**tool, "parameters": nullable_optionals(tool.get("parameters"))}}
+                               for tool in tools]
             kwargs["tool_choice"] = "auto"
         if model.startswith("openai/gpt-oss"):
             kwargs["reasoning_effort"] = "low"
@@ -237,8 +337,15 @@ class AgentLLM:
                 arguments = json.loads(call.function.arguments or "{}")
             except json.JSONDecodeError:
                 arguments = {}
+            if isinstance(arguments, dict):
+                arguments = {k: v for k, v in arguments.items() if v is not None}  # null = not given
             calls.append(ToolCall(id=call.id or uuid.uuid4().hex, name=call.function.name, arguments=arguments or {}))
-        return ChatResult(text=(choice.content or "").strip(), tool_calls=calls)
+        usage = getattr(response, "usage", None)
+        return ChatResult(
+            text=(choice.content or "").strip(), tool_calls=calls,
+            prompt_tokens=getattr(usage, "prompt_tokens", None),
+            completion_tokens=getattr(usage, "completion_tokens", None),
+        )
 
     # ------------------------------------------------------------------ gemini
     def _gemini_client(self):
@@ -248,11 +355,11 @@ class AgentLLM:
 
             self._gemini = genai.Client(
                 api_key=os.environ["GEMINI_API_KEY"],
-                http_options=types.HttpOptions(timeout=25_000),
+                http_options=types.HttpOptions(timeout=int(_LAST_ATTEMPT_TIMEOUT_SECONDS * 1000)),
             )
         return self._gemini
 
-    def _gemini_chat(self, model, messages, tools, max_tokens, temperature) -> ChatResult:
+    def _gemini_chat(self, model, messages, tools, max_tokens, temperature, timeout=None) -> ChatResult:
         from google.genai import types
 
         system_parts = []
@@ -317,6 +424,8 @@ class AgentLLM:
                 for tool in tools
             ])]
             config_kwargs["automatic_function_calling"] = types.AutomaticFunctionCallingConfig(disable=True)
+        if timeout:
+            config_kwargs["http_options"] = types.HttpOptions(timeout=int(timeout * 1000))
         response = self._gemini_client().models.generate_content(
             model=model, contents=merged, config=types.GenerateContentConfig(**config_kwargs),
         )
@@ -330,4 +439,11 @@ class AgentLLM:
                 calls.append(ToolCall(id=fc.id or uuid.uuid4().hex, name=fc.name, arguments=dict(fc.args or {})))
             elif getattr(part, "text", None) and not getattr(part, "thought", False):
                 texts.append(part.text)
-        return ChatResult(text="".join(texts).strip(), tool_calls=calls, raw=candidate.content)
+        usage = getattr(response, "usage_metadata", None)
+        completion = None
+        if usage is not None and getattr(usage, "candidates_token_count", None) is not None:
+            completion = int(usage.candidates_token_count) + int(getattr(usage, "thoughts_token_count", 0) or 0)
+        return ChatResult(
+            text="".join(texts).strip(), tool_calls=calls, raw=candidate.content,
+            prompt_tokens=getattr(usage, "prompt_token_count", None), completion_tokens=completion,
+        )

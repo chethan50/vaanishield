@@ -1,0 +1,8 @@
+VaaniShield database initialized successfully!
+Verified disposable root; workspace DB is not opened by SQLite.
+Modules: ['backend.test_provider_egress']
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 0.034s
+
+OK

@@ -1,0 +1,417 @@
+ M .gitignore
+ M backend/account_application_routes.py
+ M backend/agent_routes.py
+ M backend/api_models.py
+ M backend/assistant_routes.py
+ M backend/assistant_voice_routes.py
+ M backend/auth.py
+ M backend/customer_routes.py
+ M backend/main.py
+ M backend/test_account_correction.py
+ M backend/test_account_opening.py
+ M backend/test_assistant_service.py
+ M backend/test_auth.py
+ M backend/test_conversational_support_assistant.py
+ M backend/test_customer_routes.py
+ M backend/test_customer_support_api.py
+ M backend/test_customer_support_assistant.py
+ M backend/test_legacy_customer_routes.py
+ M backend/test_llm_integration.py
+ M backend/test_pending_action_confirmation.py
+ M backend/test_phase3_refinements.py
+ M backend/test_phase3_unified_agent.py
+ M backend/test_phase4_voice_support.py
+ M backend/test_post_demo_refinements.py
+ M backend/test_prisma_speech.py
+ M backend/test_scam_assessments.py
+ M backend/test_scam_voice_assessments.py
+ M backend/test_speech_integration.py
+ M backend/test_transaction_risk_assistant.py
+ M backend/voice_routes.py
+ M data/audio/warning_kn.wav
+ M frontend/api_client.py
+ M frontend/app.py
+ M frontend/assets/styles.css
+ M frontend/components/account_application_chat.py
+ M frontend/components/conversation.py
+ M frontend/components/fintech_ui.py
+ M frontend/components/floating_assistant.py
+ M frontend/components/voice_capture/voice.js
+ M frontend/components/voice_composer.py
+ M frontend/components/wake_word.py
+ M frontend/pages/account_opening.py
+ M frontend/pages/assistant.py
+ M frontend/session_state.py
+ M frontend/test_assistant_submission.py
+ M frontend/test_kyc_chat_upload.py
+ M frontend/test_phase3_voice_bridge.py
+ M frontend/test_phase5_copilot_ux.py
+ M frontend/test_session_state.py
+ M frontend/test_voice_lifecycle.js
+ M services/account_application_assistant.py
+ M services/account_application_service.py
+ M services/agent_tools.py
+ M services/assistant_service.py
+ M services/banking_service.py
+ M services/database.py
+ M services/gnani_speech.py
+ M services/llm_adapters.py
+ M services/llm_interfaces.py
+ M services/notification_service.py
+ M services/pending_action_service.py
+ M services/seed_data.py
+ M services/speech_adapters.py
+ M services/support_draft_service.py
+?? backend/card_workflow_routes.py
+?? backend/kyc_test_fixtures.py
+?? backend/loan_advisor_routes.py
+?? backend/loan_eligibility_routes.py
+?? backend/loan_simulation_routes.py
+?? backend/test_account_onboarding_lifecycle.py
+?? backend/test_account_opening_enhancement.py
+?? backend/test_account_provisioning.py
+?? backend/test_account_readiness.py
+?? backend/test_assistant_reliability.py
+?? backend/test_card_assistant.py
+?? backend/test_card_migration.py
+?? backend/test_card_operations.py
+?? backend/test_card_replacements.py
+?? backend/test_card_workflow_assistant.py
+?? backend/test_card_workflow_migration.py
+?? backend/test_demo_reliability.py
+?? backend/test_interrupted_support_workflow.py
+?? backend/test_kyc_pdf_upload.py
+?? backend/test_loan_phase1.py
+?? backend/test_loan_phase2a.py
+?? backend/test_loan_phase2b.py
+?? backend/test_loan_phase2b_security_verification.py
+?? backend/test_loan_phase3a.py
+?? backend/test_loan_phase3b.py
+?? backend/test_loan_phase3c.py
+?? backend/test_loan_phase3d.py
+?? backend/test_loan_phase3e.py
+?? backend/test_phase2a_security.py
+?? backend/test_task1_regressions.py
+?? backend/test_task1_support_workflow.py
+?? backend/test_task1b_acceptance.py
+?? backend/test_task2_multilingual_intelligence.py
+?? backend/test_task2b_natural_voice_and_reports.py
+?? backend/test_task3_conversational_intelligence.py
+?? frontend/browser_test_support.py
+?? frontend/components/card_operations.py
+?? frontend/components/card_workflows.py
+?? frontend/components/loan_advisor.py
+?? frontend/components/loan_eligibility.py
+?? frontend/components/loan_simulator.py
+?? frontend/security_helpers.py
+?? frontend/test_account_choice_layout.py
+?? frontend/test_account_onboarding_lifecycle.py
+?? frontend/test_account_opening_enhancement.py
+?? frontend/test_account_provisioning.py
+?? frontend/test_account_ux_refinement.py
+?? frontend/test_card_operations.py
+?? frontend/test_card_replacements.py
+?? frontend/test_card_workflow_layout.py
+?? frontend/test_demo_processing_readability.py
+?? frontend/test_interrupted_support_composer.py
+?? frontend/test_kyc_pdf_upload.py
+?? frontend/test_loan_phase1_ui.py
+?? frontend/test_loan_phase2a_ui.py
+?? frontend/test_loan_phase2b_ui.py
+?? frontend/test_loan_phase3a_ui.py
+?? frontend/test_loan_phase3b_ui.py
+?? frontend/test_loan_phase3c_ui.py
+?? frontend/test_loan_phase3d_ui.py
+?? frontend/test_loan_phase3e_ui.py
+?? frontend/test_phase2a_security_ui.py
+?? frontend/test_sign_out.py
+?? frontend/test_task1b_layout_and_sync.py
+?? reports/AUTONOMOUS_ENGINEERING_SPRINT_REPORT.md
+?? reports/VAANISHIELD_COMPREHENSIVE_TECHNICAL_AUDIT.md
+?? reports/account_enhancement_backend_tests.txt
+?? reports/account_enhancement_database_verification.json
+?? reports/account_enhancement_frontend_tests.txt
+?? reports/account_enhancement_git_status.txt
+?? reports/account_enhancement_initial_tests.txt
+?? reports/account_enhancement_new_backend_tests.txt
+?? reports/account_enhancement_new_tests.txt
+?? reports/account_enhancement_preservation.json
+?? reports/account_enhancement_regression_tests.txt
+?? reports/account_enhancement_unified_agent_tests.txt
+?? reports/account_enhancement_voice_tests.txt
+?? reports/account_opening_enhancement.md
+?? reports/account_opening_ux_refinement.md
+?? reports/account_ux_additional_tests.txt
+?? reports/account_ux_backend_tests.txt
+?? reports/account_ux_browser_startup.json
+?? reports/account_ux_choice_layout.json
+?? reports/account_ux_database_verification.json
+?? reports/account_ux_focused_tests.txt
+?? reports/account_ux_frontend_tests.txt
+?? reports/account_ux_git_status.txt
+?? reports/account_ux_incremental_diff.txt
+?? reports/account_ux_initial_tests.txt
+?? reports/account_ux_layout_tests.txt
+?? reports/account_ux_optional_browser_test.txt
+?? reports/account_ux_preservation.json
+?? reports/account_ux_streamlit_startup.json
+?? reports/account_ux_streamlit_startup.txt
+?? reports/account_ux_voice_tests.txt
+?? reports/assistant_latency_after.json
+?? reports/assistant_latency_before.json
+?? reports/assistant_reliability.md
+?? reports/assistant_reliability_test_results.json
+?? reports/benchmark_assistant_latency.py
+?? reports/card_foundation_additional_tests.txt
+?? reports/card_foundation_backend_initial_regression.txt
+?? reports/card_foundation_backend_tests.txt
+?? reports/card_foundation_contract_tests.txt
+?? reports/card_foundation_final_focused_tests.txt
+?? reports/card_foundation_focused_tests.txt
+?? reports/card_foundation_frontend_tests.txt
+?? reports/card_foundation_git_status.txt
+?? reports/card_foundation_incremental_diff.txt
+?? reports/card_foundation_initial_tests.txt
+?? reports/card_foundation_migration_tests.txt
+?? reports/card_foundation_preservation.json
+?? reports/card_foundation_reference_integration_tests.txt
+?? reports/card_foundation_reference_privacy_test.txt
+?? reports/card_foundation_regression_fix_tests.txt
+?? reports/card_foundation_service_tests.txt
+?? reports/card_foundation_voice_tests.txt
+?? reports/card_replacement_assistant_tests.txt
+?? reports/card_replacement_backend_tests.txt
+?? reports/card_replacement_button_contrast.json
+?? reports/card_replacement_chat_ui_debug.txt
+?? reports/card_replacement_focused_tests.txt
+?? reports/card_replacement_frontend_tests.txt
+?? reports/card_replacement_git_status.txt
+?? reports/card_replacement_incremental_diff.txt
+?? reports/card_replacement_initial_tests.txt
+?? reports/card_replacement_integration_initial_tests.txt
+?? reports/card_replacement_migration_tests.txt
+?? reports/card_replacement_preservation.json
+?? reports/card_replacement_service_tests.txt
+?? reports/card_replacement_streamlit_startup.json
+?? reports/card_replacement_streamlit_startup.txt
+?? reports/card_replacement_voice_tests.txt
+?? reports/demo_backend_results.json
+?? reports/demo_frontend_results.json
+?? reports/final_demo_reliability.md
+?? reports/hands_free_workflow.md
+?? reports/kyc_pdf_upload_backend_tests.txt
+?? reports/kyc_pdf_upload_fix.md
+?? reports/kyc_pdf_upload_fixture_inspection.json
+?? reports/kyc_pdf_upload_focused_tests.txt
+?? reports/kyc_pdf_upload_frontend_tests.txt
+?? reports/kyc_pdf_upload_git_status.txt
+?? reports/kyc_pdf_upload_preservation.json
+?? reports/loan3c_backend_tests.txt
+?? reports/loan3c_existing_account_contract_check.txt
+?? reports/loan3c_final_git_status.txt
+?? reports/loan3c_final_routing_tests.txt
+?? reports/loan3c_focused_tests.txt
+?? reports/loan3c_frontend_tests.txt
+?? reports/loan3c_incremental_diff.txt
+?? reports/loan3c_loan_regressions.txt
+?? reports/loan3c_loan_regressions_output.txt
+?? reports/loan3c_preservation.json
+?? reports/loan3c_voice_tests.txt
+?? reports/loan3d_backend_tests.txt
+?? reports/loan3d_final_git_status.txt
+?? reports/loan3d_focused_tests.txt
+?? reports/loan3d_frontend_tests.txt
+?? reports/loan3d_incremental_diff.txt
+?? reports/loan3d_loan_regressions.txt
+?? reports/loan3d_loan_regressions_output.txt
+?? reports/loan3d_preservation.json
+?? reports/loan3d_voice_tests.txt
+?? reports/loan3e_backend_tests.txt
+?? reports/loan3e_final_git_status.txt
+?? reports/loan3e_focused_tests.txt
+?? reports/loan3e_frontend_tests.txt
+?? reports/loan3e_incremental_diff.txt
+?? reports/loan3e_loan_regressions.txt
+?? reports/loan3e_loan_regressions_output.txt
+?? reports/loan3e_preservation.json
+?? reports/loan3e_voice_tests.txt
+?? reports/loan_management_existing_functionality_audit.md
+?? reports/loan_management_phase1_implementation.md
+?? reports/loan_management_phase2a_implementation.md
+?? reports/loan_management_phase2b_implementation.md
+?? reports/loan_management_phase2b_security_verification.md
+?? reports/loan_management_phase3a_implementation.md
+?? reports/loan_management_phase3b_correctness_hardening.md
+?? reports/loan_management_phase3b_implementation.md
+?? reports/loan_management_phase3b_recovery_audit.md
+?? reports/loan_management_phase3b_security_correctness_audit.md
+?? reports/loan_management_phase3c_implementation.md
+?? reports/loan_management_phase3d_implementation.md
+?? reports/loan_management_phase3e_implementation.md
+?? reports/logout_backend_auth_tests.txt
+?? reports/logout_frontend_tests.txt
+?? reports/logout_session_state_fix.md
+?? reports/logout_targeted_tests.txt
+?? reports/logout_voice_tests.txt
+?? reports/lost_stolen_card_replacements.md
+?? reports/phase2b1_account_provisioning.md
+?? reports/phase2b1_backend_tests.txt
+?? reports/phase2b1_frontend_tests.txt
+?? reports/phase2b1_git_status.txt
+?? reports/phase2b1_initial_tests.txt
+?? reports/phase2b1_migration_verification.json
+?? reports/phase2b1_provisioning_tests.txt
+?? reports/phase2b1_targeted_tests.txt
+?? reports/phase2b1_ui_tests.txt
+?? reports/phase2b1_voice_tests.txt
+?? reports/secure_card_operations_foundation.md
+?? scratch/account_ux_baseline/frontend/assets/styles.css
+?? scratch/account_ux_baseline/frontend/components/floating_assistant.py
+?? scratch/account_ux_baseline/frontend/pages/account_opening.py
+?? scratch/account_ux_baseline/frontend/pages/assistant.py
+?? scratch/account_ux_baseline/frontend/test_account_onboarding_lifecycle.py
+?? scratch/account_ux_baseline/frontend/test_account_opening_enhancement.py
+?? scratch/account_ux_baseline/frontend/test_demo_processing_readability.py
+?? scratch/account_ux_baseline/frontend/test_interrupted_support_composer.py
+?? scratch/account_ux_baseline/frontend/test_task1b_layout_and_sync.py
+?? scratch/account_ux_baseline/git_status.txt
+?? scratch/account_ux_baseline/manifest.json
+?? scratch/account_ux_baseline/private_hashes.json
+?? scratch/account_ux_baseline/services/account_application_assistant.py
+?? scratch/account_ux_baseline/services/account_application_service.py
+?? scratch/account_ux_baseline/services/onboarding_policy.py
+?? scratch/card_foundation_baseline/backend/agent_routes.py
+?? scratch/card_foundation_baseline/backend/api_models.py
+?? scratch/card_foundation_baseline/backend/customer_routes.py
+?? scratch/card_foundation_baseline/backend/test_assistant_service.py
+?? scratch/card_foundation_baseline/backend/test_legacy_customer_routes.py
+?? scratch/card_foundation_baseline/backend/test_phase2a_security.py
+?? scratch/card_foundation_baseline/backend/test_post_demo_refinements.py
+?? scratch/card_foundation_baseline/database_logical_hashes.json
+?? scratch/card_foundation_baseline/frontend/api_client.py
+?? scratch/card_foundation_baseline/frontend/app.py
+?? scratch/card_foundation_baseline/frontend/components/conversation.py
+?? scratch/card_foundation_baseline/frontend/security_helpers.py
+?? scratch/card_foundation_baseline/frontend/session_state.py
+?? scratch/card_foundation_baseline/frontend/test_phase2a_security_ui.py
+?? scratch/card_foundation_baseline/git_status.txt
+?? scratch/card_foundation_baseline/manifest.json
+?? scratch/card_foundation_baseline/private_hashes.json
+?? scratch/card_foundation_baseline/services/agent_tools.py
+?? scratch/card_foundation_baseline/services/assistant_service.py
+?? scratch/card_foundation_baseline/services/banking_service.py
+?? scratch/card_foundation_baseline/services/database.py
+?? scratch/card_foundation_baseline/services/pending_action_service.py
+?? scratch/card_replacement_baseline/backend/api_models.py
+?? scratch/card_replacement_baseline/backend/customer_routes.py
+?? scratch/card_replacement_baseline/backend/main.py
+?? scratch/card_replacement_baseline/backend/test_card_migration.py
+?? scratch/card_replacement_baseline/database_logical_hashes.json
+?? scratch/card_replacement_baseline/frontend/api_client.py
+?? scratch/card_replacement_baseline/frontend/app.py
+?? scratch/card_replacement_baseline/frontend/assets/styles.css
+?? scratch/card_replacement_baseline/frontend/components/card_operations.py
+?? scratch/card_replacement_baseline/frontend/components/conversation.py
+?? scratch/card_replacement_baseline/frontend/session_state.py
+?? scratch/card_replacement_baseline/git_status.txt
+?? scratch/card_replacement_baseline/manifest.json
+?? scratch/card_replacement_baseline/private_hashes.json
+?? scratch/card_replacement_baseline/services/agent_tools.py
+?? scratch/card_replacement_baseline/services/assistant_service.py
+?? scratch/card_replacement_baseline/services/banking_service.py
+?? scratch/card_replacement_baseline/services/card_assistant.py
+?? scratch/card_replacement_baseline/services/card_operations.py
+?? scratch/card_replacement_baseline/services/card_privacy.py
+?? scratch/card_replacement_baseline/services/database.py
+?? scratch/card_replacement_baseline/services/notification_service.py
+?? scratch/card_replacement_baseline/services/pending_action_service.py
+?? scratch/check_card_replacement_startup.py
+?? scratch/inspect_loans.py
+?? scratch/kyc_pdf_upload_baseline/backend/account_application_routes.py
+?? scratch/kyc_pdf_upload_baseline/frontend/api_client.py
+?? scratch/kyc_pdf_upload_baseline/frontend/components/account_application_chat.py
+?? scratch/kyc_pdf_upload_baseline/frontend/pages/account_opening.py
+?? scratch/kyc_pdf_upload_baseline/git_status.txt
+?? scratch/kyc_pdf_upload_baseline/manifest.json
+?? scratch/kyc_pdf_upload_baseline/private_file_hashes.json
+?? scratch/kyc_pdf_upload_baseline/services/account_application_service.py
+?? scratch/kyc_pdf_upload_baseline/services/kyc_document_validation.py
+?? scratch/loan3c_baseline/backend/main.py
+?? scratch/loan3c_baseline/frontend/api_client.py
+?? scratch/loan3c_baseline/frontend/app.py
+?? scratch/loan3c_baseline/hashes.json
+?? scratch/loan3c_baseline/services/agent_tools.py
+?? scratch/loan3c_baseline/services/assistant_service.py
+?? scratch/loan3c_initial_status.txt
+?? scratch/loan3d_baseline/backend/main.py
+?? scratch/loan3d_baseline/frontend/api_client.py
+?? scratch/loan3d_baseline/frontend/app.py
+?? scratch/loan3d_baseline/hashes.json
+?? scratch/loan3d_baseline/services/agent_tools.py
+?? scratch/loan3d_baseline/services/assistant_service.py
+?? scratch/loan3d_initial_diff_stat.txt
+?? scratch/loan3d_initial_status.txt
+?? scratch/loan3e_baseline/backend/main.py
+?? scratch/loan3e_baseline/frontend/api_client.py
+?? scratch/loan3e_baseline/frontend/app.py
+?? scratch/loan3e_baseline/hashes.json
+?? scratch/loan3e_baseline/services/agent_tools.py
+?? scratch/loan3e_baseline/services/assistant_service.py
+?? scratch/loan3e_baseline/services/loan_simulation_service.py
+?? scratch/loan3e_initial_diff_stat.txt
+?? scratch/loan3e_initial_status.txt
+?? scratch/phase2b1_baseline/backend/account_application_routes.py
+?? scratch/phase2b1_baseline/backend/api_models.py
+?? scratch/phase2b1_baseline/frontend/api_client.py
+?? scratch/phase2b1_baseline/frontend/app.py
+?? scratch/phase2b1_baseline/frontend/pages/account_opening.py
+?? scratch/phase2b1_baseline/git_status.txt
+?? scratch/phase2b1_baseline/live_db_sha256.txt
+?? scratch/phase2b1_baseline/manifest.json
+?? scratch/phase2b1_baseline/services/account_application_assistant.py
+?? scratch/phase2b1_baseline/services/account_application_service.py
+?? scratch/phase2b1_baseline/services/banking_service.py
+?? scratch/phase2b1_baseline/services/database.py
+?? scratch/phase2b1_enhancement_baseline/backend/account_application_routes.py
+?? scratch/phase2b1_enhancement_baseline/backend/api_models.py
+?? scratch/phase2b1_enhancement_baseline/backend/test_phase3_unified_agent.py
+?? scratch/phase2b1_enhancement_baseline/db_row_digests.json
+?? scratch/phase2b1_enhancement_baseline/frontend/api_client.py
+?? scratch/phase2b1_enhancement_baseline/frontend/app.py
+?? scratch/phase2b1_enhancement_baseline/frontend/assets/styles.css
+?? scratch/phase2b1_enhancement_baseline/frontend/components/account_application_chat.py
+?? scratch/phase2b1_enhancement_baseline/frontend/pages/account_opening.py
+?? scratch/phase2b1_enhancement_baseline/git_status.txt
+?? scratch/phase2b1_enhancement_baseline/manifest.json
+?? scratch/phase2b1_enhancement_baseline/services/account_application_assistant.py
+?? scratch/phase2b1_enhancement_baseline/services/account_application_service.py
+?? scratch/phase2b1_enhancement_baseline/services/agent_tools.py
+?? scratch/phase2b1_enhancement_baseline/services/assistant_service.py
+?? scratch/phase2b1_enhancement_baseline/services/database.py
+?? scratch/run_account_ux_checks.py
+?? scratch/run_card_foundation_checks.py
+?? scratch/run_card_replacement_checks.py
+?? scratch/run_loan3c_checks.py
+?? scratch/run_loan3d_checks.py
+?? scratch/run_loan3e_checks.py
+?? scratch/test_loan_prompts.py
+?? scratch/verify_card_replacement_preservation.py
+?? services/assistant_diagnostics.py
+?? services/card_assistant.py
+?? services/card_operations.py
+?? services/card_privacy.py
+?? services/card_workflow_assistant.py
+?? services/card_workflows.py
+?? services/kyc_document_validation.py
+?? services/loan_advisor_assistant.py
+?? services/loan_advisor_service.py
+?? services/loan_eligibility_assistant.py
+?? services/loan_eligibility_service.py
+?? services/loan_health_service.py
+?? services/loan_payment_service.py
+?? services/loan_schedule_service.py
+?? services/loan_simulation_assistant.py
+?? services/loan_simulation_service.py
+?? services/onboarding_policy.py
+?? services/rate_limiter.py
+?? services/repayment_intelligence_service.py

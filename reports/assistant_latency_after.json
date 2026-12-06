@@ -1,0 +1,39 @@
+{
+  "samples_ms": [
+    104.32,
+    80.4,
+    86.45,
+    87.4,
+    89.47,
+    83.72,
+    85.3
+  ],
+  "median_ms": 86.45,
+  "provider_calls_per_turn": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "simulated_provider_delay_ms": 40,
+  "median_stage_totals_ms": {
+    "conversation_history": 1.13,
+    "database_fetch": 0.17,
+    "database_query": 15.42,
+    "intent_classification": 3.36,
+    "llm_generation": 40.55,
+    "request_setup_and_persistence": 16.21,
+    "response_formatting": 0.0,
+    "response_persistence": 13.88,
+    "tool_and_database": 7.61,
+    "tool_result_serialization": 0.02,
+    "tool_selection": 0.05
+  },
+  "live_provider": false,
+  "tool_result": "real_customer_scoped_temporary_SQLite",
+  "transaction_rows": 100,
+  "samples": 7
+}

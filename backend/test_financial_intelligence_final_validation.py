@@ -239,12 +239,12 @@ class FinancialIntelligenceFinalValidationTests(unittest.TestCase):
 
             # Voice round-trip: Timbre V2.5 -> /api/v1/voice/uploads -> Prisma V3 STT -> Assistant -> Timbre V2.5 TTS -> /api/v1/voice/responses/{id}
             voice_queries = [
-                ("How much did I spend this month?", "en-IN", "Kaveri"),
-                ("Where am I spending most of my money?", "en-IN", "Kaveri"),
-                ("How much money can I save based on my spending?", "en-IN", "Kaveri"),
-                ("What financial improvements do you recommend?", "en-IN", "Kaveri"),
-                ("Which category has increased the most?", "en-IN", "Kaveri"),
-                ("Give me a summary of my financial health.", "en-IN", "Kaveri"),
+                ("How much did I spend this month?", "en-IN", "Riyaa"),
+                ("Where am I spending most of my money?", "en-IN", "Riyaa"),
+                ("How much money can I save based on my spending?", "en-IN", "Riyaa"),
+                ("What financial improvements do you recommend?", "en-IN", "Riyaa"),
+                ("Which category has increased the most?", "en-IN", "Riyaa"),
+                ("Give me a summary of my financial health.", "en-IN", "Riyaa"),
             ]
             for idx, (spoken_prompt, lang, voice_name) in enumerate(voice_queries):
                 if live_mode:

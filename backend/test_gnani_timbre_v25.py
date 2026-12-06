@@ -63,7 +63,7 @@ class GnaniTimbreV25Tests(unittest.TestCase):
                 )
 
         synthesize.assert_called_once_with(
-            "Your demo balance is available.", language="en-IN", voice="Kaveri"
+            "Your demo balance is available.", language="en-IN", voice="Riyaa"
         )
         self.assertEqual(output.media_type, "audio/wav")
         artifact_id = UUID(output.audio_url.rsplit("/", 1)[-1])
@@ -116,12 +116,25 @@ class GnaniTimbreV25Tests(unittest.TestCase):
                 self.assertEqual(failure.exception.code, expected_code)
                 self.assertNotIn("private", str(failure.exception))
 
+    def test_one_voice_speaks_every_language(self):
+        for language in ("en-IN", "hi-IN", "kn-IN"):
+            with self.subTest(language=language):
+                with patch.dict("os.environ", {"VAANISHIELD_TIMBRE_VOICE_KN_IN": "Kavin",
+                                               "VAANISHIELD_TIMBRE_VOICE_EN_IN": "Kaveri"}):
+                    self.assertEqual(self.synthesizer._voice_for_language(language), "Riyaa")
+        with patch.dict("os.environ", {"VAANISHIELD_TIMBRE_VOICE": "", "VAANISHIELD_TIMBRE_VOICE_KN_IN": "Kavin"}):
+            self.assertEqual(self.synthesizer._voice_for_language("kn-IN"), "Kavin",
+                             "an empty single voice goes back to the per-language voices")
+        with patch.dict("os.environ", {"VAANISHIELD_TIMBRE_VOICE": "Bad;voice"}):
+            with self.assertRaises(OutputProcessingUnavailable):
+                self.synthesizer._voice_for_language("en-IN")
+
     def test_unsupported_language_and_voice_are_rejected(self):
         with self.assertRaises(OutputProcessingUnavailable) as language_failure:
             self.synthesizer.synthesize(self.principal, "Hello", "fr-FR")
         self.assertEqual(language_failure.exception.code, "UNSUPPORTED_TTS_LANGUAGE")
 
-        with patch.dict("os.environ", {"VAANISHIELD_TIMBRE_VOICE_EN_IN": "Shivani"}):
+        with patch.dict("os.environ", {"VAANISHIELD_TIMBRE_VOICE": "", "VAANISHIELD_TIMBRE_VOICE_EN_IN": "Shivani"}):
             with self.assertRaises(OutputProcessingUnavailable) as voice_failure:
                 self.synthesizer.synthesize(self.principal, "Hello", "en-IN")
         self.assertEqual(voice_failure.exception.code, "UNSUPPORTED_TTS_VOICE")
@@ -145,7 +158,7 @@ class GnaniTimbreV25RequestTests(unittest.TestCase):
         response = Mock()
         response.content = _wav_bytes()
         with patch.object(gnani_speech, "API_KEY", "mock-key"):
-            with patch.object(gnani_speech.requests, "post", return_value=response) as post:
+            with patch.object(gnani_speech._SESSION, "post", return_value=response) as post:
                 audio = gnani_speech.synthesize_speech_v25(
                     "Hello from VaaniShield", language="en-IN", voice="Kaveri"
                 )
@@ -162,12 +175,13 @@ class GnaniTimbreV25RequestTests(unittest.TestCase):
             {
                 "text": "Hello from VaaniShield",
                 "voice": "Kaveri",
-                "model": "timbre-v2.5",
+                "model": "timbre-v3.0",
                 "language": "en-IN",
                 "language_code": "en-IN",
                 "lang": "en-IN",
+                "speed": 1.0,
                 "audio_config": {
-                    "sample_rate": 48000,
+                    "sample_rate": 24000,
                     "num_channels": 1,
                     "sample_width": 2,
                     "encoding": "linear_pcm",

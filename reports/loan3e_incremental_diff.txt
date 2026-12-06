@@ -1,0 +1,596 @@
+--- before/backend/main.py
++++ after/backend/main.py
+@@ -77,6 +77,8 @@
+ app.include_router(assistant_router)
+ app.include_router(assistant_voice_router)
+ app.include_router(customer_router)
++from backend.loan_advisor_routes import router as loan_advisor_router
++app.include_router(loan_advisor_router)
+ from backend.loan_eligibility_routes import router as loan_eligibility_router
+ app.include_router(loan_eligibility_router)
+ from backend.loan_simulation_routes import router as loan_simulation_router
+--- before/frontend/api_client.py
++++ after/frontend/api_client.py
+@@ -336,6 +336,9 @@
+             "GET", "/api/v1/me/transactions/search", params=params or None
+         )
+ 
++    def get_loan_advice(self, payload):
++        return self._json("POST", "/api/v1/me/loan-advisor", json=payload)
++
+     def assess_loan_eligibility(self, payload):
+         return self._json("POST", "/api/v1/me/loan-eligibility", json=payload)
+ 
+--- before/frontend/app.py
++++ after/frontend/app.py
+@@ -1490,6 +1490,8 @@
+     
+         if page == "Loans":
+             st.markdown("### Loan Accounts & Liabilities")
++            from frontend.components.loan_advisor import render_loan_advisor
++            render_loan_advisor(st, api, loans or [])
+             from frontend.components.loan_eligibility import render_loan_eligibility
+             render_loan_eligibility(st, api)
+             if loans:
+--- before/services/agent_tools.py
++++ after/services/agent_tools.py
+@@ -203,6 +203,7 @@
+ # --------------------------------------------------
+ 
+ TOOL_DEFINITIONS = [
++    {"name":"get_loan_advice","description":"Read-only evidence-backed portfolio loan advice, no execution.","parameters":{"monthly_income":"explicit stated input only","loan_ref":"optional owned reference for simulation","scenarios":"optional customer-requested hypothetical strategies"}},
+     {"name":"assess_loan_eligibility","description":"Read-only preliminary affordability; no approval or lender rules.","parameters":{"monthly_income":"optional explicitly user-provided income","loan_ref":"optional owned focus reference; whole portfolio assessed"}},
+     {"name":"simulate_loan","description":"Read-only hypothetical repayment comparison. Never pays or changes a loan.","parameters":{"loan_ref":"owned opaque loan reference","scenarios":"list of hypothetical strategies"}},
+     {
+@@ -1026,6 +1027,11 @@
+                 portfolio["loans"] = filtered
+         return portfolio
+ 
++    elif tool_name == "get_loan_advice":
++        validate_arguments(arguments,["monthly_income","loan_ref","scenarios"])
++        from services.loan_advisor_service import get_loan_advice
++        return get_loan_advice(principal,arguments)
++
+     elif tool_name == "assess_loan_eligibility":
+         validate_arguments(arguments,["monthly_income","loan_ref"])
+         from services.loan_eligibility_service import assess_eligibility
+--- before/services/assistant_service.py
++++ after/services/assistant_service.py
+@@ -8120,17 +8120,21 @@
+         transaction_risk_assessment = None
+         pending_action = None
+         support_close_confirmation = None
++        from services.loan_advisor_assistant import advisor_turn
++        loan_advice = None if has_attachments or _has_scam_intent(input_text) else advisor_turn(principal,input_text,response_language,execute_tool)
+         from services.loan_eligibility_assistant import eligibility_turn
+-        loan_eligibility = None if has_attachments or _has_scam_intent(input_text) else eligibility_turn(principal,input_text,response_language,execute_tool)
++        loan_eligibility = None if loan_advice is not None or has_attachments or _has_scam_intent(input_text) else eligibility_turn(principal,input_text,response_language,execute_tool)
+         from services.loan_simulation_assistant import simulation_turn
+-        loan_simulation = None if loan_eligibility is not None or has_attachments or _has_scam_intent(input_text) else simulation_turn(principal,input_text)
++        loan_simulation = None if loan_advice is not None or loan_eligibility is not None or has_attachments or _has_scam_intent(input_text) else simulation_turn(principal,input_text)
+         from services.card_assistant import run_card_turn
+-        card_turn = None if loan_eligibility is not None or loan_simulation is not None or has_attachments or _has_scam_intent(input_text) else run_card_turn(
++        card_turn = None if loan_advice is not None or loan_eligibility is not None or loan_simulation is not None or has_attachments or _has_scam_intent(input_text) else run_card_turn(
+             principal, input_text, response_language, execute_tool,
+             conversation_id=conversation_id, original_turn_id=user_turn["turn_id"],
+             history=conversation_service.get_recent_conversation_turns(principal, conversation_id, limit=4),
+         )
+-        if loan_eligibility is not None:
++        if loan_advice is not None:
++            assistant_text, tool_results, pending_action = loan_advice
++        elif loan_eligibility is not None:
+             assistant_text, tool_results, pending_action = loan_eligibility
+         elif loan_simulation is not None:
+             assistant_text, tool_results, pending_action = loan_simulation
+--- before/services/loan_simulation_service.py
++++ after/services/loan_simulation_service.py
+@@ -42,12 +42,13 @@
+         return _simulate(customer_ref,loan_ref,request)
+ 
+ 
+-def _simulate(customer_ref,loan_ref,request):
++def _simulate(customer_ref,loan_ref,request, *, _conn=None):
+     request=SimulationRequest.model_validate(request)
+     customer_id=_resolve_customer_id(customer_ref)
+-    with contextlib.closing(get_connection()) as conn:
+-        conn.execute("PRAGMA query_only=ON")
+-        conn.execute("BEGIN")
++    with (contextlib.closing(get_connection()) if _conn is None else contextlib.nullcontext(_conn)) as conn:
++        if _conn is None:
++            conn.execute("PRAGMA query_only=ON")
++            conn.execute("BEGIN")
+         loan=_resolve_customer_loan(conn,customer_id,loan_ref)
+         if not loan: raise SimulationNotFound("Loan not found.")
+         principal=_to_decimal(loan["outstanding_amount"],"outstanding principal")
+--- before/services/loan_advisor_service.py
++++ after/services/loan_advisor_service.py
+@@ -0,0 +1,149 @@
++"""Evidence-backed advisory composition of Phases 3A-3D; no payment operations."""
++import contextlib
++from datetime import datetime, timedelta, timezone
++from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
++from pydantic import Field
++
++from services.database import get_connection
++from services.principal import CustomerPrincipal
++from services.loan_eligibility_service import EligibilityInput, EligibilityNotFound, _assessment
++from services.loan_health_service import _analyze_single_loan_conn
++from services.repayment_intelligence_service import _analyze_loan_records, _build_intelligence_payload
++from services.loan_simulation_service import Strategy, _simulate, SimulationError
++from services.loan_schedule_service import LoanScheduleValidationError
++
++
++class AdvisorInput(EligibilityInput):
++    loan_ref: str | None = Field(default=None, pattern=r"^VSL-[A-F0-9]{24}$")
++    scenarios: list[Strategy] = Field(default_factory=list, max_length=5)
++
++
++DISCLAIMER = ("Advisory only; nothing has been executed or changed. Internal synthetic records are not independent bank verification. "
++              "No lender policy, credit score, approval or guaranteed savings is implied. Income is stated, not verified. "
++              "Living expenses and external debts are unknown; residual income is not disposable income.")
++
++
++def get_loan_advice(principal, payload=None, *, as_of_date=None):
++    inputs = AdvisorInput.model_validate(payload or {})
++    if not isinstance(principal, CustomerPrincipal) or principal.expires_at <= datetime.now(timezone.utc):
++        raise PermissionError("Authentication required.")
++    day = as_of_date or datetime.now(timezone.utc).date()
++    with localcontext() as ctx, contextlib.closing(get_connection()) as conn:
++        ctx.prec, ctx.rounding = 28, ROUND_HALF_UP
++        conn.execute("PRAGMA query_only=ON")
++        conn.execute("BEGIN")
++        revoked = conn.execute("SELECT 1 FROM revoked_sessions WHERE session_id=?", (str(principal.session_id),)).fetchone()
++        session = conn.execute("SELECT revoked_at FROM auth_sessions WHERE session_id=?", (str(principal.session_id),)).fetchone()
++        if revoked or (session and session[0]):
++            raise PermissionError("Authentication required.")
++        owner = conn.execute("SELECT customer_id FROM customers WHERE customer_key=?", (principal.customer_key,)).fetchone()
++        if not owner:
++            raise EligibilityNotFound("Customer not found.")
++        loans = conn.execute("""SELECT l.*,r.loan_ref FROM loans l JOIN accounts a ON a.account_id=l.account_id
++            LEFT JOIN loan_public_refs r ON r.loan_id=l.loan_id WHERE a.customer_id=? ORDER BY l.loan_id""", (owner[0],)).fetchall()
++        if inputs.loan_ref is not None and not any(l['loan_ref'] == inputs.loan_ref for l in loans):
++            raise EligibilityNotFound("Loan not found.")
++        eligibility = _assessment(conn, loans, inputs.monthly_income, day, inputs.loan_ref)
++        # Strict 3D record checks gate the older analyzers' fallback/estimate paths.
++        valid_refs = {r['loan_ref'] for r in eligibility['recorded_factors']['loans'] if r['records_consistent'] and r['loan_ref']}
++        records = [dict(l) for l in loans if l['loan_ref'] in valid_refs]
++        income = inputs.monthly_income if inputs.monthly_income is not None and inputs.monthly_income > 0 else None
++        health, analyses, usable_records, source_limitations = [], [], [], []
++        for record in records:
++            try:
++                analysis = _analyze_single_loan_conn(conn,record,monthly_income=income,ref_date=day)
++                repayment = _analyze_loan_records(conn,record,day)
++            except (ValueError, TypeError, InvalidOperation, OverflowError):
++                source_limitations.append('Existing analyzers cannot interpret core terms for '+record['loan_ref']+'. That loan is excluded from advisory calculations.')
++                continue
++            health.append(analysis)
++            analyses.append(repayment)
++            usable_records.append(record)
++        records = usable_records
++        valid_refs = {r['loan_ref'] for r in records}
++        intelligence = _build_intelligence_payload(scope="PORTFOLIO",target_loan_ref=None,
++            loan_analyses=analyses,ref_date=day,monthly_income=income)
++        upcoming = intelligence['upcoming_obligations'].copy()
++        seven = [r for a in analyses for r in a['upcoming_rows'] if day <= r['due_date'] <= day+timedelta(days=7)]
++        upcoming.update(due_7_days_count=len(seven),due_7_days_amount=format(sum((r['emi_amount'] for r in seven),Decimal(0)),'.2f'))
++        complete = len(records) == len(loans)
++        sources = {
++            'eligibility': eligibility,
++            'health': health,
++            'repayment': {k:intelligence[k] for k in ('monthly_emi_burden','repayment_concentration','repayment_reliability','overdue_summary','historical_consistency','financial_pressure','data_quality_warnings')},
++            'upcoming': upcoming,
++            'coverage': {'complete':complete,'included_loans':len(records),'excluded_loans':len(loans)-len(records),
++                         'note':'Commitments cover consistent records only; excluded loans may add unknown obligations.'},
++            'burden_trend': {'status':'UNAVAILABLE','reason':'Comparable historical EMI/income snapshots are not recorded. Increasing burden is not inferred.'},
++            'simulations': [],
++        }
++        limitations = list(eligibility['missing_information']) + list(eligibility['unavailable_information']) + source_limitations
++        if inputs.scenarios:
++            simulation_ref = inputs.loan_ref or (loans[0]['loan_ref'] if len(loans)==1 else None)
++            if not simulation_ref:
++                limitations.append('Select an owned loan reference before requesting a hypothetical comparison.')
++            elif simulation_ref not in valid_refs:
++                limitations.append('Simulation unavailable: selected loan records are inconsistent.')
++            else:
++                try:
++                    result = _simulate(owner[0],simulation_ref,{'scenarios':inputs.scenarios},_conn=conn)
++                    sources['simulations'].append(result)
++                except (SimulationError, LoanScheduleValidationError) as exc:
++                    limitations.append('Simulation unavailable: '+str(exc))
++        recommendations = []
++        def add(code,priority,category,explanation,next_step,source,path,value,limitation):
++            recommendations.append({'code':code,'priority':priority,'category':category,'explanation':explanation,
++                'supporting_evidence':[{'source':source,'path':path,'value':value}], 'suggested_next_step':next_step,
++                'limitations':[limitation], 'confidence':'RECORD_BACKED' if complete else 'PARTIAL_RECORDS'})
++        if not complete:
++            add('RECORD_REVIEW','HIGH','DATA_QUALITY','Some loan records are missing or inconsistent; complete portfolio advice is unavailable.',
++                'Review the listed records through the existing loan/support screens.','coverage','excluded_loans',len(loans)-len(records),
++                'No missing balances or schedules are imputed; other insights cover only consistent records.')
++        overdue = intelligence['overdue_summary']
++        if overdue['overdue_installment_count']:
++            add('OVERDUE','HIGH','REPAYMENT_RISK',f"Recorded overdue installments total INR {overdue['accumulated_overdue_amount']}.",
++                'Review overdue installments and resolve discrepancies before deciding on any separately confirmed payment.',
++                'repayment','overdue_summary',overdue,'Original schedule amounts exclude penalties and daily interest.')
++        late = intelligence['repayment_reliability']['late_paid_count']
++        if late:
++            add('LATE_HISTORY','MEDIUM','REPAYMENT_PATTERN',f'{late} recorded repayments were late.',
++                'Review due dates and payment history for recurring timing problems.', 'repayment','repayment_reliability',intelligence['repayment_reliability'],
++                'Historical lateness does not establish future default probability.')
++        horizon = 7 if upcoming['due_7_days_count'] else 30
++        if upcoming[f'due_{horizon}_days_count']:
++            add('UPCOMING','MEDIUM' if horizon==7 else 'LOW','UPCOMING_OBLIGATIONS',f"INR {upcoming[f'due_{horizon}_days_amount']} is scheduled within {horizon} days.",
++                'Review the listed dates and amounts against your own cash-flow plan.', 'upcoming',f'due_{horizon}_days_amount',upcoming[f'due_{horizon}_days_amount'],
++                'Upcoming windows are cumulative scheduled commitments, not account debits.')
++        clusters = intelligence['repayment_concentration']['emi_clusters']
++        if clusters:
++            add('EMI_CLUSTER','MEDIUM','TIMING_CONCENTRATION','Several installments fall within the existing seven-day clustering window.',
++                'Review the clustered dates before planning other spending.', 'repayment','repayment_concentration.emi_clusters',clusters,
++                'Clustering alone does not prove unaffordability.')
++        pressure = intelligence['financial_pressure']
++        if complete and income is not None and pressure['pressure_level'] in {'HIGH','CRITICAL'}:
++            add('FINANCIAL_PRESSURE','HIGH','AFFORDABILITY','Existing repayment intelligence flags financial pressure.',
++                'Review the stated-income ratio and overdue factors; confirm any missing expenses or liabilities.',
++                'repayment','financial_pressure',pressure,'Existing project heuristics are informational, not lender eligibility rules.')
++        if income is None:
++            add('INCOME_MISSING','LOW','MISSING_INFORMATION','A positive explicitly stated income is unavailable; affordability is limited.',
++                'Optionally provide monthly income for arithmetic indicators.', 'eligibility','user_provided_inputs',eligibility['user_provided_inputs'],
++                'Income is never inferred from profile balances, deposits or transactions.')
++        if not inputs.scenarios:
++            for index, analysis in enumerate(health):
++                interest = analysis['interest_burden']['remaining_projected_interest']
++                if interest is not None and Decimal(interest)>0:
++                    add('COMPARE_INTEREST_'+str(index),'LOW','INTEREST_REVIEW',
++                        f"Loan {analysis['loan_ref']} has INR {interest} projected remaining interest.",
++                        'Optionally enter an additional monthly principal contribution or dated one-time prepayment in the simulator to compare scenarios.',
++                        'health',f'{index}.interest_burden.remaining_projected_interest',interest,
++                        'No amount is recommended; fees, lender terms and unknown household expenses can change actual benefits.')
++        for group_index,group in enumerate(sources['simulations']):
++            for index,row in enumerate(group['scenarios'][1:],1):
++                if Decimal(row['interest_savings']) > 0:
++                    add(f'SAVINGS_{index}','LOW','HYPOTHETICAL_SAVINGS',f"Scenario {row['name']}: estimated interest savings INR {row['interest_savings']}, {row['months_saved']} months saved.",
++                        'Review the simulator assumptions and discuss actual terms with your lender; no prepayment has been initiated.',
++                        'simulations',f'{group_index}.scenarios.{index}',row,group['assumptions'])
++        recommendations.sort(key=lambda r:({'HIGH':0,'MEDIUM':1,'LOW':2}[r['priority']],r['code']))
++        return {'advisor_version':'LOAN_ADVISOR_V1','as_of_date':day.isoformat(),'scope':'OWNER_PORTFOLIO',
++            'overall_situation':'PARTIAL_RECORDS' if not complete else ('ATTENTION_NEEDED' if any(r['priority']=='HIGH' for r in recommendations) else 'NO_HIGH_PRIORITY_FLAGS'),
++            'sources':sources,'recommendations':recommendations,'limitations':limitations,'disclaimer':DISCLAIMER}
+--- before/services/loan_advisor_assistant.py
++++ after/services/loan_advisor_assistant.py
+@@ -0,0 +1,45 @@
++"""Deterministic advisory presentation, with no execution tools."""
++import re
++from uuid import uuid4
++from pydantic import ValidationError
++from backend.api_models import ToolExecutionResult
++from services.loan_eligibility_service import EligibilityNotFound
++
++
++def advisor_turn(principal, text, language, execute):
++    if re.search(r"\b(?:create|raise|file|open)\b.{0,60}\b(?:support|ticket|complaint)\b", text, re.I):
++        return None
++    intent = re.search(r"loan.*(?:advi|review|focus)|(?:focus|review).*loan|EMIs?.*(?:together|cluster)|falling behind.*repay|reduce.*interest|interest.*saving|loan health review|additional.*(?:month|EMI)|ऋण.*(?:समीक्षा|सलाह)|साथ.*ईएमआई|ಸಾಲ.*(?:ಸಲಹೆ|ಪರಿಶೀಲನೆ)",text,re.I)
++    if not intent:
++        return None
++    intro = {"hi-IN":"यह केवल ऋण सलाह है; कोई भुगतान या बदलाव नहीं किया गया है। ",
++             "kn-IN":"ಇದು ಸಾಲ ಸಲಹೆ ಮಾತ್ರ; ಯಾವುದೇ ಪಾವತಿ ಅಥವಾ ಬದಲಾವಣೆ ಮಾಡಿಲ್ಲ. "}.get(language,"Loan advice only; no payment or change has been made. ")
++    args = {}
++    refs = re.findall(r"VSL-[A-F0-9]{24}",text,re.I)
++    if len(set(r.upper() for r in refs))>1:
++        return intro+"Choose one owned loan for a hypothetical scenario; advice still covers the portfolio.",[],None
++    if refs:
++        args['loan_ref']=refs[0].upper()
++    income = re.search(r"(?:monthly income|मासिक आय|ಮಾಸಿಕ ಆದಾಯ)\s*(?:is|:|=)?\s*(?:INR|Rs\.?|₹)?\s*(-?\d[\d,]*(?:\.\d+)?)",text,re.I)
++    if income and not re.search(r"assum|invent|guess|मान लें|ಊಹಿಸಿ",text,re.I):
++        args['monthly_income']=income.group(1).replace(',','')
++    extra = re.search(r"(?:additional|extra)(?: monthly)?(?: principal| contribution| payment| EMI)?\s*(?:of|by)?\s*(?:INR|Rs\.?|₹)?\s*(-?\d[\d,]*(?:\.\d+)?)",text,re.I)
++    if extra:
++        args['scenarios']=[{'name':'Requested extra monthly principal','extra_monthly':extra.group(1).replace(',','')}]
++    try:
++        result = execute('get_loan_advice',principal,args)
++    except (EligibilityNotFound,PermissionError):
++        return intro+'Loan records are unavailable for this signed-in customer.',[],None
++    except ValidationError:
++        return intro+'Enter valid explicit income and nonnegative contribution amounts with at most two decimal places.',[],None
++    summary = intro + result['overall_situation'] + '. '
++    for recommendation in result['recommendations'][:4]:
++        summary += recommendation['priority']+': '+recommendation['explanation']+' Next: '+recommendation['suggested_next_step']+' '
++    for simulation in result['sources']['simulations']:
++        for row in simulation['scenarios'][1:]:
++            summary += (f"Requested hypothetical scenario: estimated interest savings INR {row['interest_savings']}, "
++                        f"{row['months_saved']} months saved, estimated closure {row['closure_date']}. ")
++        summary += simulation['assumptions']+' '
++    summary += ' '.join(result['limitations'])+' '+result['disclaimer']
++    return summary,[ToolExecutionResult(tool_call_id=uuid4(),tool_name='get_loan_advice',status='succeeded',
++        summary='Read-only evidence-backed loan advice',data=result)],None
+--- before/backend/loan_advisor_routes.py
++++ after/backend/loan_advisor_routes.py
+@@ -0,0 +1,28 @@
++"""Authenticated read-only portfolio loan advice."""
++from fastapi import APIRouter, Depends, HTTPException
++from backend.auth import get_authenticated_principal
++from services.loan_advisor_service import AdvisorInput, get_loan_advice
++from services.loan_eligibility_service import EligibilityNotFound
++
++router = APIRouter(prefix="/api/v1/me", tags=["Loan Advisor"])
++
++
++def _advice(principal, payload):
++    try:
++        return get_loan_advice(principal, payload)
++    except PermissionError:
++        raise HTTPException(401, "Authentication required.") from None
++    except EligibilityNotFound:
++        raise HTTPException(404, "Loan records not found.") from None
++
++
++@router.post("/loan-advisor")
++def portfolio(payload: AdvisorInput, principal=Depends(get_authenticated_principal)):
++    return _advice(principal, payload)
++
++
++@router.post("/loans/{loan_ref}/advisor")
++def focused(loan_ref: str, payload: AdvisorInput, principal=Depends(get_authenticated_principal)):
++    if payload.loan_ref is not None and payload.loan_ref != loan_ref:
++        raise HTTPException(422, "Choose one consistent loan reference.")
++    return _advice(principal, payload.model_copy(update={"loan_ref":loan_ref}))
+--- before/frontend/components/loan_advisor.py
++++ after/frontend/components/loan_advisor.py
+@@ -0,0 +1,57 @@
++"""Native advisory review: recorded facts, indicators and simulations stay distinct."""
++from decimal import Decimal, InvalidOperation
++from frontend.api_client import APIError
++
++
++def render_loan_advisor(st, api, loans):
++    with st.expander("Proactive Loan Advisor"):
++        st.caption("Advice only. No payment, prepayment or schedule change is initiated. No guaranteed savings or approval.")
++        with st.form('loan-advisor-form'):
++            income = st.text_input('Stated monthly income (optional, INR)', value='')
++            refs = [l['loan_ref'] for l in loans if l.get('loan_ref')]
++            ref = st.selectbox('Loan for hypothetical comparison', ['No scenario']+refs)
++            extra = st.text_input('Additional monthly principal (optional, INR)',value='')
++            prepay = st.text_input('One-time principal prepayment (optional, INR)',value='')
++            when = st.date_input('Requested prepayment date')
++            run = st.form_submit_button('Review loan advice')
++        if run:
++            try:
++                payload={}
++                def amount(raw):
++                    value=Decimal(raw)
++                    if not value.is_finite() or abs(value)>Decimal('1000000000') or value.as_tuple().exponent < -2:
++                        raise ValueError()
++                    return str(value)
++                if income.strip():payload['monthly_income']=amount(income.strip())
++                if extra.strip() or prepay.strip():
++                    if ref=='No scenario':raise ValueError()
++                    scenario={'name':'Your hypothetical strategy'}
++                    if extra.strip():
++                        scenario['extra_monthly']=amount(extra.strip())
++                        if Decimal(scenario['extra_monthly'])<0:raise ValueError()
++                    if prepay.strip():
++                        value=amount(prepay.strip())
++                        if Decimal(value)<=0:raise ValueError()
++                        scenario['prepayments']=[{'amount':value,'date':when.isoformat()}]
++                    payload.update(loan_ref=ref,scenarios=[scenario])
++                with st.spinner('Combining recorded loan intelligence...'):
++                    result=api.get_loan_advice(payload)
++                st.info(result['overall_situation']+': '+result['disclaimer'])
++                for row in result['recommendations']:
++                    st.markdown('**'+row['priority']+' · '+row['category']+'**')
++                    st.write(row['explanation']);st.write('Suggested next step: '+row['suggested_next_step'])
++                    with st.expander('Supporting evidence — '+row['code']):
++                        st.json(row['supporting_evidence']);st.write(row['limitations']);st.caption(row['confidence'])
++                sources=result['sources']
++                st.write('Recorded financial facts',sources['eligibility']['recorded_factors'])
++                st.write('Upcoming scheduled commitments (7/30/60/90 days)',sources['upcoming'])
++                st.write('Calculated indicators',sources['eligibility']['affordability_indicators'])
++                st.write('Coverage and repayment risks',sources['coverage'],sources['repayment'])
++                st.write('EMI burden trend',sources['burden_trend'])
++                for simulation in sources['simulations']:
++                    st.write('Hypothetical comparison — no action executed',simulation)
++                st.write('Affordability and data limitations',result['limitations'])
++            except (InvalidOperation,ValueError):
++                st.error('Enter finite amounts with at most two decimal places and select a loan for any scenario.')
++            except APIError as exc:
++                st.error(str(exc))
+--- before/backend/test_loan_phase3e.py
++++ after/backend/test_loan_phase3e.py
+@@ -0,0 +1,135 @@
++"""Disposable database tests for integrated read-only advisory evidence."""
++import contextlib,json,unittest
++from datetime import date
++from decimal import Decimal
++from unittest.mock import patch
++from uuid import uuid4
++from backend import auth,test_loan_phase3d as fixtures
++from services import database,banking_service,loan_schedule_service as schedules
++from services.loan_advisor_service import get_loan_advice
++from services.loan_advisor_assistant import advisor_turn
++from services.agent_tools import execute_tool
++from services.loan_simulation_service import simulate
++from services.loan_eligibility_service import EligibilityNotFound
++
++class AdvisorTests(unittest.TestCase):
++    setUp=fixtures.EligibilityTests.setUp
++    tearDown=fixtures.EligibilityTests.tearDown
++    history=fixtures.EligibilityTests.history
++    snapshot=fixtures.EligibilityTests.snapshot
++    def advice(self,payload=None,day=date(2025,3,31)):
++        return get_loan_advice(self.arjun_principal,payload,as_of_date=day)
++    def test_integrated_obligations_provenance_and_no_mutation(self):
++        self.history();before=self.snapshot();result=self.advice({'monthly_income':'50000'})
++        self.assertEqual(before,self.snapshot());self.assertEqual(result,self.advice({'monthly_income':'50000'}))
++        upcoming=result['sources']['upcoming'];self.assertEqual(upcoming['due_7_days_count'],1)
++        self.assertGreaterEqual(Decimal(upcoming['due_90_days_amount']),Decimal(upcoming['due_30_days_amount']))
++        priorities=[{'HIGH':0,'MEDIUM':1,'LOW':2}[r['priority']] for r in result['recommendations']]
++        self.assertEqual(priorities,sorted(priorities))
++        for rec in result['recommendations']:
++            self.assertTrue(rec['suggested_next_step']);self.assertTrue(rec['limitations'])
++            for evidence in rec['supporting_evidence']:
++                value=result['sources'][evidence['source']]
++                for part in evidence['path'].split('.'):
++                    value=value[int(part)] if isinstance(value,list) else value[part]
++                self.assertEqual(value,evidence['value'])
++        self.assertEqual(result['sources']['burden_trend']['status'],'UNAVAILABLE')
++    def test_multiple_loans_and_cluster(self):
++        self.history()
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("INSERT INTO loans(account_id,loan_type,principal_amount,interest_rate,tenure_months,outstanding_amount,status,monthly_emi,remaining_tenure_months,next_emi_date) VALUES(1,'PERSONAL',10000,12,12,10000,'ACTIVE',900,12,'2025-04-02')");conn.commit()
++        ref=next(l['loan_ref'] for l in banking_service.get_loan_details('demo-arjun') if l['loan_ref']!=self.arjun_loan_ref)
++        schedules.generate_loan_repayment_schedule('demo-arjun',ref)
++        result=self.advice();self.assertEqual(result['sources']['coverage']['included_loans'],2)
++        cluster=next(r for r in result['recommendations'] if r['code']=='EMI_CLUSTER')
++        self.assertEqual(cluster['supporting_evidence'][0]['value'][0]['distinct_loan_count'],2)
++    def test_overdue_late_and_priority(self):
++        self.history(late=True);r=self.advice(day=date(2025,5,1))
++        codes={i['code']:i for i in r['recommendations']}
++        self.assertEqual(codes['OVERDUE']['priority'],'HIGH');self.assertEqual(codes['LATE_HISTORY']['priority'],'MEDIUM')
++    def test_explicit_missing_nonpositive_income_and_no_profile_inference(self):
++        self.history()
++        for value in (None,'0','-100'):
++            r=self.advice({'monthly_income':value})
++            self.assertIsNone(r['sources']['eligibility']['affordability_indicators']['emi_to_stated_income_percent'])
++            self.assertTrue(any(i['code']=='INCOME_MISSING' for i in r['recommendations']))
++        self.assertFalse(self.advice({'monthly_income':'50000'})['sources']['eligibility']['user_provided_inputs']['income_verified'])
++    def test_missing_inconsistent_records_are_excluded_without_reference_creation(self):
++        before=self.snapshot();r=self.advice();self.assertEqual(before,self.snapshot())
++        self.assertEqual(r['overall_situation'],'PARTIAL_RECORDS');self.assertEqual(r['sources']['coverage']['excluded_loans'],1)
++        self.assertEqual(r['sources']['health'],[])
++        self.history()
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE loans SET outstanding_amount=1 WHERE loan_id=1");conn.commit()
++        self.assertEqual(self.advice()['sources']['coverage']['excluded_loans'],1)
++    def test_simulator_reuse_and_estimates_are_not_executed(self):
++        data=self.history();strategy={'extra_monthly':'1000'}
++        before=self.snapshot()
++        with patch('services.loan_advisor_service._simulate',wraps=__import__('services.loan_advisor_service',fromlist=['_simulate'])._simulate) as calculation:
++            result=self.advice({'loan_ref':self.arjun_loan_ref,'scenarios':[strategy]})
++            calculation.assert_called_once();self.assertIsNotNone(calculation.call_args.kwargs['_conn'])
++        direct=simulate('demo-arjun',self.arjun_loan_ref,{'scenarios':[strategy]})
++        self.assertEqual(result['sources']['simulations'][0],direct)
++        self.assertEqual(before,self.snapshot())
++        self.assertTrue(any(r['category']=='HYPOTHETICAL_SAVINGS' for r in result['recommendations']))
++        date_value=data['installments'][2]['due_date']
++        r=self.advice({'loan_ref':self.arjun_loan_ref,'scenarios':[{'prepayments':[{'amount':'1000','date':date_value}]}]})
++        self.assertGreater(Decimal(r['sources']['simulations'][0]['scenarios'][1]['interest_savings']),0)
++    def test_api_auth_owner_validation_no_ids_and_readonly(self):
++        self.history();before=self.snapshot()
++        r=self.client.post('/api/v1/me/loan-advisor',json={});self.assertEqual(r.status_code,200)
++        for word in ('customer_id','loan_id','account_id','password','account_number'):
++            self.assertNotIn(word,json.dumps(r.json()))
++        for ref in (self.priya_loan_ref,'VSL-'+'0'*24,'invalid'):
++            self.assertEqual(self.client.post(f'/api/v1/me/loans/{ref}/advisor',json={}).status_code,404)
++        self.assertEqual(self.client.post('/api/v1/me/loan-advisor',json={'monthly_income':'NaN'}).status_code,422)
++        self.assertEqual(before,self.snapshot())
++        self.client.app.dependency_overrides.pop(auth.get_authenticated_principal,None)
++        self.assertEqual(self.client.post('/api/v1/me/loan-advisor',json={}).status_code,401)
++    def test_no_automatic_scenario_or_invented_figures(self):
++        self.history();r=self.advice()
++        self.assertEqual(r['sources']['simulations'],[])
++        self.assertFalse(any(x['category']=='HYPOTHETICAL_SAVINGS' for x in r['recommendations']))
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("DELETE FROM loan_public_refs WHERE loan_ref=?",(self.arjun_loan_ref,));conn.commit()
++        before=self.snapshot();self.advice();self.assertEqual(before,self.snapshot())
++
++    def test_unreadable_core_terms_reduce_coverage_and_bad_scenario_is_unavailable(self):
++        self.history()
++        invalid=self.advice({'loan_ref':self.arjun_loan_ref,'scenarios':[{'increased_emi':'1'}]})
++        self.assertEqual(invalid['sources']['simulations'],[])
++        self.assertTrue(any('Simulation unavailable' in item for item in invalid['limitations']))
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE loans SET tenure_months='unreadable' WHERE loan_id=1");conn.commit()
++        result=self.advice()
++        self.assertEqual(result['overall_situation'],'PARTIAL_RECORDS')
++        self.assertTrue(any('core terms' in item for item in result['limitations']))
++    def test_orchestrator_advice_never_proposes_payment(self):
++        from services.assistant_service import AssistantOrchestrator
++        from backend.api_models import AssistantTurnRequest
++        self.history()
++        with patch('services.assistant_service.create_llm_provider',return_value=None):agent=AssistantOrchestrator()
++        def snap():
++            with contextlib.closing(database.get_connection()) as conn:
++                return {t:[tuple(r) for r in conn.execute('SELECT * FROM '+t)] for t in ('loans','accounts','transactions','pending_actions','loan_repayments')}
++        before=snap()
++        r=agent.process_turn(self.arjun_principal,AssistantTurnRequest(client_turn_id=uuid4(),input_mode='text',output_mode='text',text='Give me a complete loan health review; pay EMI'))
++        self.assertIsNone(r.pending_action);self.assertEqual([t.tool_name for t in r.tool_results],['get_loan_advice'])
++        self.assertEqual(before,snap())
++
++    def test_english_hindi_kannada_and_hypothetical_requests(self):
++        self.history()
++        for text, language, marker in (
++            ('What should I focus on with my loans this month?', 'en-IN', 'Loan advice only'),
++            ('ऋण सलाह और समीक्षा दें', 'hi-IN', 'भुगतान'),
++            ('ಸಾಲ ಸಲಹೆ ಮತ್ತು ಪರಿಶೀಲನೆ', 'kn-IN', 'ಪಾವತಿ'),
++        ):
++            response, tools, pending = advisor_turn(self.arjun_principal,text,language,execute_tool)
++            self.assertIn(marker,response);self.assertIsNone(pending)
++            self.assertEqual(tools[0].tool_name,'get_loan_advice')
++        response, tools, pending = advisor_turn(self.arjun_principal,'What happens if I pay an additional ₹2,000 every month?','en-IN',execute_tool)
++        self.assertIsNone(pending)
++        self.assertTrue(tools[0].data['sources']['simulations'])
++        actual=tools[0].data['sources']['simulations'][0]['scenarios'][1]
++        self.assertIn('estimated interest savings INR '+actual['interest_savings'],response)
++        self.assertIsNone(advisor_turn(self.arjun_principal,'Create a support ticket about my loan review','en-IN',execute_tool))
+--- before/frontend/test_loan_phase3e_ui.py
++++ after/frontend/test_loan_phase3e_ui.py
+@@ -0,0 +1,23 @@
++import unittest
++from unittest.mock import Mock
++from streamlit.testing.v1 import AppTest
++from frontend.api_client import APIError
++class AdvisorUI(unittest.TestCase):
++    def app(self):
++        at=AppTest.from_string("""import streamlit as st
++from frontend.components.loan_advisor import render_loan_advisor
++render_loan_advisor(st,st.session_state.api,[{'loan_ref':'VSL-'+'A'*24}])""")
++        api=Mock();at.session_state['api']=api
++        return at,api
++    def test_error_validation_and_no_execution(self):
++        at,api=self.app();at.run();at.text_input[0].set_value('NaN');at.button[0].click().run()
++        api.get_loan_advice.assert_not_called();self.assertTrue(at.error)
++        at.text_input[0].set_value('');api.get_loan_advice.side_effect=APIError(401,'Authentication required.')
++        at.button[0].click().run();self.assertFalse(at.exception);self.assertIn('Authentication required',at.error[0].value)
++    def test_advisory_sections_and_evidence_render(self):
++        at,api=self.app();api.get_loan_advice.return_value={
++          'overall_situation':'PARTIAL_RECORDS','disclaimer':'Advisory only; no action executed.',
++          'recommendations':[{'priority':'HIGH','category':'DATA_QUALITY','code':'RECORD_REVIEW','explanation':'Missing records','suggested_next_step':'Review records','supporting_evidence':[{'source':'coverage','path':'excluded_loans','value':1}],'limitations':['Incomplete'],'confidence':'PARTIAL_RECORDS'}],
++          'sources':{'eligibility':{'recorded_factors':{},'affordability_indicators':{}},'upcoming':{},'coverage':{},'repayment':{},'burden_trend':{},'simulations':[]},'limitations':['No verified income']}
++        at.run();at.button[0].click().run();self.assertFalse(at.exception);self.assertTrue(at.json)
++        self.assertEqual([c[0] for c in api.method_calls],['get_loan_advice'])
+--- before/scratch/run_loan3e_checks.py
++++ after/scratch/run_loan3e_checks.py
+@@ -0,0 +1,34 @@
++"""Run all regression modules, excluding standalone live-provider diagnostics."""
++import contextlib
++from pathlib import Path
++import shutil
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++root = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(root))
++suite_name = sys.argv[1]
++excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
++modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
++log = root / "reports" / f"loan3e_{suite_name}_tests.txt"
++with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
++    from services import database, seed_data, account_application_service
++    # Older regression cases use the module default DB. Give those a disposable
++    # copy too, while allowing per-case fixtures to create their own databases.
++    isolated_db = Path(td) / "regression.sqlite3"
++    shutil.copy2(database.DB_PATH, isolated_db)
++    patches = contextlib.ExitStack()
++    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
++    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
++    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
++    database.initialize_database()
++    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
++    try:
++        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
++        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
++    finally:
++        patches.close()
++print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
++sys.exit(not result.wasSuccessful())

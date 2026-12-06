@@ -1,0 +1,15 @@
+{
+  "baseline_files_checked": 544,
+  "missing_files": [],
+  "changed_baseline_files": [
+    "services/assistant_service.py",
+    "frontend/api_client.py",
+    "services/loan_simulation_service.py",
+    "backend/main.py",
+    "services/agent_tools.py",
+    "frontend/app.py"
+  ],
+  "database_and_kyc_changes": [],
+  "ast_valid": true,
+  "git_diff_check": true
+}

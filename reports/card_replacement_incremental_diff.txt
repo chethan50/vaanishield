@@ -1,0 +1,2350 @@
+--- before/backend/api_models.py
++++ after/backend/api_models.py
+@@ -169,14 +169,24 @@
+     error_code: str | None = None
+ 
+ 
+-CardOperation = Literal["freeze_card", "unfreeze_card", "block_card"]
++CardIncidentCategory = Literal["LOST", "STOLEN", "DAMAGED", "EXPIRED"]
++CardOperation = Literal[
++    "freeze_card", "unfreeze_card", "block_card", "report_card_incident",
++    "submit_card_replacement", "cancel_card_replacement", "approve_card_replacement",
++    "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement",
++]
+ 
+ 
+ class CardOperationAction(ContractModel):
+     action_type: CardOperation
+     card_ref: str = Field(pattern=r"^VSC-[A-F0-9]{24}$")
+-    expected_status: Literal["ACTIVE", "FROZEN", "BLOCKED"]
++    expected_status: Literal["ACTIVE", "FROZEN", "BLOCKED", "EXPIRED"]
+     state_version: int = Field(ge=0)
++    incident_category: CardIncidentCategory | None = None
++    incident_ref: str | None = Field(default=None, pattern=r"^CIR-[A-F0-9]{24}$")
++    replacement_ref: str | None = Field(default=None, pattern=r"^CRR-[A-F0-9]{24}$")
++    replacement_version: int | None = Field(default=None, ge=0)
++    address_digest: str | None = None
+ 
+ 
+ class TransactionInvestigationAction(ContractModel):
+@@ -318,8 +328,11 @@
+     confirmation_method: Literal["button", "voice"] = "button"
+     conversation_id: UUID
+     original_turn_id: UUID
+-    action_type: Literal["create_support_ticket", "freeze_card", "unfreeze_card", "block_card"]
++    action_type: Literal["create_support_ticket", "freeze_card", "unfreeze_card", "block_card",
++        "report_card_incident", "submit_card_replacement", "cancel_card_replacement",
++        "approve_card_replacement", "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement"]
+     card_ref: str | None = Field(default=None, pattern=r"^VSC-[A-F0-9]{24}$")
++    address_confirmed: bool = False
+ 
+     @model_validator(mode="after")
+     def require_card_binding(self):
+@@ -495,6 +508,50 @@
+     previous_status: str
+     changed: bool
+     operation: CardOperation
++    incident_ref: str | None = None
++
++
++class DeliveryAddress(ContractModel):
++    address_line: str = Field(min_length=5, max_length=160)
++    city: str = Field(min_length=2, max_length=80)
++    state: str = Field(min_length=2, max_length=80)
++    postal_code: str = Field(pattern=r"^[1-9][0-9]{5}$")
++
++    @model_validator(mode="after")
++    def safe_address(self):
++        from services.card_privacy import has_card_number, SECRET
++        for value in (self.address_line, self.city, self.state):
++            if not value.strip() or any(ord(c) < 32 for c in value) or has_card_number(value) or SECRET.search(value):
++                raise ValueError("Use an address without card credentials or control characters.")
++        if len(self.address_line.strip()) < 5 or len(self.city.strip()) < 2 or len(self.state.strip()) < 2:
++            raise ValueError("Complete the delivery address, city and state.")
++        return self
++
++
++class CardIncidentRequest(ContractModel):
++    category: CardIncidentCategory
++
++
++class CardReplacementCreate(ContractModel):
++    reason: CardIncidentCategory
++    idempotency_key: UUID
++    delivery_address: DeliveryAddress | None = None
++
++
++class CardReplacementAddressUpdate(ContractModel):
++    delivery_address: DeliveryAddress
++
++
++class CardWorkflowPrepare(ContractModel):
++    operation: Literal["submit_card_replacement", "cancel_card_replacement", "approve_card_replacement",
++        "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement"]
++
++
++class CardWorkflowConfirmation(ContractModel):
++    confirmation_id: UUID
++    operation: CardOperation
++    confirmed: bool
++    address_confirmed: bool = False
+ 
+ 
+ class SelfServiceLoan(ContractModel):
+--- before/backend/main.py
++++ after/backend/main.py
+@@ -22,6 +22,7 @@
+ from backend.assistant_routes import router as assistant_router
+ from backend.assistant_voice_routes import router as assistant_voice_router
+ from backend.customer_routes import router as customer_router
++from backend.card_workflow_routes import router as card_workflow_router
+ from backend.scam_routes import router as scam_router
+ from backend.customer_support_routes import router as customer_support_router
+ from backend.transaction_risk_routes import router as transaction_risk_router
+@@ -76,6 +77,7 @@
+ app.include_router(assistant_router)
+ app.include_router(assistant_voice_router)
+ app.include_router(customer_router)
++app.include_router(card_workflow_router)
+ app.include_router(scam_router)
+ app.include_router(customer_support_router)
+ app.include_router(transaction_risk_router)
+--- before/frontend/api_client.py
++++ after/frontend/api_client.py
+@@ -339,6 +339,32 @@
+     def get_my_cards(self):
+         return self._json("GET", "/api/v1/me/cards")
+ 
++    def propose_card_incident(self, card_ref, category):
++        return self._json("POST",f"/api/v1/me/cards/{card_ref}/incidents",json={"category":category})
++
++    def list_card_incidents(self, card_ref=None):
++        return self._json("GET","/api/v1/me/card-incidents",params={"card_ref":card_ref} if card_ref else {})
++
++    def create_card_replacement(self, card_ref, reason, idempotency_key, delivery_address=None):
++        return self._json("POST",f"/api/v1/me/cards/{card_ref}/replacements",expected=(201,),json={"reason":reason,
++            "idempotency_key":str(idempotency_key),"delivery_address":delivery_address})
++
++    def get_card_replacement(self, replacement_ref):
++        return self._json("GET",f"/api/v1/me/card-replacements/{replacement_ref}")
++
++    def list_card_replacements(self, card_ref=None):
++        return self._json("GET","/api/v1/me/card-replacements",params={"card_ref":card_ref} if card_ref else {})
++
++    def update_card_delivery_address(self, replacement_ref, address):
++        return self._json("PATCH",f"/api/v1/me/card-replacements/{replacement_ref}/delivery-address",json={"delivery_address":address})
++
++    def prepare_card_replacement(self, replacement_ref, operation="submit_card_replacement"):
++        return self._json("POST",f"/api/v1/me/card-replacements/{replacement_ref}/prepare",json={"operation":operation})
++
++    def confirm_card_workflow(self, card_ref, confirmation_id, operation, *, confirmed, address_confirmed=False):
++        return self._json("POST",f"/api/v1/me/cards/{card_ref}/workflow-confirmations",json={
++            "confirmation_id":str(confirmation_id),"operation":operation,"confirmed":confirmed,"address_confirmed":address_confirmed})
++
+     def toggle_card_freeze(
+         self,
+         card_ref: str,
+@@ -471,7 +497,7 @@
+ 
+     def confirm_assistant_action(
+         self, confirmation_id, *, confirmed, conversation_id, original_turn_id,
+-        action_type="create_support_ticket", card_ref=None,
++        action_type="create_support_ticket", card_ref=None, address_confirmed=False,
+     ):
+         return self._json(
+             "POST", f"/api/v1/assistant/confirmations/{confirmation_id}",
+@@ -482,6 +508,7 @@
+                 "original_turn_id": str(original_turn_id),
+                 "action_type": action_type,
+                 **({"card_ref": card_ref} if card_ref is not None else {}),
++                **({"address_confirmed": True} if address_confirmed else {}),
+             },
+         )
+ 
+--- before/frontend/app.py
++++ after/frontend/app.py
+@@ -1476,6 +1476,8 @@
+                             st.markdown("#### Security & Card Controls")
+                             from frontend.components.card_operations import render_card_controls
+                             render_card_controls(st, api, st.session_state, card)
++                            from frontend.components.card_workflows import render_card_workflows
++                            render_card_workflows(st, api, st.session_state, card)
+ 
+                             with st.expander("⚙️ View & Customize Transaction Limits"):
+                                 st.markdown(f"**Domestic ATM Cash Withdrawal:** {money(daily_lim)} per day")
+--- before/frontend/session_state.py
++++ after/frontend/session_state.py
+@@ -84,6 +84,8 @@
+     "last_api_error": None,
+     "pending_card_block": {},
+     "pending_card_actions": {},
++    "pending_card_workflows": {},
++    "card_workflow_notice": None,
+     "card_action_outcomes": {},
+     "card_operation_notice": None,
+     "assistant_retry_payload": None,
+@@ -259,6 +261,8 @@
+     state["assistant_submission_in_progress"] = False
+     state["pending_card_block"] = {}
+     state["pending_card_actions"] = {}
++    state["pending_card_workflows"] = {}
++    state["card_workflow_notice"] = None
+     state["card_action_outcomes"] = {}
+     state["card_operation_notice"] = None
+     state["last_api_error"] = None
+--- before/frontend/assets/styles.css
++++ after/frontend/assets/styles.css
+@@ -3431,6 +3431,24 @@
+ .st-key-floating-assistant-dock [data-testid="stCaptionContainer"] * {
+   color:#FFFFFF !important; opacity:1 !important;
+ }
++/* Native card workflow buttons need descendant colors inside the white-text dock. */
++.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button:not([kind="primary"]),
++.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button:not([kind="primary"]) *,
++.st-key-floating-assistant-dock [class*="st-key-chat-replacement-offer-"] button,
++.st-key-floating-assistant-dock [class*="st-key-chat-replacement-offer-"] button * {
++  color:#35205E !important;
++}
++.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button:not([kind="primary"]),
++.st-key-floating-assistant-dock [class*="st-key-chat-replacement-offer-"] button {
++  background:#FFFFFF !important;
++  min-height:44px;
++  white-space:normal;
++}
++.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button[kind="primary"],
++.st-key-floating-assistant-dock [class*="st-key-card-workflow-"] button[kind="primary"] * {
++  color:#FFFFFF !important;
++  background:#553092 !important;
++}
+ .st-key-floating-assistant-dock .chatgpt-welcome-title { color:#FFFFFF !important; }
+ .st-key-floating-assistant-dock .chatgpt-welcome-subtitle {
+   color:#FBF9FF !important; opacity:1 !important; text-shadow:0 1px 2px rgba(34,18,70,.28);
+--- before/frontend/components/card_operations.py
++++ after/frontend/components/card_operations.py
+@@ -84,22 +84,55 @@
+     status = support_confirmation_state(pending, outcome)
+     if status != "pending":
+         if status == "executed":
+-            st.success(((outcome.get("action_result") or {}).get("data") or {}).get("message", "Confirmed card operation completed."))
++            data=((outcome.get("action_result") or {}).get("data") or {})
++            st.success(data.get("message", "Confirmed card operation completed."))
++            if data.get("incident_ref"):
++                if pending["action"].get("incident_category")=="DAMAGED":
++                    st.caption("Damage reporting did not block the card. You may use the existing temporary-freeze action if needed.")
++                if st.button("Request a replacement",key=f"chat-replacement-offer-{confirmation_id}"):
++                    try:
++                        from uuid import uuid4
++                        rows=api.list_card_replacements(pending["action"]["card_ref"])["items"]
++                        row=next((r for r in rows if r["status"] not in {"DELIVERED","CANCELLED","REJECTED"}),None)
++                        if row is None:
++                            row=api.create_card_replacement(pending["action"]["card_ref"],pending["action"]["incident_category"],str(uuid4()))
++                        outcome["replacement_ref"]=row["replacement_ref"]
++                        st.rerun()
++                    except APIError as exc:_show_error(st,state,exc)
++            if outcome.get("replacement_ref"):
++                from frontend.components.card_workflows import render_chat_replacement
++                render_chat_replacement(st,api,state,{"replacement_ref":outcome["replacement_ref"]},
++                    prefix=f"chat-offer-{confirmation_id}",seen_keys=seen_keys)
+         else:
+             st.info(f"Card confirmation {status}. Request a new proposal if needed.")
+         return
+-    with st.container(border=True):
++    with st.container(border=True,key=f"card-workflow-confirmation-{confirmation_id}"):
+         st.markdown("#### Card operation confirmation")
+         st.warning(pending["summary"])
++        address_confirmed=False
++        if pending["action"]["action_type"]=="submit_card_replacement":
++            try:
++                row=api.get_card_replacement(pending["action"]["replacement_ref"])
++                if row["version"] != pending["action"].get("replacement_version") or row["status"] != "PENDING_CONFIRMATION":
++                    st.info("Replacement details changed. Prepare a new review before confirming.")
++                    return
++                from frontend.components.card_workflows import show_delivery_address
++                show_delivery_address(st,row)
++                address_confirmed=st.checkbox("I reviewed and confirm this delivery address.",key=f"chat-address-confirm-{confirmation_id}")
++            except APIError as exc:
++                _show_error(st,state,exc)
++                return
+         accept, decline = st.columns(2)
+         confirm = accept.button("Confirm permanent block" if pending["action"]["action_type"] == "block_card" else "Confirm card action",
+-                                key=f"chat-card-confirm-{confirmation_id}", type="primary")
++                                key=f"chat-card-confirm-{confirmation_id}", type="primary",
++                                disabled=pending["action"]["action_type"]=="submit_card_replacement" and not address_confirmed)
+         cancel = decline.button("Cancel", key=f"chat-card-cancel-{confirmation_id}")
+         if confirm or cancel:
+             try:
+                 result = api.confirm_assistant_action(confirmation_id, confirmed=confirm,
+                     conversation_id=pending["conversation_id"], original_turn_id=pending["original_turn_id"],
+-                    action_type=pending["action"]["action_type"], card_ref=pending["action"]["card_ref"])
++                    action_type=pending["action"]["action_type"], card_ref=pending["action"]["card_ref"],
++                    **({"address_confirmed":True} if address_confirmed else {}))
+                 outcomes[confirmation_id] = result
+                 st.rerun()
+             except APIError as exc:
+--- before/frontend/components/conversation.py
++++ after/frontend/components/conversation.py
+@@ -257,6 +257,8 @@
+         "support_close_confirmation": response.get("support_close_confirmation"),
+         "turn_id": turn_id,
+     }
++    assistant_msg["card_workflow"] = next(((item.get("data") or {}).get("card_workflow")
++        for item in response.get("tool_results") or [] if (item.get("data") or {}).get("card_workflow")),None)
+     if confirmed_ticket_ref:
+         assistant_msg["support_submitted_ticket_ref"] = confirmed_ticket_ref
+     if confirmed_confirmation_id:
+@@ -810,7 +812,9 @@
+                 message.get("pending_action") or message.get("support_close_confirmation")
+             ):
+                 action_type = ((message.get("pending_action") or {}).get("action") or {}).get("action_type")
+-                if action_type in {"freeze_card", "unfreeze_card", "block_card"}:
++                if action_type in {"freeze_card", "unfreeze_card", "block_card", "report_card_incident",
++                    "submit_card_replacement", "cancel_card_replacement", "approve_card_replacement",
++                    "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement"}:
+                     from frontend.components.card_operations import render_chat_card_confirmation
+                     render_chat_card_confirmation(st, api, state, message["pending_action"], seen_keys=seen_keys)
+                 elif action_type in {
+@@ -820,6 +824,10 @@
+                     _render_investigation_action(st, message.get("pending_action"), api, state, seen_keys=seen_keys)
+                 else:
+                     _render_support_action(st, message, api, state, seen_keys=seen_keys)
++
++            if role == "assistant" and api and message.get("card_workflow") and str(message.get("conversation_id")) == str(state.get("conversation_id")):
++                from frontend.components.card_workflows import render_chat_replacement
++                render_chat_replacement(st,api,state,message["card_workflow"],prefix=f"chat-{message['id']}",seen_keys=seen_keys)
+ 
+ 
+             if role == "assistant" and api and message.get("account_review"):
+--- before/services/agent_tools.py
++++ after/services/agent_tools.py
+@@ -271,6 +271,14 @@
+         "parameters": {"card_ref": "opaque card reference from the authenticated card list",
+                        "operation": "freeze_card, unfreeze_card or block_card"},
+     },
++    {"name":"propose_card_incident","description":"Prepare an owner-scoped incident for explicit confirmation; never directly blocks a card.",
++     "parameters":{"card_ref":"opaque card reference","category":"LOST, STOLEN, DAMAGED or EXPIRED"}},
++    {"name":"create_card_replacement_draft","description":"Save an eligible replacement draft without submitting or activating a card.",
++     "parameters":{"card_ref":"opaque card reference","reason":"LOST, STOLEN, DAMAGED or EXPIRED","idempotency_key":"UUID"}},
++    {"name":"get_card_replacement","description":"Read an owned replacement without its private delivery address.","parameters":{"replacement_ref":"opaque reference"}},
++    {"name":"list_card_replacements","description":"List owned replacement statuses without private delivery addresses.","parameters":{"card_ref":"optional opaque card reference"}},
++    {"name":"propose_card_replacement","description":"Prepare a replacement review or lifecycle proposal; never executes the action.",
++     "parameters":{"replacement_ref":"opaque reference","operation":"replacement operation"}},
+     {
+         "name": "get_loan_details",
+         "description": "Retrieve the customer's loan details, including active/closed loans, monthly EMI, next EMI due date, remaining tenure, and outstanding amount."
+@@ -682,6 +690,28 @@
+         pending = create_card_pending_action(principal, arguments["card_ref"], arguments["operation"],
+             conversation_id=conversation_id, original_turn_id=original_turn_id)
+         return pending.model_dump(mode="json")
++    elif tool_name in {"propose_card_incident","create_card_replacement_draft","get_card_replacement",
++                       "list_card_replacements","propose_card_replacement"}:
++        from services import card_workflows
++        if tool_name == "get_card_replacement":
++            validate_arguments(arguments,["replacement_ref"],required=["replacement_ref"])
++            return card_workflows.get_replacement(principal,arguments["replacement_ref"],include_address=False)
++        if tool_name == "list_card_replacements":
++            validate_arguments(arguments,["card_ref"])
++            return card_workflows.list_replacements(principal,card_ref=arguments.get("card_ref"),include_address=False)
++        if conversation_id is None or original_turn_id is None:
++            raise ValueError("The card workflow context is unavailable.")
++        if tool_name == "propose_card_incident":
++            validate_arguments(arguments,["card_ref","category"],required=["card_ref","category"])
++            return card_workflows.propose_incident(principal,arguments["card_ref"],arguments["category"],
++                conversation_id=conversation_id,original_turn_id=original_turn_id).model_dump(mode="json")
++        if tool_name == "create_card_replacement_draft":
++            validate_arguments(arguments,["card_ref","reason","idempotency_key"],required=["card_ref","reason","idempotency_key"])
++            return card_workflows.create_replacement(principal,arguments["card_ref"],arguments["reason"],arguments["idempotency_key"],include_address=False)
++        validate_arguments(arguments,["replacement_ref","operation"],required=["replacement_ref","operation"])
++        row=card_workflows.get_replacement(principal,arguments["replacement_ref"],include_address=False)
++        return create_card_pending_action(principal,row["card_ref"],arguments["operation"],
++            replacement_ref=row["replacement_ref"],conversation_id=conversation_id,original_turn_id=original_turn_id).model_dump(mode="json")
+ 
+     # Scam tool context is injected by the trusted orchestration layer. The
+     # model schemas intentionally expose no text, customer or assessment IDs.
+--- before/services/card_assistant.py
++++ after/services/card_assistant.py
+@@ -19,6 +19,11 @@
+ 
+ 
+ def run_card_turn(principal, text, language, execute, *, conversation_id, original_turn_id, history=()):
++    from services.card_workflow_assistant import run_card_workflow_turn
++    workflow=run_card_workflow_turn(principal,text,language,execute,conversation_id=conversation_id,
++        original_turn_id=original_turn_id,history=history)
++    if workflow is not None:
++        return workflow
+     normalized = str(text or "").strip()
+     if has_card_number(normalized):
+         return ("Please use only the last four digits or the card selector. Do not share full card numbers.", [], None)
+--- before/services/card_operations.py
++++ after/services/card_operations.py
+@@ -12,18 +12,22 @@
+ CARD_REF = re.compile(r"VSC-[A-F0-9]{24}")
+ 
+ 
+-def owned_card(conn, principal, card_ref):
+-    """Unknown and foreign references have exactly the same safe failure."""
++def assert_card_actor(conn, principal):
+     _customer_id(principal)
+-    if not isinstance(card_ref, str) or not CARD_REF.fullmatch(card_ref):
+-        raise PendingActionNotFound("Card not found.")
+     if conn.execute("SELECT 1 FROM revoked_sessions WHERE session_id = ?", (str(principal.session_id),)).fetchone():
+         raise PermissionError("Authentication required.")
+     session = conn.execute("SELECT revoked_at FROM auth_sessions WHERE session_id = ?", (str(principal.session_id),)).fetchone()
+     if session and session["revoked_at"]:
+         raise PermissionError("Authentication required.")
++
++
++def owned_card(conn, principal, card_ref):
++    """Unknown and foreign references have exactly the same safe failure."""
++    assert_card_actor(conn, principal)
++    if not isinstance(card_ref, str) or not CARD_REF.fullmatch(card_ref):
++        raise PendingActionNotFound("Card not found.")
+     row = conn.execute("""SELECT c.card_id, c.card_type, c.last_four, c.status,
+-            c.state_version, r.card_ref, a.customer_id
++            c.state_version, c.expiry_date, r.card_ref, a.customer_id
+         FROM cards c JOIN accounts a ON a.account_id = c.account_id
+         JOIN customers owner ON owner.customer_id = a.customer_id
+         JOIN card_public_refs r ON r.card_id = c.card_id
+@@ -33,9 +37,11 @@
+     return dict(row)
+ 
+ 
+-def validate_operation(card, operation):
++def validate_operation(card, operation, *, allow_expired_incident_block=False):
+     if operation not in CARD_OPERATIONS:
+         raise PendingActionConflict("Unsupported card operation.")
++    if card["status"] == "EXPIRED" and operation == "block_card" and allow_expired_incident_block:
++        return
+     if card["status"] not in {"ACTIVE", "FROZEN", "BLOCKED"}:
+         raise PendingActionConflict("This card's status does not support this operation.")
+     if card["status"] == "BLOCKED":
+@@ -45,7 +51,7 @@
+ def apply_confirmed_operation(conn, principal, action, confirmation_id):
+     """Trusted pending-action dispatch only; transition/audit/notification share its transaction."""
+     card = owned_card(conn, principal, action.card_ref)
+-    validate_operation(card, action.action_type)
++    validate_operation(card, action.action_type,allow_expired_incident_block=action.incident_category in {"LOST","STOLEN"})
+     if card["state_version"] != action.state_version or card["status"] != action.expected_status:
+         raise PendingActionConflict("Card status changed after this proposal. Review it and request a new confirmation.")
+     target = {"freeze_card": "FROZEN", "unfreeze_card": "ACTIVE", "block_card": "BLOCKED"}[action.action_type]
+--- before/services/card_privacy.py
++++ after/services/card_privacy.py
+@@ -7,7 +7,7 @@
+     r"\b(?:password|passcode)\b\s*(?:is|:|=)\s*\S+", re.I,
+ )
+ OPAQUE_REFERENCE = re.compile(
+-    r"(\b(?:VSA-[A-F0-9]{16}|VSC-[A-F0-9]{24}|VS-[A-F0-9]{32}|INV-[A-F0-9]{32}|TR-[A-F0-9]{48})\b|"
++    r"(\b(?:VSA-[A-F0-9]{16}|VSC-[A-F0-9]{24}|CIR-[A-F0-9]{24}|CRR-[A-F0-9]{24}|VS-[A-F0-9]{32}|INV-[A-F0-9]{32}|TR-[A-F0-9]{48})\b|"
+     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)", re.I,
+ )
+ 
+@@ -17,6 +17,11 @@
+ 
+ 
+ def redact_card_text(text):
++    raw=str(text or "")
++    labeled=re.search(r"delivery\s+address\s*:\s*([^;\n]*)",raw,re.I)
++    spoken=re.search(r"^\s*(?:my\s+)?delivery\s+address\s+is\s+(.+)",raw,re.I)
++    if (labeled and labeled.group(1).strip() not in {"...","…"}) or spoken:
++        return "[Delivery address details omitted from chat/model context]"
+     parts = OPAQUE_REFERENCE.split(str(text or ""))
+     return "".join(part if index % 2 else SECRET.sub("[credential omitted]",
+         CARD_NUMBER.sub("[card number omitted]", part)) for index, part in enumerate(parts))
+--- before/services/database.py
++++ after/services/database.py
+@@ -150,12 +150,15 @@
+     the initializer's transaction; no customer/card records are rebuilt.
+     """
+     sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'pending_actions'").fetchone()[0]
+-    if "'freeze_card'" not in sql:
++    if "'report_card_incident'" not in sql:
++        previous_columns = {row['name'] for row in conn.execute("PRAGMA table_info(pending_actions)")}
+         conn.execute("""CREATE TABLE pending_actions_card_upgrade (
+             confirmation_id TEXT PRIMARY KEY, customer_key TEXT NOT NULL,
+             session_id TEXT, conversation_id TEXT, original_turn_id TEXT,
+             action_type TEXT NOT NULL CHECK (action_type IN
+-                ('create_support_ticket','freeze_card','unfreeze_card','block_card')),
++                ('create_support_ticket','freeze_card','unfreeze_card','block_card','report_card_incident',
++                 'submit_card_replacement','cancel_card_replacement','approve_card_replacement',
++                 'dispatch_card_replacement','deliver_card_replacement','reject_card_replacement')),
+             action_json TEXT NOT NULL,
+             status TEXT NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending','executed','declined','expired')),
+@@ -167,17 +170,62 @@
+             FOREIGN KEY (conversation_id) REFERENCES conversations(conversation_id),
+             FOREIGN KEY (original_turn_id) REFERENCES conversation_turns(turn_id)
+         )""")
+-        conn.execute("""INSERT INTO pending_actions_card_upgrade
++        context_column = "action_context" if "action_context" in previous_columns else "NULL"
++        conn.execute(f"""INSERT INTO pending_actions_card_upgrade
+             (confirmation_id,customer_key,session_id,conversation_id,original_turn_id,
+-             action_type,action_json,status,created_at,expires_at,consumed_at,result_ticket_ref)
++             action_type,action_json,status,created_at,expires_at,consumed_at,result_ticket_ref,action_context)
+             SELECT confirmation_id,customer_key,session_id,conversation_id,original_turn_id,
+-             action_type,action_json,status,created_at,expires_at,consumed_at,result_ticket_ref
++             action_type,action_json,status,created_at,expires_at,consumed_at,result_ticket_ref,{context_column}
+             FROM pending_actions""")
+         conn.execute("DROP TABLE pending_actions")
+         conn.execute("ALTER TABLE pending_actions_card_upgrade RENAME TO pending_actions")
+     card_columns = {row['name'] for row in conn.execute("PRAGMA table_info(cards)")}
+     if "state_version" not in card_columns:
+         conn.execute("ALTER TABLE cards ADD COLUMN state_version INTEGER NOT NULL DEFAULT 0")
++    _create_card_workflow_tables(conn)
++
++
++def _create_card_workflow_tables(conn):
++    # As with conversations, stable owner keys use service joins rather than an
++    # FK to the legacy partial customer-key index. Entity references do use FKs.
++    statements = (
++        """CREATE TABLE IF NOT EXISTS card_incidents (
++            incident_ref TEXT PRIMARY KEY, customer_key TEXT NOT NULL,
++            card_ref TEXT NOT NULL REFERENCES card_public_refs(card_ref),
++            category TEXT NOT NULL CHECK(category IN ('LOST','STOLEN','DAMAGED','EXPIRED')),
++            status TEXT NOT NULL DEFAULT 'REPORTED' CHECK(status = 'REPORTED'),
++            created_at TEXT NOT NULL, confirmation_id TEXT NOT NULL REFERENCES pending_actions(confirmation_id),
++            block_operation_ref TEXT, UNIQUE(card_ref,category))""",
++        """CREATE INDEX IF NOT EXISTS idx_card_incidents_owner ON card_incidents(customer_key,created_at)""",
++        """CREATE TABLE IF NOT EXISTS card_replacement_requests (
++            replacement_ref TEXT PRIMARY KEY, customer_key TEXT NOT NULL,
++            card_ref TEXT NOT NULL REFERENCES card_public_refs(card_ref),
++            incident_ref TEXT REFERENCES card_incidents(incident_ref), reason TEXT NOT NULL
++                CHECK(reason IN ('LOST','STOLEN','DAMAGED','EXPIRED')),
++            status TEXT NOT NULL CHECK(status IN ('DRAFT','PENDING_CONFIRMATION','REQUESTED','APPROVED',
++                'DISPATCHED','DELIVERED','REJECTED','CANCELLED')),
++            delivery_address_json TEXT, address_source TEXT NOT NULL,
++            address_confirmed_at TEXT, version INTEGER NOT NULL DEFAULT 0,
++            idempotency_key TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
++            UNIQUE(customer_key,idempotency_key))""",
++        """CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_card_replacement ON card_replacement_requests(card_ref)
++            WHERE status IN ('DRAFT','PENDING_CONFIRMATION','REQUESTED','APPROVED','DISPATCHED')""",
++        """CREATE INDEX IF NOT EXISTS idx_card_replacement_owner ON card_replacement_requests(customer_key,status,created_at)""",
++        """CREATE TABLE IF NOT EXISTS card_replacement_events (
++            event_id INTEGER PRIMARY KEY AUTOINCREMENT,
++            replacement_ref TEXT NOT NULL REFERENCES card_replacement_requests(replacement_ref),
++            customer_key TEXT NOT NULL, event_type TEXT NOT NULL,
++            previous_state TEXT, new_state TEXT NOT NULL, actor TEXT NOT NULL,
++            outcome TEXT NOT NULL, occurred_at TEXT NOT NULL, confirmation_id TEXT)""",
++        """CREATE INDEX IF NOT EXISTS idx_card_replacement_events ON card_replacement_events(customer_key,replacement_ref,event_id)""",
++        """CREATE TABLE IF NOT EXISTS card_workflow_contexts (
++            customer_key TEXT NOT NULL, session_id TEXT NOT NULL,
++            conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id),
++            context_json TEXT NOT NULL, updated_at TEXT NOT NULL,
++            PRIMARY KEY(customer_key,session_id,conversation_id))""",
++    )
++    for statement in statements:
++        conn.execute(statement)
+ 
+ 
+ def initialize_database():
+--- before/services/notification_service.py
++++ after/services/notification_service.py
+@@ -332,6 +332,16 @@
+             active_conn.close()
+ 
+ 
++def create_card_workflow_notification(customer_key, reference, event, message, confirmation_id, *, conn):
++    """Record a synthetic incident/replacement alert in the caller's transaction."""
++    result = conn.execute("""INSERT OR IGNORE INTO notifications(notification_id,customer_key,category,title,message,
++        event_ref,is_read,created_at,metadata_json) VALUES(?,?,'security_alert',?,?,?,0,?,?)""",
++        (str(uuid4()),customer_key,"Synthetic card workflow",message,
++         f"card-workflow-{confirmation_id}-{event}",_now_iso(),
++         json.dumps({"reference":reference,"event":event,"is_synthetic_demo":True})))
++    return result.rowcount == 1
++
++
+ def create_card_security_notification(
+     customer_key: str,
+     *,
+--- before/services/pending_action_service.py
++++ after/services/pending_action_service.py
+@@ -203,13 +203,14 @@
+     request: ConfirmationRequest,
+ ) -> ConfirmationResponse:
+     """Confirm, decline, or expire an action atomically with its side effect."""
+-    if request.action_type in {"freeze_card", "unfreeze_card", "block_card"}:
++    if request.action_type != "create_support_ticket":
+         if not request.card_ref:
+             raise PendingActionConflict("Confirmation card reference does not match.")
+         return confirm_card_pending_action(
+             principal, confirmation_id, card_ref=request.card_ref,
+             operation=request.action_type, confirmed=request.confirmed,
+             conversation_id=request.conversation_id, original_turn_id=request.original_turn_id,
++            address_confirmed=request.address_confirmed,
+         )
+     _customer_id(principal)
+     confirmation_id = str(confirmation_id)
+@@ -346,7 +347,8 @@
+         )
+ 
+ 
+-def create_card_pending_action(principal, card_ref, operation, *, conversation_id=None, original_turn_id=None):
++def create_card_pending_action(principal, card_ref, operation, *, conversation_id=None, original_turn_id=None,
++                               incident_category=None, replacement_ref=None):
+     """Use the existing pending-action lifecycle for both dashboard and chat proposals."""
+     from services.card_operations import owned_card, validate_operation
+     _customer_id(principal)
+@@ -362,7 +364,11 @@
+         context = f"conversation:{conversation_id}:{original_turn_id}"
+     with _transaction() as conn:
+         card = owned_card(conn, principal, card_ref)
+-        validate_operation(card, operation)
++        from services.card_workflows import WORKFLOW_OPERATIONS, prepare_action, record_proposal
++        if operation not in WORKFLOW_OPERATIONS:
++            validate_operation(card, operation,allow_expired_incident_block=incident_category in {"LOST","STOLEN"})
++        extra = prepare_action(conn, principal, card, operation, incident_category, replacement_ref) if (
++            incident_category or operation in WORKFLOW_OPERATIONS) else {}
+         if conversation_id:
+             origin = conn.execute("""SELECT 1 FROM conversations c
+                 JOIN conversation_turns t ON t.conversation_id = c.conversation_id
+@@ -372,13 +378,13 @@
+             if not origin:
+                 raise PendingActionNotFound("Confirmation context not found.")
+         action = CardOperationAction(action_type=operation, card_ref=card_ref,
+-                                     expected_status=card["status"], state_version=card["state_version"])
++                                     expected_status=card["status"], state_version=card["state_version"], **extra)
+         encoded = action.model_dump_json()
+         now_text = _timestamp(now)
+         _clear_expired_payloads(conn, now_text)
+         previous = conn.execute("""SELECT confirmation_id, action_json, expires_at FROM pending_actions
+             WHERE customer_key = ? AND session_id = ? AND action_context = ? AND status = 'pending'
+-            AND action_type IN ('freeze_card','unfreeze_card','block_card')""",
++            AND action_type != 'create_support_ticket'""",
+             (principal.customer_key, str(principal.session_id), context)).fetchall()
+         for row in previous:
+             data = json.loads(row["action_json"])
+@@ -386,7 +392,7 @@
+                 continue
+             if conversation_id and row["action_json"] == encoded:
+                 return PendingAction(confirmation_id=UUID(row["confirmation_id"]), conversation_id=UUID(conversation_id),
+-                    original_turn_id=UUID(original_turn_id), summary=card_proposal_summary(card, operation),
++                    original_turn_id=UUID(original_turn_id), summary=card_proposal_summary(card, operation, action),
+                     action=action, expires_at=_parse_timestamp(row["expires_at"]))
+             conn.execute("UPDATE pending_actions SET status = 'declined', action_json = '{}', consumed_at = ? WHERE confirmation_id = ?",
+                          (now_text, row["confirmation_id"]))
+@@ -396,27 +402,34 @@
+             VALUES (?,?,?,?,?,?,?,'pending',?,?,?)""",
+             (str(confirmation_id),principal.customer_key,str(principal.session_id),conversation_id,
+              original_turn_id,operation,encoded,now_text,_timestamp(expires_at),context))
++        record_proposal(conn, principal, card, action, confirmation_id)
+     if conversation_id:
+         return PendingAction(confirmation_id=confirmation_id, conversation_id=UUID(conversation_id),
+-            original_turn_id=UUID(original_turn_id), summary=card_proposal_summary(card, operation),
++            original_turn_id=UUID(original_turn_id), summary=card_proposal_summary(card, operation, action),
+             action=action, expires_at=expires_at)
++    workflow_extra = {"operation": operation, "replacement_ref": action.replacement_ref,
++        "incident_ref": action.incident_ref, "requires_address_confirmation": operation == "submit_card_replacement"} if (
++            incident_category or operation in WORKFLOW_OPERATIONS) else {}
+     return {"confirmation_id": str(confirmation_id), "card_ref": card_ref, "card_type": card["card_type"],
+             "last_four": card["last_four"], "status": card["status"], "expires_at": _timestamp(expires_at),
+-            "message": card_proposal_summary(card, operation)}
+-
+-
+-def card_proposal_summary(card, operation):
++            "message": card_proposal_summary(card, operation, action), **workflow_extra}
++
++
++def card_proposal_summary(card, operation, action=None):
++    from services.card_workflows import WORKFLOW_OPERATIONS, proposal_summary
++    if action and (action.incident_category or operation in WORKFLOW_OPERATIONS):
++        return proposal_summary(card, action)
+     label = {"freeze_card": "Temporarily freeze", "unfreeze_card": "Unfreeze", "block_card": "Permanently block"}[operation]
+     notice = " This is permanent and cannot be undone here." if operation == "block_card" else " Temporary freezing can be reversed with a separately confirmed unfreeze."
+     return f"{label} {card['card_type'].lower()} card ending {card['last_four']}?{notice} No change has been made. Confirm to proceed."
+ 
+ 
+ def confirm_card_pending_action(principal, confirmation_id, *, card_ref, operation, confirmed,
+-                                conversation_id=None, original_turn_id=None):
++                                conversation_id=None, original_turn_id=None, address_confirmed=False, replacement_ref=None):
+     from services.card_operations import owned_card, apply_confirmed_operation
+     _customer_id(principal)
+     with _transaction() as conn:
+-        owned_card(conn, principal, card_ref)
++        card = owned_card(conn, principal, card_ref)
+         now_text = _timestamp(_now())
+         _clear_expired_payloads(conn, now_text)
+         row = conn.execute("SELECT * FROM pending_actions WHERE confirmation_id = ?", (str(confirmation_id),)).fetchone()
+@@ -435,6 +448,8 @@
+             raise PendingActionConflict("The stored card action is invalid.") from None
+         if action.card_ref != card_ref or action.action_type != operation:
+             raise PendingActionConflict("Confirmation card or operation does not match.")
++        if replacement_ref is not None and action.replacement_ref != replacement_ref:
++            raise PendingActionConflict("Confirmation replacement does not match.")
+         if conversation_id:
+             origin = conn.execute("""SELECT 1 FROM conversation_turns t JOIN conversations c
+                 ON c.conversation_id = t.conversation_id WHERE t.turn_id = ? AND c.conversation_id = ?
+@@ -442,7 +457,17 @@
+                 (str(original_turn_id),str(conversation_id),principal.customer_key)).fetchone()
+             if not origin:
+                 raise PendingActionConflict("Originating customer turn is no longer valid.")
+-        result = apply_confirmed_operation(conn, principal, action, confirmation_id) if confirmed else None
++        from services.card_workflows import WORKFLOW_OPERATIONS, apply_action, record_incident, decline_action
++        result = None
++        if confirmed:
++            if operation in WORKFLOW_OPERATIONS:
++                result = apply_action(conn, principal, card, action, confirmation_id, address_confirmed=address_confirmed)
++            else:
++                result = apply_confirmed_operation(conn, principal, action, confirmation_id)
++                if action.incident_category:
++                    result = record_incident(conn, principal, card, action, confirmation_id, result)
++        else:
++            decline_action(conn, principal, card, action, confirmation_id)
+         status = "executed" if confirmed else "declined"
+         conn.execute("UPDATE pending_actions SET status = ?, action_json = '{}', consumed_at = ? WHERE confirmation_id = ? AND status = 'pending'",
+                      (status,now_text,str(confirmation_id)))
+--- before/backend/card_workflow_routes.py
++++ after/backend/card_workflow_routes.py
+@@ -0,0 +1,89 @@
++"""Authenticated incidents, replacement review and simulated lifecycle APIs."""
++from fastapi import APIRouter, Depends, HTTPException
++
++from backend.auth import get_authenticated_principal
++from backend.api_models import (CardIncidentRequest, CardReplacementCreate, CardReplacementAddressUpdate,
++    CardWorkflowPrepare, CardWorkflowConfirmation, ConfirmationResponse)
++from services.principal import CustomerPrincipal
++from services import card_workflows as workflows
++from services.pending_action_service import (create_card_pending_action, confirm_card_pending_action,
++    PendingActionNotFound, PendingActionConflict, PendingActionConfigurationError)
++
++router=APIRouter(prefix="/api/v1/me",tags=["Synthetic Card Incidents and Replacements"])
++
++
++def _call(function,*args,**kwargs):
++    try:
++        return function(*args,**kwargs)
++    except PermissionError:
++        raise HTTPException(401,"Authentication required.") from None
++    except PendingActionNotFound as exc:
++        raise HTTPException(404,str(exc)) from None
++    except PendingActionConflict as exc:
++        raise HTTPException(409,str(exc)) from None
++    except PendingActionConfigurationError:
++        raise HTTPException(503,"Confirmation is temporarily unavailable.") from None
++
++
++@router.post("/cards/{card_ref}/incidents")
++def propose_incident(card_ref: str, payload: CardIncidentRequest,
++                     principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    return _call(workflows.propose_incident,principal,card_ref,payload.category)
++
++
++@router.get("/card-incidents")
++def incidents(card_ref: str | None=None,principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    return _call(workflows.list_incidents,principal,card_ref=card_ref)
++
++
++@router.post("/cards/{card_ref}/workflow-confirmations",response_model=ConfirmationResponse)
++def confirm_workflow(card_ref: str,payload: CardWorkflowConfirmation,
++                     principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    return _call(confirm_card_pending_action,principal,payload.confirmation_id,card_ref=card_ref,
++        operation=payload.operation,confirmed=payload.confirmed,address_confirmed=payload.address_confirmed)
++
++
++@router.post("/cards/{card_ref}/replacements",status_code=201)
++def create_replacement(card_ref: str,payload: CardReplacementCreate,
++                       principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    return _call(workflows.create_replacement,principal,card_ref,payload.reason,payload.idempotency_key,
++        payload.delivery_address.model_dump() if payload.delivery_address else None)
++
++
++@router.get("/card-replacements")
++def replacements(card_ref: str | None=None,principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    return _call(workflows.list_replacements,principal,card_ref=card_ref)
++
++
++@router.get("/card-replacements/{replacement_ref}")
++def replacement(replacement_ref: str,principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    return _call(workflows.get_replacement,principal,replacement_ref)
++
++
++@router.patch("/card-replacements/{replacement_ref}/delivery-address")
++def address(replacement_ref: str,payload: CardReplacementAddressUpdate,
++            principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    return _call(workflows.update_address,principal,replacement_ref,payload.delivery_address.model_dump())
++
++
++@router.post("/card-replacements/{replacement_ref}/prepare")
++def prepare(replacement_ref: str,payload: CardWorkflowPrepare,
++            principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    row=_call(workflows.get_replacement,principal,replacement_ref,include_address=False)
++    return _call(create_card_pending_action,principal,row["card_ref"],payload.operation,replacement_ref=replacement_ref)
++
++
++@router.post("/card-replacements/{replacement_ref}/cancel-request")
++def cancel(replacement_ref: str,principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    return prepare(replacement_ref,CardWorkflowPrepare(operation="cancel_card_replacement"),principal)
++
++
++@router.post("/card-replacements/{replacement_ref}/confirm",response_model=ConfirmationResponse)
++def confirm_replacement(replacement_ref: str,payload: CardWorkflowConfirmation,
++                        principal: CustomerPrincipal=Depends(get_authenticated_principal)):
++    row=_call(workflows.get_replacement,principal,replacement_ref,include_address=False)
++    if payload.operation not in workflows.TRANSITIONS:
++        raise HTTPException(409,"A replacement lifecycle operation is required.")
++    return _call(confirm_card_pending_action,principal,payload.confirmation_id,card_ref=row["card_ref"],
++        operation=payload.operation,confirmed=payload.confirmed,address_confirmed=payload.address_confirmed,
++        replacement_ref=replacement_ref)
+--- before/backend/test_card_replacements.py
++++ after/backend/test_card_replacements.py
+@@ -0,0 +1,336 @@
++"""Cookie-authenticated incident/replacement flows on isolated temporary databases."""
++import contextlib
++from concurrent.futures import ThreadPoolExecutor
++import json
++import unittest
++from unittest.mock import patch
++from uuid import uuid4
++
++from fastapi.testclient import TestClient
++from backend import main
++from backend.test_card_operations import CardFixture
++from services import database
++from services.banking_service import get_card_details
++
++ADDRESS={"address_line":"42 Synthetic Street","city":"Bengaluru","state":"Karnataka","postal_code":"560038"}
++
++
++class WorkflowFixture(CardFixture):
++    def setUp(self):
++        super().setUp()
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("INSERT INTO cards(account_id,card_type,last_four,status,expiry_date) VALUES(1,'DEBIT','9004','EXPIRED','2020-01')")
++            conn.commit()
++        self.expired=next(card for card in get_card_details(1) if card['last_four']=='9004')
++
++    def incident(self,category="LOST",ref=None):
++        ref=ref or self.cards["ACTIVE"]["card_ref"]
++        response=self.client.post(f"/api/v1/me/cards/{ref}/incidents",json={"category":category})
++        self.assertEqual(response.status_code,200,response.text)
++        return response.json()
++
++    def decision(self,proposal,*,confirmed=True,address_confirmed=False,expected=200):
++        response=self.client.post(f"/api/v1/me/cards/{proposal['card_ref']}/workflow-confirmations",json={
++            "confirmation_id":proposal["confirmation_id"],"operation":proposal["operation"],
++            "confirmed":confirmed,"address_confirmed":address_confirmed})
++        self.assertEqual(response.status_code,expected,response.text)
++        return response.json()
++
++    def draft(self,reason="DAMAGED",ref=None,address=ADDRESS,key=None,expected=201):
++        ref=ref or self.cards["ACTIVE"]["card_ref"]
++        payload={"reason":reason,"idempotency_key":key or str(uuid4())}
++        if address is not None:payload["delivery_address"]=address
++        response=self.client.post(f"/api/v1/me/cards/{ref}/replacements",json=payload)
++        self.assertEqual(response.status_code,expected,response.text)
++        return response.json()
++
++    def workflow_prepare(self,reference,operation,expected=200):
++        response=self.client.post(f"/api/v1/me/card-replacements/{reference}/prepare",json={"operation":operation})
++        self.assertEqual(response.status_code,expected,response.text)
++        return response.json()
++
++    def transition(self,reference,operation,*,address_confirmed=True):
++        proposal=self.workflow_prepare(reference,operation)
++        return self.decision(proposal,address_confirmed=address_confirmed)
++
++    def detail(self,reference):
++        response=self.client.get(f"/api/v1/me/card-replacements/{reference}")
++        self.assertEqual(response.status_code,200,response.text)
++        return response.json()
++
++
++class IncidentTests(WorkflowFixture,unittest.TestCase):
++    def test_lost_expired_card_is_blocked_without_allowing_unfreeze(self):
++        ref=self.expired['card_ref']
++        proposal=self.incident('LOST',ref)
++        self.decision(proposal)
++        self.assertEqual(self.card_status(ref),'BLOCKED')
++        self.assertEqual(self.client.post(f'/api/v1/me/cards/{ref}/freeze-request',json={'freeze':False}).status_code,409)
++
++    def test_lost_active_and_stolen_frozen_are_atomic_and_explicit(self):
++        for category,initial in (("LOST","ACTIVE"),("STOLEN","FROZEN")):
++            ref=self.cards[initial]["card_ref"]
++            proposal=self.incident(category,ref)
++            self.assertEqual(proposal["operation"],"block_card")
++            self.assertIn("Permanent",proposal["message"])
++            self.assertEqual(self.card_status(ref),initial)
++            self.assertEqual(len(self.rows("SELECT * FROM card_incidents")),0 if category=="LOST" else 1)
++            result=self.decision(proposal)["action_result"]["data"]
++            self.assertEqual(result["status"],"BLOCKED")
++            self.assertRegex(result["incident_ref"],r"^CIR-[A-F0-9]{24}$")
++            row=self.rows("SELECT * FROM card_incidents WHERE incident_ref=?",(result["incident_ref"],))[0]
++            self.assertEqual(row["block_operation_ref"],proposal["confirmation_id"])
++            self.assertEqual(row["category"],category)
++        self.assertEqual(len(self.security_audits()),2)
++
++    def test_already_blocked_and_duplicate_reports_do_not_repeat_mutation_or_audit(self):
++        ref=self.cards["BLOCKED"]["card_ref"]
++        first=self.decision(self.incident("LOST",ref))["action_result"]["data"]
++        audit_count=len(self.rows("SELECT * FROM audit_logs"))
++        second=self.decision(self.incident("LOST",ref))["action_result"]["data"]
++        self.assertEqual(first["incident_ref"],second["incident_ref"])
++        self.assertEqual(len(self.rows("SELECT * FROM card_incidents")),1)
++        self.assertEqual(len(self.rows("SELECT * FROM audit_logs")),audit_count)
++        self.assertFalse(self.security_audits())
++        self.assertEqual(self.card_status(ref),"BLOCKED")
++
++    def test_damaged_reports_never_silently_block_and_decline_records_nothing(self):
++        ref=self.cards["ACTIVE"]["card_ref"]
++        self.decision(self.incident("DAMAGED",ref),confirmed=False)
++        self.assertFalse(self.rows("SELECT * FROM card_incidents"))
++        self.decision(self.incident("DAMAGED",ref))
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++        self.assertFalse(self.security_audits())
++
++    def test_expired_uses_backend_status_and_expiry_not_user_claim(self):
++        ref=self.cards["ACTIVE"]["card_ref"]
++        self.assertEqual(self.client.post(f"/api/v1/me/cards/{ref}/incidents",json={"category":"EXPIRED"}).status_code,409)
++        self.decision(self.incident("EXPIRED",self.expired["card_ref"]))
++        self.assertEqual(self.card_status(self.expired["card_ref"]),"EXPIRED")
++        with contextlib.closing(database.get_connection()) as conn:
++            conn.execute("UPDATE cards SET expiry_date='01/20' WHERE last_four='9001'")
++            conn.commit()
++        self.decision(self.incident("EXPIRED",ref))
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++
++    def test_failed_block_or_incident_notification_rolls_back_every_success(self):
++        ref=self.cards["ACTIVE"]["card_ref"]
++        proposal=self.incident("LOST",ref)
++        for target in ("services.card_operations.create_card_security_notification",
++                       "services.card_workflows.create_card_workflow_notification"):
++            with patch(target,return_value=False):self.decision(proposal,expected=409)
++            self.assertEqual(self.card_status(ref),"ACTIVE")
++            self.assertFalse(self.rows("SELECT * FROM card_incidents"))
++            self.assertFalse(self.security_audits())
++            audits=self.rows("SELECT details FROM audit_logs WHERE action LIKE 'CARD_INCIDENT%'")
++            self.assertTrue(all(json.loads(row['details'])['outcome']=='proposed' for row in audits))
++        self.decision(proposal)
++
++    def test_ownership_unknown_reference_and_history(self):
++        for ref in (self.foreign["card_ref"],"VSC-"+"0"*24,"invalid"):
++            self.assertEqual(self.client.post(f"/api/v1/me/cards/{ref}/incidents",json={"category":"LOST"}).status_code,404)
++            self.assertEqual(self.client.get("/api/v1/me/card-incidents",params={"card_ref":ref}).status_code,404)
++        self.decision(self.incident("DAMAGED"))
++        self.assertEqual(len(self.client.get("/api/v1/me/card-incidents").json()["items"]),1)
++        with TestClient(main.app) as other:
++            self.login("priya",client=other)
++            self.assertEqual(other.get("/api/v1/me/card-incidents").json()["items"],[])
++
++
++class ReplacementTests(WorkflowFixture,unittest.TestCase):
++    def test_confirmation_cannot_be_retargeted_to_another_replacement(self):
++        first=self.draft();second=self.draft(ref=self.cards['FROZEN']['card_ref'])
++        proposal=self.workflow_prepare(first['replacement_ref'],'submit_card_replacement')
++        response=self.client.post(f"/api/v1/me/card-replacements/{second['replacement_ref']}/confirm",json={
++            'confirmation_id':proposal['confirmation_id'],'operation':'submit_card_replacement',
++            'confirmed':True,'address_confirmed':True})
++        self.assertEqual(response.status_code,409,response.text)
++        self.assertEqual(self.detail(first['replacement_ref'])['status'],'PENDING_CONFIRMATION')
++        self.assertEqual(self.detail(second['replacement_ref'])['status'],'DRAFT')
++
++    def test_all_reasons_and_no_original_card_reactivation(self):
++        cases=(("LOST",self.cards["ACTIVE"]["card_ref"]),("STOLEN",self.cards["FROZEN"]["card_ref"]),
++               ("DAMAGED",self.foreign["card_ref"]),("EXPIRED",self.expired["card_ref"]))
++        # Damaged uses a separate owned card, preserving the blocked originals above.
++        for reason,ref in cases:
++            if reason=="DAMAGED":
++                self.draft(reason,ref,expected=404)
++                continue
++            if reason in {"LOST","STOLEN"}:self.decision(self.incident(reason,ref))
++            draft=self.draft(reason,ref)
++            self.assertEqual(draft["status"],"DRAFT")
++            self.transition(draft["replacement_ref"],"submit_card_replacement")
++            self.assertEqual(self.detail(draft["replacement_ref"])["status"],"REQUESTED")
++            self.assertEqual(self.card_status(ref),"EXPIRED" if reason=="EXPIRED" else "BLOCKED")
++        self.assertEqual(len(self.rows("SELECT * FROM cards")),5)
++
++    def test_damaged_replacement_and_full_simulated_lifecycle(self):
++        draft=self.draft()
++        ref=draft["replacement_ref"]
++        for operation,state in (("submit_card_replacement","REQUESTED"),("approve_card_replacement","APPROVED"),
++                                ("dispatch_card_replacement","DISPATCHED"),("deliver_card_replacement","DELIVERED")):
++            self.transition(ref,operation)
++            row=self.detail(ref)
++            self.assertEqual(row["status"],state)
++            self.assertTrue(row["is_synthetic_demo"])
++            self.assertIn("simulated",row["status_note"] if state=="DRAFT" else self.client.get(f"/api/v1/me/card-replacements/{ref}").text)
++            self.assertEqual(self.card_status(draft["card_ref"]),"ACTIVE")
++        self.assertEqual(len(self.rows("SELECT * FROM cards")),5)
++        events=[e["event_type"] for e in self.detail(ref)["events"]]
++        self.assertIn("REPLACEMENT_CONFIRMED",events)
++        self.assertIn("REPLACEMENT_DELIVERED_SIMULATED",events)
++
++    def test_lost_unblocked_or_unsupported_expiry_are_ineligible(self):
++        self.draft("LOST",expected=409)
++        self.draft("EXPIRED",expected=409)
++        self.draft("DAMAGED",self.cards["BLOCKED"]["card_ref"],expected=409)
++        self.assertFalse(self.rows("SELECT * FROM card_replacement_requests"))
++
++    def test_missing_address_and_explicit_address_confirmation(self):
++        draft=self.draft(address=None)
++        ref=draft["replacement_ref"]
++        self.assertTrue(draft["needs_address"])
++        self.workflow_prepare(ref,"submit_card_replacement",expected=409)
++        response=self.client.patch(f"/api/v1/me/card-replacements/{ref}/delivery-address",json={"delivery_address":ADDRESS})
++        self.assertEqual(response.status_code,200,response.text)
++        proposal=self.workflow_prepare(ref,"submit_card_replacement")
++        self.decision(proposal,address_confirmed=False,expected=409)
++        self.assertEqual(self.detail(ref)["status"],"PENDING_CONFIRMATION")
++        self.decision(proposal,address_confirmed=True)
++        self.assertTrue(self.detail(ref)["address_confirmed_at"])
++        self.decision(proposal,address_confirmed=True,expected=409)
++
++    def test_address_correction_invalidates_old_review(self):
++        draft=self.draft(); ref=draft["replacement_ref"]
++        old=self.workflow_prepare(ref,"submit_card_replacement")
++        changed={**ADDRESS,"address_line":"99 Updated Synthetic Road"}
++        self.assertEqual(self.client.patch(f"/api/v1/me/card-replacements/{ref}/delivery-address",json={"delivery_address":changed}).status_code,200)
++        self.decision(old,address_confirmed=True,expected=409)
++        self.assertEqual(self.detail(ref)["status"],"DRAFT")
++        new=self.workflow_prepare(ref,"submit_card_replacement")
++        self.decision(new,address_confirmed=True)
++        self.assertEqual(self.detail(ref)["delivery_address"],changed)
++        self.assertEqual(self.client.patch(f"/api/v1/me/card-replacements/{ref}/delivery-address",json={"delivery_address":ADDRESS}).status_code,409)
++
++    def test_same_key_is_idempotent_but_different_active_requests_are_rejected(self):
++        key=str(uuid4()); first=self.draft(key=key)
++        self.assertEqual(first["replacement_ref"],self.draft(key=key)["replacement_ref"])
++        self.draft(expected=409)
++        self.draft(ref=self.cards["FROZEN"]["card_ref"],key=key,expected=409)
++        self.assertEqual(len(self.rows("SELECT * FROM card_replacement_requests")),1)
++
++    def test_cross_customer_request_detail_address_and_confirm_do_not_leak(self):
++        self.draft(ref=self.foreign["card_ref"],expected=404)
++        draft=self.draft(); ref=draft["replacement_ref"]
++        proposal=self.workflow_prepare(ref,"submit_card_replacement")
++        with TestClient(main.app) as other:
++            self.login("priya",client=other)
++            self.assertEqual(other.get(f"/api/v1/me/card-replacements/{ref}").status_code,404)
++            self.assertEqual(other.get("/api/v1/me/card-replacements").json()["items"],[])
++            self.assertEqual(other.patch(f"/api/v1/me/card-replacements/{ref}/delivery-address",json={"delivery_address":ADDRESS}).status_code,404)
++            self.assertEqual(other.post(f"/api/v1/me/card-replacements/{ref}/prepare",json={"operation":"submit_card_replacement"}).status_code,404)
++        self.assertEqual(self.detail(ref)["status"],"PENDING_CONFIRMATION")
++
++    def test_cancellation_rejection_and_forbidden_terminal_transitions(self):
++        for operation in ("cancel_card_replacement","reject_card_replacement"):
++            draft=self.draft(); ref=draft["replacement_ref"]
++            self.transition(ref,"submit_card_replacement")
++            self.transition(ref,operation)
++            for next_op in ("submit_card_replacement","approve_card_replacement","dispatch_card_replacement","deliver_card_replacement"):
++                self.workflow_prepare(ref,next_op,expected=409)
++            self.assertEqual(self.detail(ref)["status"],"CANCELLED" if operation.startswith("cancel") else "REJECTED")
++
++    def test_notification_failure_rolls_back_request_and_success_events(self):
++        draft=self.draft(); ref=draft["replacement_ref"]
++        proposal=self.workflow_prepare(ref,"submit_card_replacement")
++        with patch("services.card_workflows.create_card_workflow_notification",return_value=False):
++            self.decision(proposal,address_confirmed=True,expected=409)
++        self.assertEqual(self.detail(ref)["status"],"PENDING_CONFIRMATION")
++        self.assertFalse(any(e["event_type"]=="REPLACEMENT_REQUESTED" for e in self.detail(ref)["events"]))
++        self.decision(proposal,address_confirmed=True)
++
++    def test_concurrent_same_key_creates_one_draft(self):
++        ref=self.cards["ACTIVE"]["card_ref"]; key=str(uuid4()); cookies=dict(self.client.cookies)
++        def create(_):
++            with TestClient(main.app) as client:
++                client.cookies.update(cookies)
++                result=client.post(f"/api/v1/me/cards/{ref}/replacements",json={"reason":"DAMAGED","idempotency_key":key,"delivery_address":ADDRESS})
++                return result.status_code,result.json()
++        with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(create,range(2)))
++        self.assertEqual([r[0] for r in results],[201,201])
++        self.assertEqual(len({r[1]["replacement_ref"] for r in results}),1)
++        self.assertEqual(len(self.rows("SELECT * FROM card_replacement_requests")),1)
++
++    def test_authentication_and_revocation(self):
++        draft=self.draft(); ref=draft["replacement_ref"]; card=draft["card_ref"]
++        proposal=self.workflow_prepare(ref,"submit_card_replacement")
++        self.assertEqual(self.client.delete("/api/v1/auth/demo/session").status_code,200)
++        for path in ("/card-incidents","/card-replacements",f"/card-replacements/{ref}"):
++            self.assertEqual(self.client.get("/api/v1/me"+path).status_code,401)
++        self.decision(proposal,address_confirmed=True,expected=401)
++        self.login()
++        self.decision(proposal,address_confirmed=True,expected=404)
++
++    def test_complete_allowed_and_forbidden_lifecycle_matrix(self):
++        allowed={
++            "submit_card_replacement":({"DRAFT","PENDING_CONFIRMATION"},"REQUESTED"),
++            "cancel_card_replacement":({"DRAFT","PENDING_CONFIRMATION","REQUESTED","APPROVED"},"CANCELLED"),
++            "approve_card_replacement":({"REQUESTED"},"APPROVED"),
++            "dispatch_card_replacement":({"APPROVED"},"DISPATCHED"),
++            "deliver_card_replacement":({"DISPATCHED"},"DELIVERED"),
++            "reject_card_replacement":({"REQUESTED","APPROVED"},"REJECTED"),
++        }
++        for source in ("DRAFT","PENDING_CONFIRMATION","REQUESTED","APPROVED","DISPATCHED","DELIVERED","REJECTED","CANCELLED"):
++            for operation,(sources,target) in allowed.items():
++                with self.subTest(source=source,operation=operation):
++                    draft=self.draft(); ref=draft["replacement_ref"]
++                    with contextlib.closing(database.get_connection()) as conn:
++                        conn.execute("UPDATE card_replacement_requests SET status=? WHERE replacement_ref=?",(source,ref));conn.commit()
++                    count=len(self.rows("SELECT * FROM audit_logs"))
++                    proposal=self.workflow_prepare(ref,operation,expected=200 if source in sources else 409)
++                    if source in sources:
++                        self.decision(proposal,address_confirmed=True)
++                        self.assertEqual(self.detail(ref)["status"],target)
++                        self.decision(proposal,address_confirmed=True,expected=409)
++                    else:
++                        self.assertEqual(self.detail(ref)["status"],source)
++                        self.assertEqual(len(self.rows("SELECT * FROM audit_logs")),count)
++                    self.assertEqual(self.card_status(draft["card_ref"]),"ACTIVE")
++                    with contextlib.closing(database.get_connection()) as conn:
++                        conn.execute("UPDATE card_replacement_requests SET status='CANCELLED' WHERE replacement_ref=?",(ref,));conn.commit()
++
++    def test_only_owner_submitted_address_is_offered_and_still_needs_confirmation(self):
++        self.submitted(principal=self.priya,submit=True)
++        no_address=self.draft(address=None)
++        self.assertTrue(no_address["needs_address"])
++        self.transition(no_address["replacement_ref"],"cancel_card_replacement")
++        self.submitted(principal=self.arjun,submit=True)
++        saved=self.draft(address=None)
++        self.assertEqual(saved["address_source"],"CUSTOMER_SUBMITTED_APPLICATION")
++        self.assertFalse(saved["needs_address"])
++        proposal=self.workflow_prepare(saved["replacement_ref"],"submit_card_replacement")
++        self.decision(proposal,address_confirmed=False,expected=409)
++        self.decision(proposal,address_confirmed=True)
++
++    def test_audit_and_notifications_do_not_contain_delivery_address(self):
++        private={**ADDRESS,"address_line":"99 Confidential Synthetic Avenue"}
++        draft=self.draft(address=private)
++        self.transition(draft["replacement_ref"],"submit_card_replacement")
++        serialized=json.dumps(self.rows("SELECT action,details FROM audit_logs")+self.rows("SELECT title,message,metadata_json FROM notifications"))
++        for value in private.values():self.assertNotIn(value,serialized)
++        event=self.detail(draft["replacement_ref"])["events"][-1]
++        for key in ("actor","previous_state","new_state","outcome","occurred_at"):
++            self.assertIn(key,event)
++
++    def test_concurrent_distinct_keys_allow_only_one_active_request(self):
++        ref=self.cards["ACTIVE"]["card_ref"];cookies=dict(self.client.cookies)
++        def create(_):
++            with TestClient(main.app) as client:
++                client.cookies.update(cookies)
++                return client.post(f"/api/v1/me/cards/{ref}/replacements",json={"reason":"DAMAGED","idempotency_key":str(uuid4()),"delivery_address":ADDRESS}).status_code
++        with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(create,range(2)))
++        self.assertEqual(sorted(results),[201,409])
++        self.assertEqual(len(self.rows("SELECT * FROM card_replacement_requests")),1)
++
++
++if __name__ == "__main__":unittest.main()
+--- before/backend/test_card_workflow_assistant.py
++++ after/backend/test_card_workflow_assistant.py
+@@ -0,0 +1,124 @@
++"""Native card incident/replacement conversation and privacy tests with mocked speech/model."""
++import json
++import unittest
++from unittest.mock import Mock,patch
++
++from backend.test_card_replacements import WorkflowFixture,ADDRESS
++from frontend.api_client import VaaniShieldAPI,build_text_turn_request
++from services.assistant_service import AssistantOrchestrator
++from services.llm_adapters import MockLLMProvider,LLMResponse
++from services.agent_tools import execute_tool
++
++
++class CardWorkflowAssistantTests(WorkflowFixture,unittest.TestCase):
++    def setUp(self):
++        super().setUp()
++        self.provider=MockLLMProvider([])
++        self.agent=AssistantOrchestrator(llm_provider=self.provider,transcriber=Mock(),synthesizer=Mock())
++        self.api=VaaniShieldAPI("http://testserver",session=self.client)
++        self.cid=self.api.create_conversation()["conversation_id"]
++        patcher=patch("backend.assistant_routes.process_assistant_turn",side_effect=self.agent.process_turn)
++        patcher.start();self.addCleanup(patcher.stop)
++
++    def turn(self,text,language="en-IN"):
++        return self.api.send_assistant_turn(build_text_turn_request(self.cid,text,"text",response_language=language))
++
++    def confirm_chat(self,response,*,address=False):
++        pending=response["pending_action"]
++        return self.api.confirm_assistant_action(pending["confirmation_id"],confirmed=True,
++            conversation_id=pending["conversation_id"],original_turn_id=pending["original_turn_id"],
++            action_type=pending["action"]["action_type"],card_ref=pending["action"]["card_ref"],address_confirmed=address)
++
++    def test_lost_then_replacement_address_review_and_actual_tracking(self):
++        first=self.turn("I lost my card. I want a replacement card.")
++        self.assertIn("Which card",first["assistant_text"])
++        proposal=self.turn("credit")
++        self.assertEqual(proposal["pending_action"]["action"]["incident_category"],"LOST")
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.confirm_chat(proposal)
++        draft=self.turn("Resume my replacement")
++        self.assertIn("delivery address",draft["assistant_text"].lower())
++        self.assertEqual(len(self.rows("SELECT * FROM card_replacement_requests")),1)
++        address_text="Delivery address: 42 Private Synthetic Lane; City: Bengaluru; State: Karnataka; Postal code: 560038"
++        saved=self.turn(address_text)
++        self.assertIn("saved privately",saved["assistant_text"])
++        review=self.turn("Review my replacement")
++        self.assertEqual(review["pending_action"]["action"]["action_type"],"submit_card_replacement")
++        self.assertNotIn("42 Private",json.dumps(review))
++        from frontend.api_client import APIError
++        with self.assertRaises(APIError):self.confirm_chat(review,address=False)
++        self.confirm_chat(review,address=True)
++        tracked=self.turn("What is happening with my replacement?")
++        self.assertIn("REQUESTED",tracked["assistant_text"])
++        self.assertNotIn("DELIVERED",tracked["assistant_text"])
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"BLOCKED")
++        self.assertEqual(self.provider.requests,[])
++        self.provider.responses.append(LLMResponse(text="How can I help?",tool_calls=()))
++        self.turn("Hello, can you help me?")
++        sent=json.dumps([[m.content for m in request[0]] for request in self.provider.requests])
++        self.assertNotIn("42 Private Synthetic Lane",sent)
++        self.assertNotIn("560038",sent)
++
++    def test_context_survives_interruption_beyond_recent_turn_window(self):
++        self.turn("My card is stolen. I need a replacement.")
++        for _ in range(4):
++            self.provider.responses.append(LLMResponse(text="I can help with your questions.",tool_calls=()))
++            self.turn("Hello, can you help me?")
++        resumed=self.turn("Resume my replacement")
++        self.assertIn("Which card",resumed["assistant_text"])
++        selected=self.turn("credit")
++        self.assertEqual(selected["pending_action"]["action"]["incident_category"],"STOLEN")
++        self.assertEqual(selected["conversation_id"],self.cid)
++        self.assertFalse(self.rows("SELECT * FROM card_incidents"))
++
++    def test_damaged_and_expired_require_backend_facts_and_do_not_block(self):
++        damaged=self.turn("My credit card is damaged. I want a replacement.")
++        self.assertEqual(damaged["pending_action"]["action"]["action_type"],"report_card_incident")
++        self.confirm_chat(damaged)
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.turn("Resume my replacement")
++        self.assertEqual(self.rows("SELECT status FROM card_replacement_requests")[0]["status"],"DRAFT")
++        rejected=self.turn("My credit card has expired")
++        self.assertIsNone(rejected.get("pending_action"))
++        self.assertIn("does not identify an expired card",rejected["assistant_text"])
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++
++    def test_hindi_kannada_and_code_mixed_incidents(self):
++        for text,lang,reason in (("मेरा क्रेडिट कार्ड खो गया है","hi-IN","LOST"),
++            ("ನನ್ನ ಕ್ರೆಡಿಟ್ ಕಾರ್ಡ್ ಕಳೆದು ಹೋಗಿದೆ","kn-IN","LOST"),
++            ("Mera credit card chori ho gaya","hi-IN","STOLEN")):
++            with self.subTest(text=text):
++                response=self.turn(text,lang)
++                self.assertEqual(response["pending_action"]["action"]["incident_category"],reason)
++                self.assertEqual(response["response_language"],lang)
++                self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.assertFalse(self.rows("SELECT * FROM card_incidents"))
++        self.assertEqual(self.provider.requests,[])
++
++    def test_voice_incident_uses_existing_transcriber_and_no_model_mutation(self):
++        from uuid import uuid4
++        from backend.test_account_opening import make_turn_request
++        from services.speech_interfaces import Transcription
++        self.agent.transcriber.transcribe.return_value=Transcription(text="I lost my credit card",languages=("en-IN",))
++        response=self.agent.process_turn(self.arjun,make_turn_request(text=None,conversation_id=self.cid,
++            input_mode="speech",audio_upload_id=uuid4(),response_language="en-IN"))
++        self.assertEqual(response.pending_action.action.incident_category,"LOST")
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.assertFalse(self.rows("SELECT * FROM card_incidents"))
++
++    def test_direct_tools_cannot_execute_or_override_ownership(self):
++        from services.pending_action_service import PendingActionNotFound
++        from services.conversation_service import create_conversation,save_user_turn
++        cid=create_conversation(self.arjun)["conversation_id"]
++        tid=save_user_turn(self.arjun,cid,input_type="text",text_or_transcript="report card",requested_output_mode="text")["turn_id"]
++        with self.assertRaises(PendingActionNotFound):
++            execute_tool("propose_card_incident",self.arjun,{"card_ref":self.foreign["card_ref"],"category":"LOST"},conversation_id=cid,original_turn_id=tid)
++        for name in ("block_card","approve_card_replacement","dispatch_card_replacement","deliver_card_replacement"):
++            with self.assertRaises(ValueError):execute_tool(name,self.arjun,{})
++        data=execute_tool("propose_card_incident",self.arjun,{"card_ref":self.cards["ACTIVE"]["card_ref"],"category":"LOST"},conversation_id=cid,original_turn_id=tid)
++        self.assertEqual(data["action"]["action_type"],"block_card")
++        self.assertEqual(self.card_status(self.cards["ACTIVE"]["card_ref"]),"ACTIVE")
++        self.assertFalse(self.rows("SELECT * FROM card_incidents"))
++
++
++if __name__=="__main__":unittest.main()
+--- before/backend/test_card_workflow_migration.py
++++ after/backend/test_card_workflow_migration.py
+@@ -0,0 +1,59 @@
++"""Task 1 pending actions and existing rows survive the Task 2 schema extension."""
++import contextlib
++import json
++import unittest
++from uuid import uuid4
++
++from backend.test_card_operations import CardFixture
++from services import database
++from services.pending_action_service import create_card_pending_action,confirm_card_pending_action
++
++
++class WorkflowMigrationTests(CardFixture,unittest.TestCase):
++    def test_task1_card_confirmation_context_is_preserved_and_executable_after_upgrade(self):
++        ref=self.cards["ACTIVE"]["card_ref"]
++        proposal=create_card_pending_action(self.arjun,ref,"freeze_card")
++        with contextlib.closing(database.get_connection()) as conn:
++            # Reproduce the deployed Task 1 constraints while retaining its exact action context.
++            conn.execute("""CREATE TABLE foundation_pending (
++                confirmation_id TEXT PRIMARY KEY,customer_key TEXT NOT NULL,session_id TEXT,
++                conversation_id TEXT,original_turn_id TEXT,action_type TEXT NOT NULL CHECK(action_type IN
++                ('create_support_ticket','freeze_card','unfreeze_card','block_card')),
++                action_json TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,expires_at TEXT NOT NULL,
++                consumed_at TEXT,result_ticket_ref TEXT,action_context TEXT)""")
++            columns=','.join(r['name'] for r in conn.execute('PRAGMA table_info(foundation_pending)'))
++            conn.execute(f"INSERT INTO foundation_pending({columns}) SELECT {columns} FROM pending_actions")
++            # Older card payloads have no incident/replacement fields.
++            row=dict(conn.execute("SELECT * FROM foundation_pending").fetchone())
++            action=json.loads(row['action_json'])
++            old={key:action[key] for key in ('action_type','card_ref','expected_status','state_version')}
++            conn.execute('UPDATE foundation_pending SET action_json=?',(json.dumps(old),))
++            conn.execute('DROP TABLE pending_actions')
++            conn.execute('ALTER TABLE foundation_pending RENAME TO pending_actions')
++            conn.commit()
++            before=dict(conn.execute('SELECT * FROM pending_actions').fetchone())
++            customers=[dict(r) for r in conn.execute('SELECT * FROM customers')]
++            cards=[dict(r) for r in conn.execute('SELECT * FROM cards')]
++        database.initialize_database();database.initialize_database()
++        self.assertEqual(self.rows('SELECT * FROM pending_actions')[0],before)
++        self.assertEqual(self.rows('SELECT * FROM customers'),customers)
++        self.assertEqual(self.rows('SELECT * FROM cards'),cards)
++        result=confirm_card_pending_action(self.arjun,proposal['confirmation_id'],card_ref=ref,operation='freeze_card',confirmed=True)
++        self.assertEqual(result.status,'executed')
++        self.assertEqual(result.action_result.data['status'],'FROZEN')
++
++    def test_initializer_preserves_incident_replacement_and_event_rows(self):
++        from services import card_workflows
++        ref=self.cards['BLOCKED']['card_ref']
++        proposal=card_workflows.propose_incident(self.arjun,ref,'LOST')
++        confirm_card_pending_action(self.arjun,proposal['confirmation_id'],card_ref=ref,operation=proposal['operation'],confirmed=True)
++        card_workflows.create_replacement(self.arjun,ref,'LOST',uuid4())
++        tables=('card_incidents','card_replacement_requests','card_replacement_events','pending_actions')
++        before={table:self.rows('SELECT * FROM '+table) for table in tables}
++        database.initialize_database();database.initialize_database()
++        for table in tables:self.assertEqual(self.rows('SELECT * FROM '+table),before[table])
++        with contextlib.closing(database.get_connection()) as conn:
++            self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(),[])
++
++
++if __name__=='__main__':unittest.main()
+--- before/services/card_workflows.py
++++ after/services/card_workflows.py
+@@ -0,0 +1,417 @@
++"""Owner-scoped incidents and synthetic replacements; confirmation is shared with card operations."""
++import calendar
++import hashlib
++import json
++import re
++import secrets
++from datetime import date, datetime, timezone
++from uuid import UUID, uuid4
++
++from pydantic import ValidationError
++from backend.api_models import DeliveryAddress
++from services import database
++from services.card_operations import assert_card_actor, owned_card
++from services.notification_service import create_card_workflow_notification
++from services.pending_action_service import (
++    PendingActionConflict, PendingActionNotFound, _transaction, create_card_pending_action,
++)
++
++CATEGORIES = frozenset({"LOST", "STOLEN", "DAMAGED", "EXPIRED"})
++WORKFLOW_OPERATIONS = frozenset({"report_card_incident", "submit_card_replacement", "cancel_card_replacement",
++    "approve_card_replacement", "dispatch_card_replacement", "deliver_card_replacement", "reject_card_replacement"})
++TRANSITIONS = {
++    "submit_card_replacement": ({"PENDING_CONFIRMATION"}, "REQUESTED"),
++    "cancel_card_replacement": ({"DRAFT", "PENDING_CONFIRMATION", "REQUESTED", "APPROVED"}, "CANCELLED"),
++    "approve_card_replacement": ({"REQUESTED"}, "APPROVED"),
++    "dispatch_card_replacement": ({"APPROVED"}, "DISPATCHED"),
++    "deliver_card_replacement": ({"DISPATCHED"}, "DELIVERED"),
++    "reject_card_replacement": ({"REQUESTED", "APPROVED"}, "REJECTED"),
++}
++EVENTS = {"REQUESTED":"REPLACEMENT_REQUESTED", "APPROVED":"REPLACEMENT_APPROVED_SYNTHETIC",
++    "DISPATCHED":"REPLACEMENT_DISPATCHED_SIMULATED", "DELIVERED":"REPLACEMENT_DELIVERED_SIMULATED",
++    "REJECTED":"REPLACEMENT_REJECTED", "CANCELLED":"REPLACEMENT_CANCELLED"}
++
++
++def _now():
++    return datetime.now(timezone.utc).isoformat()
++
++
++def _ref(prefix):
++    return prefix + "-" + secrets.token_hex(12).upper()
++
++
++def _audit(conn, principal, card, event, previous, current, *, reference, outcome="succeeded", confirmation_id=None):
++    details = {"reference":reference, "card_ref":card["card_ref"], "actor":principal.customer_key,
++        "operation":event, "previous_state":previous, "new_state":current, "outcome":outcome,
++        "timestamp":_now(), "confirmation_id":str(confirmation_id) if confirmation_id else None}
++    conn.execute("INSERT INTO audit_logs(customer_id,action,details) VALUES(?,?,?)",
++        (card["customer_id"],event,json.dumps(details,separators=(",", ":"))))
++
++
++def _notify(conn, principal, reference, event, message, confirmation_id):
++    # Same notification store and security category as existing card controls.
++    if not create_card_workflow_notification(principal.customer_key,reference,event,message,confirmation_id,conn=conn):
++        raise PendingActionConflict("The workflow notification could not be recorded. No change was made.")
++
++
++def expired_card(card):
++    if card["status"] == "EXPIRED":
++        return True
++    raw=str(card.get("expiry_date") or "").strip()
++    try:
++        if re.fullmatch(r"\d{2}/\d{2}",raw):
++            month,year=map(int,raw.split("/")); year+=2000
++            expiration=date(year,month,calendar.monthrange(year,month)[1])
++        elif re.fullmatch(r"\d{4}-\d{2}",raw):
++            year,month=map(int,raw.split("-"))
++            expiration=date(year,month,calendar.monthrange(year,month)[1])
++        else:
++            expiration=date.fromisoformat(raw)
++    except (ValueError,TypeError):
++        return False
++    return expiration < datetime.now(timezone.utc).date()
++
++
++def _category(category):
++    if category not in CATEGORIES:
++        raise PendingActionConflict("Choose LOST, STOLEN, DAMAGED or EXPIRED.")
++
++
++def _validate_incident(card, category):
++    _category(category)
++    if card["status"] not in {"ACTIVE","FROZEN","BLOCKED","EXPIRED"}:
++        raise PendingActionConflict("This card is not eligible for incident reporting.")
++    if category == "EXPIRED" and not expired_card(card):
++        raise PendingActionConflict("The backend card record does not identify an expired card.")
++
++
++def propose_incident(principal, card_ref, category, *, conversation_id=None, original_turn_id=None):
++    with _transaction() as conn:
++        card=owned_card(conn,principal,card_ref)
++        _validate_incident(card,category)
++        operation="block_card" if category in {"LOST","STOLEN"} and card["status"] != "BLOCKED" else "report_card_incident"
++        if operation == "block_card" and card["status"] not in {"ACTIVE","FROZEN","EXPIRED"}:
++            raise PendingActionConflict("This card cannot be permanently blocked from its current state.")
++    return create_card_pending_action(principal,card_ref,operation,incident_category=category,
++        conversation_id=conversation_id,original_turn_id=original_turn_id)
++
++
++def _replacement(conn, principal, reference):
++    assert_card_actor(conn,principal)
++    if not isinstance(reference,str) or not re.fullmatch(r"CRR-[A-F0-9]{24}",reference):
++        raise PendingActionNotFound("Replacement not found.")
++    row=conn.execute("SELECT * FROM card_replacement_requests WHERE replacement_ref=? AND customer_key=?",
++        (reference,principal.customer_key)).fetchone()
++    if not row:
++        raise PendingActionNotFound("Replacement not found.")
++    return dict(row)
++
++
++def _eligible(conn, principal, card, reason):
++    _validate_incident(card,reason)
++    incident=conn.execute("SELECT incident_ref FROM card_incidents WHERE card_ref=? AND customer_key=? AND category=?",
++        (card["card_ref"],principal.customer_key,reason)).fetchone()
++    if reason in {"LOST","STOLEN"} and (card["status"] != "BLOCKED" or not incident):
++        raise PendingActionConflict("Report the lost/stolen card and confirm permanent blocking before requesting its replacement.")
++    if reason == "DAMAGED" and card["status"] not in {"ACTIVE","FROZEN"}:
++        raise PendingActionConflict("A damaged-card replacement requires an active or frozen card; it does not reactivate blocked cards.")
++    return incident["incident_ref"] if incident else None
++
++
++def _clean_address(value):
++    if value is None:
++        return None
++    try:
++        address=DeliveryAddress.model_validate(value).model_dump()
++    except ValidationError:
++        raise PendingActionConflict("Provide a valid delivery address, city, state and six-digit PIN without card credentials.") from None
++    return {key:text.strip() for key,text in address.items()}
++
++
++def _saved_address(conn, principal):
++    # Submitted customer declarations are a source, not government address verification.
++    rows=conn.execute("""SELECT address_line,city,state,postal_code FROM account_applications
++        WHERE customer_key=? AND status='SUBMITTED' AND cancelled_at IS NULL ORDER BY updated_at DESC""",
++        (principal.customer_key,)).fetchall()
++    for row in rows:
++        try:
++            return _clean_address(dict(row)),"CUSTOMER_SUBMITTED_APPLICATION"
++        except PendingActionConflict:
++            continue
++    return None,"MISSING"
++
++
++def _digest(row):
++    return hashlib.sha256(str(row["delivery_address_json"] or "").encode()).hexdigest()
++
++
++def _event(conn, principal, card, row, event, previous, current, confirmation_id=None):
++    conn.execute("""INSERT INTO card_replacement_events(replacement_ref,customer_key,event_type,previous_state,
++        new_state,actor,outcome,occurred_at,confirmation_id) VALUES(?,?,?,?,?,?,'succeeded',?,?)""",
++        (row["replacement_ref"],principal.customer_key,event,previous,current,principal.customer_key,_now(),
++         str(confirmation_id) if confirmation_id else None))
++    _audit(conn,principal,card,event,previous,current,reference=row["replacement_ref"],confirmation_id=confirmation_id)
++
++
++def _view(conn, principal, row, *, include_address=True):
++    data={key:row[key] for key in ("replacement_ref","card_ref","incident_ref","reason","status","address_source",
++        "address_confirmed_at","version","created_at","updated_at")}
++    data.update(is_synthetic_demo=True,dispatch_simulated=True,delivery_simulated=True,
++        status_note="Synthetic local workflow; dispatch/delivery simulated. No real card issuance, postal tracking, courier or activation.",
++        needs_address=not bool(row["delivery_address_json"]),
++        allowed_actions=[op for op,(sources,_) in TRANSITIONS.items() if row["status"] in sources])
++    data["original_card_status"]=owned_card(conn,principal,row["card_ref"])["status"]
++    # Preparing review is allowed for an existing DRAFT or pending review.
++    if row["status"] in {"DRAFT","PENDING_CONFIRMATION"}:
++        data["allowed_actions"]=[op for op in data["allowed_actions"] if op != "submit_card_replacement"]
++        data["allowed_actions"].insert(0,"submit_card_replacement")
++    if include_address:
++        data["delivery_address"]=json.loads(row["delivery_address_json"]) if row["delivery_address_json"] else None
++    data["events"]=[{key:event[key] for key in ("event_type","previous_state","new_state","actor","outcome","occurred_at")}
++        for event in conn.execute("SELECT * FROM card_replacement_events WHERE replacement_ref=? AND customer_key=? ORDER BY event_id",
++            (row["replacement_ref"],principal.customer_key))]
++    return data
++
++
++def create_replacement(principal, card_ref, reason, idempotency_key, delivery_address=None, *, include_address=True):
++    try:
++        key=str(UUID(str(idempotency_key)))
++    except (ValueError,TypeError,AttributeError):
++        raise PendingActionConflict("A valid idempotency key is required.") from None
++    with _transaction() as conn:
++        card=owned_card(conn,principal,card_ref)
++        existing=conn.execute("SELECT * FROM card_replacement_requests WHERE customer_key=? AND idempotency_key=?",
++            (principal.customer_key,key)).fetchone()
++        if existing:
++            if existing["card_ref"] != card_ref or existing["reason"] != reason:
++                raise PendingActionConflict("The idempotency key is already bound to another replacement request.")
++            return _view(conn,principal,dict(existing),include_address=include_address)
++        incident=_eligible(conn,principal,card,reason)
++        active=conn.execute("""SELECT * FROM card_replacement_requests WHERE card_ref=?
++            AND status IN ('DRAFT','PENDING_CONFIRMATION','REQUESTED','APPROVED','DISPATCHED')""",(card_ref,)).fetchone()
++        if active:
++            raise PendingActionConflict("An active replacement already exists for this card. Review it before creating another.")
++        if delivery_address is None:
++            address,source=_saved_address(conn,principal)
++        else:
++            address,source=_clean_address(delivery_address),"CUSTOMER_PROVIDED"
++        ref=_ref("CRR"); now=_now()
++        conn.execute("""INSERT INTO card_replacement_requests(replacement_ref,customer_key,card_ref,incident_ref,reason,status,
++            delivery_address_json,address_source,idempotency_key,created_at,updated_at) VALUES(?,?,?,?,?,'DRAFT',?,?,?,?,?)""",
++            (ref,principal.customer_key,card_ref,incident,reason,json.dumps(address,sort_keys=True) if address else None,source,key,now,now))
++        row=_replacement(conn,principal,ref)
++        _event(conn,principal,card,row,"REPLACEMENT_DRAFT_CREATED",None,"DRAFT")
++        return _view(conn,principal,row,include_address=include_address)
++
++
++def update_address(principal, reference, address, *, include_address=True):
++    cleaned=_clean_address(address)
++    with _transaction() as conn:
++        row=_replacement(conn,principal,reference)
++        card=owned_card(conn,principal,row["card_ref"])
++        if row["status"] not in {"DRAFT","PENDING_CONFIRMATION"}:
++            raise PendingActionConflict("A submitted replacement's delivery address cannot be edited. Cancel it first if allowed.")
++        conn.execute("""UPDATE card_replacement_requests SET delivery_address_json=?,address_source='CUSTOMER_PROVIDED',
++            address_confirmed_at=NULL,status='DRAFT',version=version+1,updated_at=? WHERE replacement_ref=?""",
++            (json.dumps(cleaned,sort_keys=True),_now(),reference))
++        _event(conn,principal,card,row,"DELIVERY_ADDRESS_UPDATED",row["status"],"DRAFT")
++        return _view(conn,principal,_replacement(conn,principal,reference),include_address=include_address)
++
++
++def get_replacement(principal, reference, *, include_address=True):
++    with _transaction() as conn:
++        return _view(conn,principal,_replacement(conn,principal,reference),include_address=include_address)
++
++
++def list_replacements(principal, *, card_ref=None, include_address=True):
++    with _transaction() as conn:
++        assert_card_actor(conn,principal)
++        if card_ref:
++            owned_card(conn,principal,card_ref)
++        rows=conn.execute("""SELECT * FROM card_replacement_requests WHERE customer_key=?
++            AND (? IS NULL OR card_ref=?) ORDER BY created_at DESC,replacement_ref LIMIT 100""",
++            (principal.customer_key,card_ref,card_ref)).fetchall()
++        return {"items":[_view(conn,principal,dict(row),include_address=include_address) for row in rows],"is_synthetic_demo":True}
++
++
++def list_incidents(principal, *, card_ref=None):
++    with _transaction() as conn:
++        assert_card_actor(conn,principal)
++        if card_ref:
++            owned_card(conn,principal,card_ref)
++        rows=conn.execute("""SELECT i.*, c.status AS card_status FROM card_incidents i
++            JOIN card_public_refs r ON r.card_ref=i.card_ref JOIN cards c ON c.card_id=r.card_id
++            WHERE i.customer_key=? AND (? IS NULL OR i.card_ref=?) ORDER BY i.created_at DESC LIMIT 100""",
++            (principal.customer_key,card_ref,card_ref)).fetchall()
++        return {"items":[{key:row[key] for key in ("incident_ref","card_ref","category","status","created_at",
++                "block_operation_ref","card_status")} for row in rows],"is_synthetic_demo":True}
++
++
++def prepare_action(conn, principal, card, operation, incident_category=None, replacement_ref=None):
++    """Validate and bind workflow facts inside the existing proposal transaction."""
++    if incident_category:
++        _validate_incident(card,incident_category)
++        expected="block_card" if incident_category in {"LOST","STOLEN"} and card["status"] != "BLOCKED" else "report_card_incident"
++        if operation != expected:
++            raise PendingActionConflict("The incident requires its appropriate card-bound operation.")
++        existing=conn.execute("SELECT incident_ref FROM card_incidents WHERE card_ref=? AND customer_key=? AND category=?",
++            (card["card_ref"],principal.customer_key,incident_category)).fetchone()
++        return {"incident_category":incident_category,"incident_ref":existing[0] if existing else _ref("CIR")}
++    if operation == "report_card_incident":
++        raise PendingActionConflict("An incident category is required.")
++    row=_replacement(conn,principal,replacement_ref)
++    if row["card_ref"] != card["card_ref"]:
++        raise PendingActionConflict("The replacement belongs to a different card.")
++    if operation not in TRANSITIONS:
++        raise PendingActionConflict("Unsupported replacement action.")
++    if operation == "submit_card_replacement":
++        if row["status"] not in {"DRAFT","PENDING_CONFIRMATION"}:
++            raise PendingActionConflict("Only a draft replacement can be prepared for submission.")
++        _eligible(conn,principal,card,row["reason"])
++        if not row["delivery_address_json"]:
++            raise PendingActionConflict("Provide a delivery address before preparing review.")
++        if row["status"] == "DRAFT":
++            conn.execute("UPDATE card_replacement_requests SET status='PENDING_CONFIRMATION',version=version+1,updated_at=? WHERE replacement_ref=?",
++                (_now(),row["replacement_ref"]))
++            _event(conn,principal,card,row,"REPLACEMENT_REVIEW_PREPARED","DRAFT","PENDING_CONFIRMATION")
++            row=_replacement(conn,principal,row["replacement_ref"])
++    elif row["status"] not in TRANSITIONS[operation][0]:
++        raise PendingActionConflict("This replacement lifecycle transition is not allowed.")
++    return {"replacement_ref":row["replacement_ref"],"replacement_version":row["version"],"address_digest":_digest(row)}
++
++
++def proposal_summary(card, action):
++    if action.incident_category:
++        notice="Permanent blocking is required and cannot be undone here." if action.action_type == "block_card" else (
++            "The original card is already permanently blocked; it will not be blocked again." if card["status"] == "BLOCKED"
++            else "Reporting damage/expiry does not permanently block this card. A temporary freeze is available separately if appropriate.")
++        return f"Report {action.incident_category} for card ending {card['last_four']}? {notice} No incident has been reported yet. Confirm to proceed."
++    label=action.action_type.replace("_card_replacement", " replacement").replace("_", " ").capitalize()
++    return f"{label} {action.replacement_ref} for card ending {card['last_four']}? Review the delivery address before submitting. Approval, dispatch and delivery are synthetic/simulated; no card is issued or activated."
++
++
++def record_proposal(conn, principal, card, action, confirmation_id):
++    if action.incident_category in {"LOST","STOLEN"} and action.action_type == "block_card":
++        _audit(conn,principal,card,"CARD_INCIDENT_BLOCK_PROPOSED",card["status"],card["status"],
++            reference=action.incident_ref,outcome="proposed",confirmation_id=confirmation_id)
++
++
++def record_incident(conn, principal, card, action, confirmation_id, block_result=None):
++    existing=conn.execute("SELECT incident_ref FROM card_incidents WHERE card_ref=? AND customer_key=? AND category=?",
++        (card["card_ref"],principal.customer_key,action.incident_category)).fetchone()
++    if existing:
++        reference=existing[0]
++    else:
++        reference=action.incident_ref
++        changed=bool(block_result and block_result["changed"])
++        operation_ref=str(confirmation_id) if changed else None
++        if not operation_ref and action.incident_category in {"LOST","STOLEN"}:
++            for previous in conn.execute("SELECT details FROM audit_logs WHERE customer_id=? AND action='CARD_BLOCK_CONFIRMED' ORDER BY log_id DESC",(card["customer_id"],)):
++                try:details=json.loads(previous["details"])
++                except (json.JSONDecodeError,TypeError):continue
++                if isinstance(details,dict) and details.get("card_ref")==card["card_ref"]:
++                    operation_ref=details.get("confirmation_id");break
++        conn.execute("""INSERT INTO card_incidents(incident_ref,customer_key,card_ref,category,created_at,confirmation_id,block_operation_ref)
++            VALUES(?,?,?,?,?,?,?)""",(reference,principal.customer_key,card["card_ref"],action.incident_category,_now(),str(confirmation_id),operation_ref))
++        if changed:
++            _audit(conn,principal,card,"CARD_INCIDENT_BLOCK_CONFIRMED",card["status"],"BLOCKED",reference=reference,confirmation_id=confirmation_id)
++        _audit(conn,principal,card,"CARD_INCIDENT_REPORTED",None,"REPORTED",reference=reference,confirmation_id=confirmation_id)
++        _notify(conn,principal,reference,"INCIDENT_REPORTED",f"Synthetic {action.incident_category} incident {reference} reported. No real bank is connected.",confirmation_id)
++    status="BLOCKED" if block_result else card["status"]
++    message=f"Incident {reference} reported as {action.incident_category}. Original card status: {status}. You can request a replacement; no replacement has been submitted."
++    base=block_result or {"card_ref":card["card_ref"],"card_type":card["card_type"],"last_four":card["last_four"],
++        "status":status,"previous_status":status,"changed":False,"operation":action.action_type,
++        "confirmation_id":str(confirmation_id),"success":True}
++    return {**base,"incident_ref":reference,"message":message}
++
++
++def apply_action(conn, principal, card, action, confirmation_id, *, address_confirmed=False):
++    if card["state_version"] != action.state_version or card["status"] != action.expected_status:
++        raise PendingActionConflict("Card status changed after this proposal. Request a new confirmation.")
++    if action.action_type == "report_card_incident":
++        _validate_incident(card,action.incident_category)
++        if action.incident_category in {"LOST","STOLEN"} and card["status"] != "BLOCKED":
++            raise PendingActionConflict("The lost/stolen card must be permanently blocked first.")
++        return record_incident(conn,principal,card,action,confirmation_id)
++    row=_replacement(conn,principal,action.replacement_ref)
++    if row["card_ref"] != card["card_ref"] or row["version"] != action.replacement_version or _digest(row) != action.address_digest:
++        raise PendingActionConflict("Replacement details changed after review. Prepare a new confirmation.")
++    sources,target=TRANSITIONS[action.action_type]
++    if row["status"] not in sources:
++        raise PendingActionConflict("This replacement lifecycle transition is not allowed.")
++    if action.action_type == "submit_card_replacement":
++        _eligible(conn,principal,card,row["reason"])
++        if not address_confirmed or not row["delivery_address_json"]:
++            raise PendingActionConflict("Explicitly review and confirm the delivery address before submission.")
++    if row["reason"] in {"LOST","STOLEN"} and card["status"] != "BLOCKED":
++        raise PendingActionConflict("The original lost/stolen card must remain permanently blocked.")
++    updated=conn.execute("""UPDATE card_replacement_requests SET status=?,version=version+1,updated_at=?,
++        address_confirmed_at=CASE WHEN ?='REQUESTED' THEN ? ELSE address_confirmed_at END
++        WHERE replacement_ref=? AND version=? AND status=?""",
++        (target,_now(),target,_now(),row["replacement_ref"],row["version"],row["status"]))
++    if updated.rowcount != 1:
++        raise PendingActionConflict("Replacement state changed. Request a new confirmation.")
++    _event(conn,principal,card,row,EVENTS[target],row["status"],target,confirmation_id)
++    if target == "REQUESTED":
++        _event(conn,principal,card,row,"REPLACEMENT_CONFIRMED",target,target,confirmation_id)
++    message=f"Replacement {row['replacement_ref']}: {target}. Approval is synthetic; dispatch/delivery are simulated. No real courier tracking, card issuance or activation."
++    _notify(conn,principal,row["replacement_ref"],EVENTS[target],message,confirmation_id)
++    return {"replacement_ref":row["replacement_ref"],"card_ref":card["card_ref"] ,"status":target,
++        "card_status":card["status"],"previous_status":row["status"],"message":message,"is_synthetic_demo":True}
++
++
++def decline_action(conn, principal, card, action, confirmation_id):
++    if action.action_type != "submit_card_replacement":
++        return
++    row=_replacement(conn,principal,action.replacement_ref)
++    if row["version"] == action.replacement_version and row["status"] == "PENDING_CONFIRMATION":
++        conn.execute("UPDATE card_replacement_requests SET status='DRAFT',version=version+1,updated_at=? WHERE replacement_ref=?",
++            (_now(),row["replacement_ref"]))
++        _event(conn,principal,card,row,"REPLACEMENT_REVIEW_DECLINED","PENDING_CONFIRMATION","DRAFT",confirmation_id)
++
++
++def workflow_context(principal, conversation_id, *, value=None):
++    """Persist resumable intent/ref state, never delivery-address or credential data."""
++    with _transaction() as conn:
++        assert_card_actor(conn,principal)
++        owner=conn.execute("SELECT 1 FROM conversations WHERE conversation_id=? AND customer_key=?",
++            (str(conversation_id),principal.customer_key)).fetchone()
++        if not owner:
++            raise PendingActionNotFound("Conversation not found.")
++        if value is not None:
++            allowed={"intent","reason","card_ref","replacement_ref","confirmation_id","stage"}
++            if set(value)-allowed:
++                raise PendingActionConflict("Unsupported workflow context.")
++            if value.get("card_ref"):
++                owned_card(conn,principal,value["card_ref"])
++            if value.get("replacement_ref"):
++                row=_replacement(conn,principal,value["replacement_ref"])
++                if row["card_ref"] != value.get("card_ref"):
++                    raise PendingActionConflict("Workflow card does not match.")
++            conn.execute("""INSERT INTO card_workflow_contexts(customer_key,session_id,conversation_id,context_json,updated_at)
++                VALUES(?,?,?,?,?) ON CONFLICT(customer_key,session_id,conversation_id) DO UPDATE
++                SET context_json=excluded.context_json,updated_at=excluded.updated_at""",
++                (principal.customer_key,str(principal.session_id),str(conversation_id),json.dumps(value),_now()))
++            return value
++        row=conn.execute("SELECT context_json FROM card_workflow_contexts WHERE customer_key=? AND session_id=? AND conversation_id=?",
++            (principal.customer_key,str(principal.session_id),str(conversation_id))).fetchone()
++        return json.loads(row[0]) if row else {}
++
++
++def pending_for_context(principal, context, conversation_id):
++    from backend.api_models import CardOperationAction, PendingAction
++    from services.pending_action_service import card_proposal_summary
++    if not context.get("confirmation_id"):
++        return None
++    with _transaction() as conn:
++        card=owned_card(conn,principal,context["card_ref"])
++        row=conn.execute("""SELECT p.* FROM pending_actions p JOIN conversation_turns t ON t.turn_id=p.original_turn_id
++            WHERE p.confirmation_id=? AND p.customer_key=? AND p.session_id=? AND p.conversation_id=?
++            AND p.status='pending' AND p.expires_at>? AND t.deleted_at IS NULL""",
++            (context["confirmation_id"],principal.customer_key,str(principal.session_id),str(conversation_id),_now())).fetchone()
++        if not row:
++            return None
++        action=CardOperationAction.model_validate_json(row["action_json"])
++        return PendingAction(confirmation_id=row["confirmation_id"],conversation_id=row["conversation_id"],
++            original_turn_id=row["original_turn_id"],summary=card_proposal_summary(card,action.action_type,action),
++            action=action,expires_at=row["expires_at"])
+--- before/services/card_workflow_assistant.py
++++ after/services/card_workflow_assistant.py
+@@ -0,0 +1,147 @@
++"""Deterministic, resumable card incident and replacement conversations."""
++import re
++from uuid import NAMESPACE_URL, uuid5, uuid4
++
++from backend.api_models import PendingAction, ToolExecutionResult
++from services import card_workflows as workflows
++from services.card_privacy import has_card_number, SECRET
++from services.pending_action_service import PendingActionConflict, PendingActionNotFound
++
++REPLACEMENT=re.compile(r"replacement|replace.{0,20}card|new card.{0,40}(?:lost|stolen|damaged|expired)|ಬದಲಿ|ಬದಲಾಯಿಸ|प्रतिस्थापन|रिप्लेस|naya card",re.I)
++REASONS={"LOST":r"\blost\b|ಕಳೆದು|खो(?:या|गया)?|kho gaya",
++         "STOLEN":r"stolen|ಕಳವು|चोरी|chori", "DAMAGED":r"damaged|broken|ಹಾಳಾ|ಕ್ಷತಿಗ್ರಸ್ತ|क्षतिग्रस्त|kharab",
++         "EXPIRED":r"expired|ಅವಧಿ.{0,15}ಮುಗಿ|समाप्त|expire ho"}
++SELECT=re.compile(r"(?:my\s+)?(?:credit|debit|क्रेडिट|डेबिट|ಕ್ರೆಡಿಟ್|ಡೆಬಿಟ್)(?:\s+(?:card|कार्ड|ಕಾರ್ಡ್))?[.!]?|(?:ending\s+)?\d{4}|VSC-[A-F0-9]{24}",re.I)
++REVIEW=re.compile(r"\b(?:review|submit|prepare|confirm|continue|resume|finish)\b|ಮುಂದುವರಿ|जारी",re.I)
++TRACK=re.compile(r"track|status|happening|progress|ಸ್ಥಿತಿ|स्थिति|ಸ್ಟೇಟಸ್",re.I)
++
++
++def _reply(text,language):
++    intro={"hi-IN":"यह एक सिंथेटिक कार्ड कार्यप्रवाह है। स्पष्ट पुष्टि के बिना कोई कार्रवाई नहीं होगी। ",
++           "kn-IN":"ಇದು ಸಿಂಥೆಟಿಕ್ ಕಾರ್ಡ್ ಪ್ರಕ್ರಿಯೆ. ಸ್ಪಷ್ಟ ದೃಢೀಕರಣವಿಲ್ಲದೆ ಯಾವುದೇ ಕಾರ್ಯ ನಡೆಯುವುದಿಲ್ಲ. "}.get(language,"")
++    return intro+text
++
++
++def run_card_workflow_turn(principal,text,language,execute,*,conversation_id,original_turn_id,history=()):
++    text=str(text or "").strip()
++    if re.search(r"\b(?:create|raise|file|open)\b.{0,60}\b(?:support|ticket|complaint)\b",text,re.I):
++        return None
++    reason=next((key for key,pattern in REASONS.items() if re.search(pattern,text,re.I)),None)
++    replacement=bool(REPLACEMENT.search(text))
++    address=bool(re.search(r"delivery\s+address\s*(?::|is\b)",text,re.I))
++    selection=bool(SELECT.fullmatch(text))
++    ref_match=re.search(r"\bCRR-[A-F0-9]{24}\b",text,re.I)
++    context=workflows.workflow_context(principal,conversation_id)
++    card_word=bool(re.search(r"\bcard\b|कार्ड|ಕಾರ್ಡ್",text,re.I))
++    if reason and not (card_word or replacement or (context.get("stage")=="REASON" and len(text.split())<=5)):
++        reason=None
++    previous=next((turn.get("assistant_response_text","") for turn in reversed(history) if turn.get("role")=="assistant"),"")
++    immediate_card=bool(re.search(r"replacement|incident|which card|card ending",previous,re.I)) and "support ticket" not in previous.lower()
++    acknowledgement=text.casefold() in {"yes","हाँ","ಹೌದು"} and immediate_card
++    continuation=bool(context and ((REVIEW.search(text) and (replacement or card_word or ref_match or immediate_card))
++        or (selection and context.get("stage")=="CARD_SELECTION") or acknowledgement))
++    if not (reason or replacement or address or ref_match or continuation):
++        return None
++    if has_card_number(text) or SECRET.search(text):
++        return _reply("Use the card selector or only the last four digits; never share card credentials.",language),[],None
++    results=[]
++    def call(name,args):
++        data=execute(name,principal,args,conversation_id=conversation_id,original_turn_id=original_turn_id)
++        results.append(ToolExecutionResult(tool_call_id=uuid4(),tool_name=name,status="succeeded",
++            summary="Retrieved or prepared owner-scoped synthetic card workflow data.",data={"result":data}))
++        return data
++    def save():
++        workflows.workflow_context(principal,conversation_id,value=context)
++    def attach(row):
++        results.append(ToolExecutionResult(tool_call_id=uuid4(),tool_name="card_workflow_review",status="succeeded",
++            summary="Open the private delivery-address review controls.",data={"card_workflow":{
++                "card_ref":row["card_ref"],"replacement_ref":row["replacement_ref"]}}))
++    try:
++        if (replacement and TRACK.search(text)) or (ref_match and TRACK.search(text)):
++            rows=call("list_card_replacements",{})["items"]
++            if ref_match:rows=[row for row in rows if row["replacement_ref"]==ref_match.group(0).upper()]
++            if not rows:return _reply("No replacement request was found for this signed-in customer.",language),results,None
++            message="; ".join(f"{row['replacement_ref']}: {row['status']} (synthetic; dispatch/delivery simulated)" for row in rows)
++            attach(rows[0])
++            return _reply(message,language),results,None
++        if address:
++            if not context.get("replacement_ref"):
++                return _reply("Start or resume your replacement draft before providing a delivery address. Use the private address form.",language),[],None
++            fields={}
++            labels={"delivery address":"address_line","city":"city","state":"state","postal code":"postal_code","pin code":"postal_code"}
++            for part in re.split(r"[;\n]",text):
++                match=re.fullmatch(r"(delivery address|city|state|postal code|pin code)\s*(?::|is\b)\s*(.*)",part.strip(),re.I)
++                if not match:
++                    return _reply("Use Delivery address: ...; City: ...; State: ...; Postal code: ..., or the private form.",language),[],None
++                key,value=match.groups()
++                fields[labels[key.strip().lower()]]=value.strip()
++            row=workflows.update_address(principal,context["replacement_ref"],fields,include_address=False)
++            context.update(stage="ADDRESS_REVIEW",confirmation_id=None);save();attach(row)
++            return _reply("Your delivery address is saved privately. Review it below, then explicitly confirm the address and replacement submission.",language),results,None
++        if ref_match:
++            row=call("get_card_replacement",{"replacement_ref":ref_match.group(0).upper()})
++            context={"intent":"REPLACEMENT","reason":row["reason"],"card_ref":row["card_ref"],"replacement_ref":row["replacement_ref"]}
++            save()
++        if reason:
++            if reason != context.get("reason"):
++                context={"intent":"REPLACEMENT" if replacement else "INCIDENT","reason":reason}
++            else:
++                context["intent"]="REPLACEMENT" if replacement else context.get("intent","INCIDENT")
++        elif replacement:
++            context["intent"]="REPLACEMENT"
++        if continuation and context.get("confirmation_id"):
++            pending=workflows.pending_for_context(principal,context,conversation_id)
++            if pending:
++                return _reply("Use the exact Confirm or Cancel button below. "+pending.summary,language),results,pending
++        if not context.get("reason"):
++            context.update(intent="REPLACEMENT",stage="REASON");save()
++            return _reply("Why do you need a replacement: LOST, STOLEN, DAMAGED or EXPIRED?",language),results,None
++        cards=call("get_card_details",{})
++        candidates=list(cards)
++        refs=re.findall(r"VSC-[A-F0-9]{24}",text,re.I)
++        digits=re.findall(r"(?<!\d)\d{4}(?!\d)",text)
++        kind="CREDIT" if re.search(r"credit|क्रेडिट|ಕ್ರೆಡಿಟ್",text,re.I) else "DEBIT" if re.search(r"debit|डेबिट|ಡೆಬಿಟ್",text,re.I) else None
++        if len(refs)>1 or len(digits)>1:
++            return _reply("Choose one card at a time.",language),results,None
++        if refs:candidates=[c for c in candidates if c.get("card_ref")==refs[0].upper()]
++        if digits:candidates=[c for c in candidates if c.get("last_four")==digits[0]]
++        if kind:candidates=[c for c in candidates if c.get("card_type")==kind]
++        if not (refs or digits or kind) and context.get("card_ref"):
++            candidates=[c for c in candidates if c.get("card_ref")==context["card_ref"]]
++        if not candidates:return _reply("Card not found for this signed-in customer.",language),results,None
++        if len(candidates)!=1:
++            context.update(stage="CARD_SELECTION");save()
++            options="; ".join(f"{c['card_type']} ending {c['last_four']} ({c['status']})" for c in candidates)
++            return _reply("Which card is affected? "+options+". Reply with its type or last four digits.",language),results,None
++        card=candidates[0];context["card_ref"]=card["card_ref"]
++        incidents=workflows.list_incidents(principal,card_ref=card["card_ref"])["items"]
++        reported=next((i for i in incidents if i["category"]==context["reason"]),None)
++        if not reported:
++            data=call("propose_card_incident",{"card_ref":card["card_ref"],"category":context["reason"]})
++            pending=PendingAction.model_validate(data)
++            context.update(stage="INCIDENT_CONFIRMATION",confirmation_id=str(pending.confirmation_id));save()
++            results[-1].status="needs_confirmation"
++            return _reply(pending.summary,language),results,pending
++        if context["intent"]=="INCIDENT" and not replacement and text.casefold() not in {"yes","हाँ","ಹೌದು"}:
++            save()
++            return _reply(f"Incident {reported['incident_ref']} is REPORTED; original card status: {reported['card_status']}. Would you like a replacement?",language),results,None
++        context["intent"]="REPLACEMENT"
++        rows=call("list_card_replacements",{"card_ref":card["card_ref"]})["items"]
++        row=next((r for r in rows if r["status"] not in {"CANCELLED","REJECTED","DELIVERED"}),None)
++        if row is None:
++            row=call("create_card_replacement_draft",{"card_ref":card["card_ref"],"reason":context["reason"],
++                "idempotency_key":str(uuid5(NAMESPACE_URL,f"card-replacement:{principal.customer_key}:{conversation_id}:{original_turn_id}"))})
++        context.update(replacement_ref=row["replacement_ref"],stage="ADDRESS_REVIEW",confirmation_id=None);save();attach(row)
++        if row["status"] not in {"DRAFT","PENDING_CONFIRMATION"}:
++            return _reply(f"Replacement {row['replacement_ref']}: {row['status']} (synthetic). Tracking below comes from the backend.",language),results,None
++        if row["needs_address"]:
++            return _reply("Your replacement draft is saved. Provide Delivery address: ...; City: ...; State: ...; Postal code: ..., or complete the private form below.",language),results,None
++        if REVIEW.search(text):
++            data=call("propose_card_replacement",{"replacement_ref":row["replacement_ref"],"operation":"submit_card_replacement"})
++            pending=PendingAction.model_validate(data)
++            context["confirmation_id"]=str(pending.confirmation_id);save()
++            results[-1].status="needs_confirmation"
++            return _reply("Review the actual delivery address below. Submission requires the address checkbox and your explicit Confirm action.",language),results,pending
++        return _reply("Your replacement draft is saved. Review or correct the saved customer delivery address below. Nothing is submitted until you explicitly confirm the address and replacement.",language),results,None
++    except (PendingActionNotFound,PendingActionConflict) as exc:
++        return _reply(str(exc),language),results,None
+--- before/frontend/components/card_workflows.py
++++ after/frontend/components/card_workflows.py
+@@ -0,0 +1,158 @@
++"""Native owner-only incident/replacement review controls; no direct database access."""
++from uuid import uuid4
++
++from frontend.api_client import APIError
++from frontend.components.card_operations import _show_error
++
++REASONS=("LOST","STOLEN","DAMAGED","EXPIRED")
++LABELS={"submit_card_replacement":"Review replacement for confirmation",
++    "cancel_card_replacement":"Request cancellation", "approve_card_replacement":"Prepare synthetic approval",
++    "dispatch_card_replacement":"Prepare simulated dispatch", "deliver_card_replacement":"Prepare simulated delivery",
++    "reject_card_replacement":"Prepare rejection"}
++
++
++def _save_proposal(state,proposal):
++    state.setdefault("pending_card_workflows",{})[proposal["card_ref"]]=proposal
++
++
++def show_delivery_address(st,row):
++    st.markdown("**Delivery address review**")
++    address=row.get("delivery_address") or {}
++    if not address:
++        st.warning("A delivery address is required before submission.")
++        return
++    st.text("\n".join(str(address.get(key) or "") for key in ("address_line","city","state","postal_code")))
++    st.caption("Customer-provided address; no government address verification or real delivery service is connected.")
++
++
++def render_workflow_decision(st,api,state,card_ref,*,prefix="dashboard"):
++    proposal=state.setdefault("pending_card_workflows",{}).get(card_ref)
++    if not proposal:return
++    with st.container(border=True,key=f"card-workflow-decision-{prefix}-{proposal['confirmation_id']}"):
++        st.markdown("#### Explicit workflow confirmation")
++        st.warning(proposal["message"])
++        st.caption(f"Confirmation expires at {proposal['expires_at']}")
++        address_confirmed=False
++        if proposal.get("requires_address_confirmation"):
++            try:
++                row=api.get_card_replacement(proposal["replacement_ref"])
++                show_delivery_address(st,row)
++                address_confirmed=st.checkbox("I reviewed and confirm this delivery address.",
++                    key=f"{prefix}-address-confirm-{proposal['confirmation_id']}")
++            except APIError as exc:
++                _show_error(st,state,exc)
++                return
++        yes,no=st.columns(2)
++        confirmed=yes.button("Confirm workflow action",key=f"{prefix}-workflow-confirm-{proposal['confirmation_id']}",
++            type="primary",disabled=proposal.get("requires_address_confirmation",False) and not address_confirmed)
++        declined=no.button("Cancel this confirmation",key=f"{prefix}-workflow-decline-{proposal['confirmation_id']}")
++        if confirmed or declined:
++            try:
++                with st.spinner("Applying your explicit workflow decision..."):
++                    result=api.confirm_card_workflow(card_ref,proposal["confirmation_id"],proposal["operation"],
++                        confirmed=confirmed,address_confirmed=address_confirmed)
++                state["pending_card_workflows"].pop(card_ref,None)
++                data=(result.get("action_result") or {}).get("data") or {}
++                state["card_workflow_notice"]={"card_ref":card_ref,"message":data.get("message") or f"Confirmation {result['status']}. No workflow action was executed."}
++                st.rerun()
++            except APIError as exc:
++                if exc.status_code in {404,409}:state["pending_card_workflows"].pop(card_ref,None)
++                _show_error(st,state,exc)
++
++
++def render_replacement(st,api,state,row,*,prefix,seen_keys=None):
++    reference=row["replacement_ref"]
++    if seen_keys is not None:
++        if reference in seen_keys:return
++        seen_keys.add(reference)
++    with st.container(key=f"card-workflow-review-{prefix}-{reference}"):
++        _render_replacement(st,api,state,row,prefix=prefix)
++
++
++def _render_replacement(st,api,state,row,*,prefix):
++    reference=row["replacement_ref"]
++    st.markdown(f"**Replacement `{reference}` · {row['status']}**")
++    st.caption(f"Reason: {row['reason']} · Original card: {row.get('original_card_status','See card status')} · Synthetic local workflow. Dispatch and delivery are simulated; no real postal tracking or card activation.")
++    if row["status"] in {"DRAFT","PENDING_CONFIRMATION"}:
++        show_delivery_address(st,row)
++        with st.expander("Add or correct delivery address",expanded=row.get("needs_address",False)):
++            current=row.get("delivery_address") or {}
++            with st.form(f"{prefix}-address-form-{reference}"):
++                address={key:st.text_input(label,value=current.get(key) or "",key=f"{prefix}-{reference}-{key}")
++                    for key,label in (("address_line","Delivery address"),("city","City"),("state","State"),("postal_code","Six-digit PIN code"))}
++                save=st.form_submit_button("Save delivery address")
++            if save:
++                try:
++                    with st.spinner("Saving the private delivery address..."):
++                        api.update_card_delivery_address(reference,address)
++                    state.setdefault("pending_card_workflows",{}).pop(row["card_ref"],None)
++                    st.rerun()
++                except APIError as exc:_show_error(st,state,exc)
++    actions=row.get("allowed_actions") or []
++    for operation in ("submit_card_replacement","cancel_card_replacement"):
++        if operation in actions and st.button(LABELS[operation],key=f"{prefix}-{reference}-{operation}",
++            disabled=operation=="submit_card_replacement" and row.get("needs_address",False)):
++            try:
++                _save_proposal(state,api.prepare_card_replacement(reference,operation))
++                st.rerun()
++            except APIError as exc:_show_error(st,state,exc)
++    simulated=[op for op in actions if op not in {"submit_card_replacement","cancel_card_replacement"}]
++    if simulated:
++        with st.expander("Synthetic demo lifecycle controls"):
++            st.caption("These explicit actions simulate local lifecycle progress. They do not contact a bank or courier.")
++            for operation in simulated:
++                if st.button(LABELS[operation],key=f"{prefix}-{reference}-{operation}"):
++                    try:
++                        _save_proposal(state,api.prepare_card_replacement(reference,operation))
++                        st.rerun()
++                    except APIError as exc:_show_error(st,state,exc)
++    with st.expander("Replacement tracking timeline"):
++        for event in row.get("events") or []:
++            st.write(f"{event['occurred_at']} · {event['event_type'].replace('_',' ').title()} · {event.get('previous_state') or 'Start'} → {event['new_state']}")
++
++
++def render_card_workflows(st,api,state,card):
++    card_ref=card["card_ref"]
++    notice=state.get("card_workflow_notice")
++    if isinstance(notice,dict) and notice.get("card_ref")==card_ref:
++        st.info(notice["message"])
++        state.pop("card_workflow_notice",None)
++    with st.expander("Report an incident or request a replacement"):
++        st.caption("Lost/stolen reports require permanent blocking. Damaged reports do not automatically block a card.")
++        category=st.selectbox("Incident / replacement reason",REASONS,key=f"workflow-reason-{card_ref}")
++        left,right=st.columns(2)
++        if left.button("Report card incident",key=f"workflow-incident-{card_ref}"):
++            try:
++                with st.spinner("Preparing the incident confirmation..."):
++                    _save_proposal(state,api.propose_card_incident(card_ref,category))
++                st.rerun()
++            except APIError as exc:_show_error(st,state,exc)
++        if right.button("Start replacement draft",key=f"workflow-replacement-{card_ref}"):
++            try:
++                with st.spinner("Saving the replacement draft..."):
++                    api.create_card_replacement(card_ref,category,str(uuid4()))
++                st.rerun()
++            except APIError as exc:_show_error(st,state,exc)
++        try:
++            incidents=api.list_card_incidents(card_ref).get("items") or []
++            rows=api.list_card_replacements(card_ref).get("items") or []
++        except APIError as exc:
++            _show_error(st,state,exc)
++            return
++        with st.expander("Incident history"):
++            if not incidents:st.caption("No confirmed incident reports.")
++            for incident in incidents:
++                st.write(f"{incident['incident_ref']} · {incident['category']} · {incident['status']} · Original card: {incident['card_status']}")
++                st.caption(incident["created_at"])
++        for row in rows:
++            render_replacement(st,api,state,row,prefix="dashboard")
++        render_workflow_decision(st,api,state,card_ref)
++
++
++def render_chat_replacement(st,api,state,workflow,*,prefix,seen_keys=None):
++    try:
++        row=api.get_card_replacement(workflow["replacement_ref"])
++        if seen_keys is not None and row["replacement_ref"] in seen_keys:return
++        render_replacement(st,api,state,row,prefix=prefix,seen_keys=seen_keys)
++        render_workflow_decision(st,api,state,row["card_ref"],prefix=prefix)
++    except APIError as exc:_show_error(st,state,exc)
+--- before/frontend/test_card_replacements.py
++++ after/frontend/test_card_replacements.py
+@@ -0,0 +1,121 @@
++"""Real Streamlit incident, delivery review and simulated lifecycle controls."""
++import unittest
++from unittest.mock import Mock,patch
++
++from streamlit.testing.v1 import AppTest
++from backend.test_card_replacements import WorkflowFixture
++from frontend.api_client import VaaniShieldAPI,build_text_turn_request
++from frontend.components.conversation import messages_from_turn_response
++from services.assistant_service import AssistantOrchestrator
++from services.llm_adapters import MockLLMProvider
++
++
++class CardReplacementUITests(WorkflowFixture,unittest.TestCase):
++    def test_cancellation_has_a_separate_explicit_confirmation(self):
++        draft=self.draft();reference=draft['replacement_ref'];ref=draft['card_ref']
++        at=self.app()
++        at.button(key=f'dashboard-{reference}-cancel_card_replacement').click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(self.detail(reference)['status'],'DRAFT')
++        token=at.session_state['pending_card_workflows'][ref]['confirmation_id']
++        at.button(key=f'dashboard-workflow-confirm-{token}').click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(self.detail(reference)['status'],'CANCELLED')
++
++    def app(self):
++        at=AppTest.from_string('''
++import streamlit as st
++from frontend.components.card_workflows import render_card_workflows
++card=next(c for c in st.session_state.api.get_my_cards() if c['card_ref']==st.session_state.ref)
++render_card_workflows(st,st.session_state.api,st.session_state,card)
++''')
++        at.session_state["api"]=VaaniShieldAPI("http://testserver",session=self.client)
++        at.session_state["ref"]=self.cards["ACTIVE"]["card_ref"]
++        at.run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        return at
++
++    def test_lost_report_waits_for_confirmation_then_shows_blocked_incident_history(self):
++        at=self.app();ref=self.cards["ACTIVE"]["card_ref"]
++        at.button(key=f"workflow-incident-{ref}").click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++        self.assertFalse(self.rows("SELECT * FROM card_incidents"))
++        token=at.session_state["pending_card_workflows"][ref]["confirmation_id"]
++        at.button(key=f"dashboard-workflow-confirm-{token}").click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(self.card_status(ref),"BLOCKED")
++        text=" ".join(m.value for m in at.markdown)
++        self.assertIn("CIR-",text)
++        self.assertIn("BLOCKED",text)
++
++    def test_damaged_replacement_missing_address_correction_and_explicit_submission(self):
++        at=self.app();ref=self.cards["ACTIVE"]["card_ref"]
++        at.selectbox(key=f"workflow-reason-{ref}").set_value("DAMAGED")
++        at.button(key=f"workflow-replacement-{ref}").click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertFalse(at.error,str(at.error))
++        row=self.rows("SELECT * FROM card_replacement_requests")[0];replacement=row["replacement_ref"]
++        prepare_key=f"dashboard-{replacement}-submit_card_replacement"
++        self.assertTrue(at.button(key=prepare_key).disabled)
++        for key,value in (("address_line","42 Private Synthetic Lane"),("city","Bengaluru"),("state","Karnataka"),("postal_code","560038")):
++            at.text_input(key=f"dashboard-{replacement}-{key}").input(value)
++        next(b for b in at.button if b.label=="Save delivery address").click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        at.button(key=prepare_key).click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        token=at.session_state["pending_card_workflows"][ref]["confirmation_id"]
++        confirm=f"dashboard-workflow-confirm-{token}"
++        self.assertTrue(at.button(key=confirm).disabled)
++        self.assertEqual(self.detail(replacement)["status"],"PENDING_CONFIRMATION")
++        at.checkbox(key=f"dashboard-address-confirm-{token}").check().run(timeout=30)
++        at.button(key=confirm).click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(self.detail(replacement)["status"],"REQUESTED")
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++        self.assertTrue(any("Synthetic demo lifecycle" in e.label for e in at.expander))
++
++    def test_simulated_lifecycle_and_cancellation_buttons_require_confirmation(self):
++        draft=self.draft();replacement=draft["replacement_ref"]
++        self.transition(replacement,"submit_card_replacement")
++        at=self.app();ref=draft["card_ref"]
++        for operation,status in (("approve_card_replacement","APPROVED"),("dispatch_card_replacement","DISPATCHED"),("deliver_card_replacement","DELIVERED")):
++            before=self.detail(replacement)["status"]
++            at.button(key=f"dashboard-{replacement}-{operation}").click().run(timeout=30)
++            self.assertFalse(at.exception,str(at.exception))
++            self.assertEqual(self.detail(replacement)["status"],before)
++            token=at.session_state["pending_card_workflows"][ref]["confirmation_id"]
++            at.button(key=f"dashboard-workflow-confirm-{token}").click().run(timeout=30)
++            self.assertFalse(at.exception,str(at.exception))
++            self.assertEqual(self.detail(replacement)["status"],status)
++        self.assertEqual(self.card_status(ref),"ACTIVE")
++
++    def test_chat_incident_confirmation_offers_private_replacement_review(self):
++        api=VaaniShieldAPI("http://testserver",session=self.client)
++        agent=AssistantOrchestrator(llm_provider=MockLLMProvider([]),transcriber=Mock(),synthesizer=Mock())
++        cid=api.create_conversation()["conversation_id"]
++        with patch("backend.assistant_routes.process_assistant_turn",side_effect=agent.process_turn):
++            response=api.send_assistant_turn(build_text_turn_request(cid,"I lost my credit card","text"))
++        at=AppTest.from_string('''
++import streamlit as st
++from frontend.session_state import initialize_session_state
++from frontend.components.conversation import render_messages
++initialize_session_state(st.session_state)
++render_messages(st,st.session_state.messages,st.session_state,api=st.session_state.api)
++''')
++        for key,value in {"api":api,"conversation_id":cid,"messages":messages_from_turn_response(response,input_text="I lost my credit card")}.items():
++            at.session_state[key]=value
++        at.run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        token=response["pending_action"]["confirmation_id"]
++        at.button(key=f"chat-card-confirm-{token}").click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        at.button(key=f"chat-replacement-offer-{token}").click().run(timeout=30)
++        self.assertFalse(at.exception,str(at.exception))
++        self.assertEqual(len(self.rows("SELECT * FROM card_replacement_requests")),1)
++        self.assertEqual(self.rows("SELECT status FROM card_replacement_requests")[0]["status"],"DRAFT")
++        self.assertFalse(at.error,str(at.error))
++        self.assertTrue(at.text_input)
++
++
++if __name__=="__main__":unittest.main()
+--- before/frontend/test_card_workflow_layout.py
++++ after/frontend/test_card_workflow_layout.py
+@@ -0,0 +1,38 @@
++"""Check actual dock CSS for readable native workflow button descendants."""
++import json
++from pathlib import Path
++import tempfile
++import unittest
++
++from frontend.browser_test_support import run_edge_probe
++
++ROOT = Path(__file__).resolve().parents[1]
++EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
++
++
++class CardWorkflowLayoutTests(unittest.TestCase):
++    @unittest.skipUnless(EDGE.exists(), "Microsoft Edge not installed")
++    def test_workflow_decisions_and_private_review_buttons_have_contrast(self):
++        css = (ROOT / "frontend/assets/styles.css").read_text(encoding="utf-8")
++        controls = ''.join(f'<div class="{key}"><button kind="{kind}"><p><span>{label}</span></p></button></div>'
++            for key, kind, label in (
++                ("st-key-card-workflow-review-chat-CRR", "secondary", "Save delivery address"),
++                ("st-key-card-workflow-decision-chat-token", "secondary", "Cancel this confirmation"),
++                ("st-key-chat-replacement-offer-token", "secondary", "Request a replacement"),
++                ("st-key-card-workflow-confirmation-token", "primary", "Confirm permanent block")))
++        page = '<!doctype html><meta charset="utf-8"><style>' + css + '</style><div class="st-key-floating-assistant-dock">' + controls + '''</div><div id="metrics"></div><script>
++document.getElementById('metrics').textContent=JSON.stringify([...document.querySelectorAll('button')].map(b=>({color:getComputedStyle(b.querySelector('span')).color,background:getComputedStyle(b).backgroundColor})));
++</script>'''
++        measurements=[]
++        with tempfile.TemporaryDirectory() as td:
++            file=Path(td)/"workflow.html"
++            file.write_text(page,encoding="utf-8")
++            for width,height in ((1440,900),(390,844)):
++                proc=run_edge_probe(EDGE,td,width,height,file)
++                self.assertEqual(proc.returncode,0,proc.stderr)
++                metrics=json.loads(proc.stdout.split('<div id="metrics">',1)[1].split('</div>',1)[0])
++                self.assertEqual(len(metrics),4)
++                self.assertEqual(metrics[:3],[{"color":"rgb(53, 32, 94)","background":"rgb(255, 255, 255)"}]*3)
++                self.assertEqual(metrics[3],{"color":"rgb(255, 255, 255)","background":"rgb(85, 48, 146)"})
++                measurements.append({"width":width,"buttons":metrics})
++        (ROOT/"reports/card_replacement_button_contrast.json").write_text(json.dumps(measurements,indent=2),encoding="utf-8")
+--- before/scratch/run_card_replacement_checks.py
++++ after/scratch/run_card_replacement_checks.py
+@@ -0,0 +1,34 @@
++"""Run all regression modules, excluding standalone live-provider diagnostics."""
++import contextlib
++from pathlib import Path
++import shutil
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++root = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(root))
++suite_name = sys.argv[1]
++excluded = {"test_prisma.py", "test_timbre.py"} if suite_name == "backend" else set()
++modules = [f"{suite_name}.{path.stem}" for path in sorted((root / suite_name).glob("test_*.py")) if path.name not in excluded]
++log = root / "reports" / f"card_replacement_{suite_name}_tests.txt"
++with tempfile.TemporaryDirectory(prefix="vaanishield-regression-") as td, log.open("w", encoding="utf-8") as out, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
++    from services import database, seed_data, account_application_service
++    # Older regression cases use the module default DB. Give those a disposable
++    # copy too, while allowing per-case fixtures to create their own databases.
++    isolated_db = Path(td) / "regression.sqlite3"
++    shutil.copy2(database.DB_PATH, isolated_db)
++    patches = contextlib.ExitStack()
++    patches.enter_context(patch.object(database, "DB_PATH", isolated_db))
++    patches.enter_context(patch.object(seed_data, "DB_PATH", isolated_db, create=True))
++    patches.enter_context(patch.object(account_application_service, "DOCUMENT_ROOT", Path(td) / "documents"))
++    database.initialize_database()
++    out.write(f"Modules: {len(modules)}\nExcluded live probes: {sorted(excluded)}\n")
++    try:
++        tests = unittest.defaultTestLoader.loadTestsFromNames(modules)
++        result = unittest.TextTestRunner(stream=out, verbosity=1).run(tests)
++    finally:
++        patches.close()
++print(f"{suite_name}: {result.testsRun} tests, {len(result.failures)} failures, {len(result.errors)} errors, {len(result.skipped)} skipped. Log: {log}")
++sys.exit(not result.wasSuccessful())
+--- before/scratch/check_card_replacement_startup.py
++++ after/scratch/check_card_replacement_startup.py
+@@ -0,0 +1,40 @@
++"""Start the actual frontend on a local port and terminate only this child process."""
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++import time
++from urllib.error import URLError
++from urllib.request import urlopen
++
++ROOT=Path(__file__).resolve().parents[1]
++result={}
++env=os.environ.copy()
++env["VAANISHIELD_API_BASE"]="http://127.0.0.1:18766"
++with (ROOT/"reports/card_replacement_streamlit_startup.txt").open("w",encoding="utf-8") as log:
++    proc=subprocess.Popen([sys.executable,"-m","streamlit","run","frontend/app.py",
++        "--server.headless=true","--server.address=127.0.0.1","--server.port=18765",
++        "--browser.gatherUsageStats=false"],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,
++        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
++    try:
++        deadline=time.monotonic()+20
++        while True:
++            try:
++                with urlopen("http://127.0.0.1:18765/_stcore/health",timeout=2) as response:
++                    result["health_http_status"]=response.status
++                    result["health_body"]=response.read().decode()
++                break
++            except (URLError,TimeoutError):
++                if proc.poll() is not None or time.monotonic()>deadline:raise
++                time.sleep(.25)
++        with urlopen("http://127.0.0.1:18765/",timeout=3) as response:
++            result["root_http_status"]=response.status
++            result["root_contains_streamlit"]=b"Streamlit" in response.read()
++        assert result["health_body"]=="ok" and result["root_http_status"]==200
++    finally:
++        proc.terminate()
++        proc.wait(timeout=10)
++        result["child_terminated"]=proc.poll() is not None
++(ROOT/"reports/card_replacement_streamlit_startup.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
++print(json.dumps(result))
+--- before/scratch/verify_card_replacement_preservation.py
++++ after/scratch/verify_card_replacement_preservation.py
+@@ -0,0 +1,59 @@
++"""Read-only preservation verification and task-specific diff generation."""
++import ast
++import difflib
++import hashlib
++import json
++from pathlib import Path
++import sqlite3
++import subprocess
++
++ROOT=Path(__file__).resolve().parents[1]
++BASE=ROOT/"scratch/card_replacement_baseline"
++def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
++manifest=json.loads((BASE/"manifest.json").read_text())
++private=json.loads((BASE/"private_hashes.json").read_text())
++missing=[p for p in manifest if not (ROOT/p).is_file()]
++changed=[p for p,h in manifest.items() if (ROOT/p).is_file() and digest(ROOT/p)!=h]
++private_changed=[p for p,h in private.items() if not (ROOT/p).is_file() or digest(ROOT/p)!=h]
++expected=json.loads((BASE/"database_logical_hashes.json").read_text())
++with sqlite3.connect((ROOT/"data/vaanishield.db").as_uri()+"?mode=ro",uri=True) as conn:
++    actual={}
++    for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
++        rows=conn.execute('SELECT * FROM "'+name.replace('"','""')+'" ORDER BY rowid').fetchall()
++        actual[name]={"count":len(rows),"sha256":hashlib.sha256(json.dumps(rows,default=str).encode()).hexdigest()}
++    quick=conn.execute("PRAGMA quick_check").fetchone()[0]
++    fk=list(conn.execute("PRAGMA foreign_key_check"))
++logical_changed=[p for p in set(expected)|set(actual) if expected.get(p)!=actual.get(p)]
++snapshots=[p for p in BASE.rglob('*') if p.is_file() and p.suffix in {'.py','.css'}]
++edited=[p.relative_to(BASE).as_posix() for p in snapshots if p.read_bytes()!=(ROOT/p.relative_to(BASE)).read_bytes()]
++new=[
++    'backend/card_workflow_routes.py','backend/test_card_replacements.py',
++    'backend/test_card_workflow_assistant.py','backend/test_card_workflow_migration.py',
++    'services/card_workflows.py','services/card_workflow_assistant.py',
++    'frontend/components/card_workflows.py','frontend/test_card_replacements.py',
++    'frontend/test_card_workflow_layout.py','scratch/run_card_replacement_checks.py',
++    'scratch/check_card_replacement_startup.py','scratch/verify_card_replacement_preservation.py',
++]
++parts=[]
++for name in edited+new:
++    path=ROOT/name
++    old=(BASE/name).read_text(encoding='utf-8').splitlines(True) if (BASE/name).exists() else []
++    source=path.read_text(encoding='utf-8')
++    if path.suffix=='.py':ast.parse(source,filename=name)
++    parts.extend(difflib.unified_diff(old,source.splitlines(True),fromfile='before/'+name,tofile='after/'+name))
++(ROOT/'reports/card_replacement_incremental_diff.txt').write_text(''.join(parts),encoding='utf-8')
++git=subprocess.run(['git','diff','--check'],cwd=ROOT,capture_output=True,text=True)
++status=subprocess.run(['git','status','--porcelain','-uall'],cwd=ROOT,capture_output=True,text=True,check=True).stdout
++(ROOT/'reports/card_replacement_git_status.txt').write_text(status,encoding='utf-8')
++lines=status.splitlines()
++result={"preexisting_files_checked":len(manifest),"preexisting_files_missing":missing,
++    "intentional_existing_file_changes":edited,"other_baseline_file_changes":[p for p in changed if p not in edited],
++    "new_source_test_and_runner_files":new,"private_files_checked":len(private),"private_file_changes":private_changed,
++    "workspace_database_tables_checked":len(expected),"workspace_database_table_changes":logical_changed,
++    "database_file_hash_unchanged":'data/vaanishield.db' not in private_changed,
++    "database_quick_check":quick,"foreign_key_violations":len(fk),"python_ast_checks_passed":True,
++    "git_whitespace_check_passed":git.returncode==0,
++    "tracked_modified":sum(not p.startswith('??') for p in lines),"untracked_files":sum(p.startswith('??') for p in lines)}
++(ROOT/'reports/card_replacement_preservation.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
++print(json.dumps(result,indent=2))
++assert not missing and not private_changed and not logical_changed and quick=='ok' and not fk and git.returncode==0

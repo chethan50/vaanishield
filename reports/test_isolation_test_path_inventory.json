@@ -1,0 +1,375 @@
+{
+  "note": "Static audit hints are not proof of safety; centralized runtime validation applies to every SQLite connection.",
+  "persistence_test_modules": [
+    {
+      "file": "backend/test_account_correction.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_account_opening.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_account_opening_enhancement.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "backend/test_account_provisioning.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_assistant_reliability.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_assistant_service.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_auth.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_card_assistant.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_card_migration.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_card_operations.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_card_replacements.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_card_workflow_assistant.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "backend/test_card_workflow_migration.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_conversation_api.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_conversational_support_assistant.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_conversations.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_customer_routes.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_customer_support_api.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_customer_support_assistant.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_customer_support_service.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_database_isolation.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_demo_reliability.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_financial_data_scope.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_financial_intelligence_boundaries.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "backend/test_interrupted_support_workflow.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_investigation_integration.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_llm_integration.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase1.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase2a.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase2b.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase2b_security_verification.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase3a.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase3b.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase3c.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase3d.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_loan_phase3e.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_pending_action_confirmation.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_phase2a_security.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_phase3_refinements.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "backend/test_phase3_unified_agent.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_phase4_voice_support.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "backend/test_scam_assessments.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_scam_reports.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_scam_voice_assessments.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_sms_threat_intelligence.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_speech_integration.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_task1_regressions.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_task1_support_workflow.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_task1b_acceptance.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_task2_multilingual_intelligence.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_task2b_natural_voice_and_reports.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_task3_conversational_intelligence.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_transaction_intelligence_phase1.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_transaction_risk_api.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "backend/test_transaction_risk_assistant.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "frontend/components/test_conversation.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "frontend/pages/test_transaction_risk.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "frontend/test_account_opening_enhancement.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "frontend/test_card_operations.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "frontend/test_card_replacements.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "frontend/test_kyc_chat_upload.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "frontend/test_loan_phase1_ui.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "frontend/test_loan_phase2a_ui.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "frontend/test_loan_phase2b_ui.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "frontend/test_loan_phase3a_ui.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "frontend/test_loan_phase3b_ui.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "frontend/test_scam_frontend.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "frontend/test_sign_out.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "services/test_agent_tools.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "services/test_banking.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "services/test_financial_advisor.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "services/test_financial_intelligence.py",
+      "declares_local_fixture_or_inheritance_hint": false,
+      "review_required_without_outer_runner": true
+    },
+    {
+      "file": "services/test_investigation_service.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    },
+    {
+      "file": "services/test_transaction_risk_service.py",
+      "declares_local_fixture_or_inheritance_hint": true,
+      "review_required_without_outer_runner": false
+    }
+  ]
+}

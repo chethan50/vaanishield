@@ -1,0 +1,15 @@
+{
+  "baseline_files": 1415,
+  "missing": [],
+  "changed": [
+    "backend\\main.py",
+    "frontend\\api_client.py",
+    "frontend\\app.py",
+    "services\\agent_tools.py",
+    "services\\assistant_service.py"
+  ],
+  "workspace_database_unchanged": true,
+  "kyc_unchanged": true,
+  "ast_valid": true,
+  "git_diff_check": true
+}
