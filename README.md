@@ -1,13 +1,25 @@
 # VaaniShield 🛡️ — Voice-First AI Banking Assistant
 
-**VaaniShield** is a multilingual (English · ಕನ್ನಡ · हिन्दी) voice banking assistant. Customers talk to **Vaani**, an autonomous AI agent, to check balances, analyse spending, fill and submit service requests, and get warned about scams. Nothing happens to money without an explicit confirmation.
+**VaaniShield** is a voice-first AI banking assistant. Customers can simply talk to **Vaani** in **English, Hindi or Kannada** (ಕನ್ನಡ · हिन्दी). Vaani uses **Gnani.ai Prisma** to understand speech and **Gnani.ai Timbre** to reply in a natural voice.
+
+`Gnani.ai` `Python` `FastAPI` `Groq` `Gemini` `Streamlit` `SQLite` `Kotlin`
+
+## What customers can do just by talking
+
+- 🏦 Complete **30 banking services**, such as transfers, FDs, cards, loans and support. Vaani fills in the form itself and acts **only after the user says "confirm"**.
+- 📈 Check **live IPOs** using real-time public NSE data. This is information only, never investment advice.
+- 💡 Get **spending insights**, such as where the money went this month, top categories and budget health.
+- 🎫 **Raise a support ticket** and track it, **block or unblock a card**, report a lost card, or **pay a loan EMI**.
+- 🚨 Get **real-time scam alerts** for suspicious SMS (via the Android companion) and unusual transactions.
+
+Answers are trustworthy: every amount is **checked against real account data**, personal details are **removed before any AI call**, and a **5-model Groq/Gemini backup chain** keeps Vaani running when one model is busy. Hands-free voice chat supports interruptions, and **voice ID** means Vaani listens only to the account owner.
 
 ## Highlights
 
+- 🎙️ **Natural voice with Gnani.ai** in three languages: Gnani.ai Prisma speech-to-text (with banking keyterms) and Gnani.ai Timbre text-to-speech, a "Hey Vaani" wake word, hands-free *voice chat* with barge-in, silence detection and noise gating. Replies get a separate short spoken version.
 - 🤖 **Autonomous tool-calling agent** (`services/vaani_agent/`): plans, calls banking tools, fills forms over several turns and executes only after the customer says *confirm*. 16 tools that cover 30 everyday banking services (payees, scheduled transfers, cheque book, FD close/loan-against-FD, PMJJBY/PMSBY/APY/PPF/SSY, SIP, Form 15G/15H, and more).
 - 🧾 **Guardrails**: every figure in a reply is checked against tool output (`ungrounded_numbers`), so the agent can't invent amounts. A privacy filter strips account and KYC data before LLM calls, and a safe calculator tool does exact maths.
 - 🔁 **Multi-model fallback**: Groq (gpt-oss-120b/20b) → Gemini → Qwen, with per-call time budgets and back-off on 503/429, so it keeps working within free-tier rate limits.
-- 🎙️ **Natural voice** in three languages: Gnani Prisma speech-to-text and Timbre text-to-speech, a "Hey Vaani" wake word, hands-free *voice chat* with barge-in, silence detection and noise gating. Replies get a separate short spoken version.
 - 🔐 **Voice ID**: optional speaker verification (WeSpeaker ResNet34 ONNX). Only voice fingerprints are stored, and other people's voices are ignored in hands-free mode.
 - 🚨 **Scam & fraud intelligence**:
   - a *deterministic* SMS/transcript scam-risk engine (indicators, evidence strength, no LLM needed)
@@ -45,7 +57,7 @@ flowchart LR
 
 ## Tech stack
 
-Python · FastAPI · Streamlit · SQLite · Groq & Gemini APIs · Gnani speech APIs · ONNX Runtime · Kotlin (Android) · pytest
+Gnani.ai Prisma & Timbre · Python · FastAPI · Streamlit · SQLite · Groq & Gemini APIs · ONNX Runtime · Kotlin (Android) · pytest
 
 ## Run locally
 
